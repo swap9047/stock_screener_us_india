@@ -378,6 +378,37 @@ retries it.
 
 ### 6.1 Sentiment (`fundamentals_eval.py`, nightly 9 PM; 3 tickers analysed in parallel)
 
+**What the column shows (owner, 2026-11-29).** The label is decided live on every row by
+`sentiment_for_row`, not by the job alone:
+
+- **A stock the Stage Analysis export rates** starts from its words. Curr Result is Excellent +2, Strong +1,
+  Average or Neutral 0, Weak -1, Poor -2 (Pending adds nothing). Curr Mgmt is Bullish +2, Optimistic +1,
+  Neutral 0, Cautious -1, Bearish or Poor -2.
+- **The job's signals are added at small weights, never counting one thing twice:**
+  - a named firm's upgrade or downgrade (+/-1), always: a third party, not the company or the export;
+  - only when Curr Mgmt has no word, since Curr Mgmt rates what management says and guides: guidance raised or
+    lowered (+/-2) and guidance above or below a quoted consensus (+/-1), the two capped together at +/-2 because
+    they describe one guidance event, and management's quoted outlook (+/-1);
+  - a beat or miss of a stated consensus (+/-1) only when Curr Result has no word (blank or Pending), since Curr
+    Result rates the quarter. "Neutral" or "Average" is a word, so these do not step in then.
+  - a material news event from the last 14 days, always (+/-1 each): Expert Take's news search records one
+    positive event (a very large order, a capacity addition, a key approval, a transformative deal, a credit
+    upgrade or major debt reduction) and one negative one (a plant shutdown, an accident or fire, regulatory
+    action, fraud, a lost major contract and the rest of its list), each dated and quoted. Neither export column
+    rates such a surprise. The hover quotes it and the tag reads "News ↑" or "News ↓".
+  - The profit change is never counted. On 2026-11-29 the outlook agreed with Curr Mgmt on 24 of 47 stocks and a
+    beat or miss with Curr Result on 41 of 62, so counting both scored one fact twice.
+  Under the job's own weights, one cautious quote (-6) or one downgrade (-3) outvoted a quarter worth at most +2:
+  on 2026-11-29, 6 of its 20 Negatives came from a single cautious quote on quarters with profit up 25-49%.
+- **Cut-off:** +2 or more is Bullish, -2 or less Bearish, anything else Neutral.
+- **Prev Result / Prev Mgmt** appear in the hover as "improving" or "weakening", never counted.
+- **A stock with no export word** (an ETF, a stock not in the upload) keeps the AI rule below, unchanged.
+- **An AI view the guard sets aside** (stale, unconfirmed quarter, no data) adds no events; the export words
+  still decide.
+
+The job below still runs twice a week: it supplies those signals, the fallback, the cell's earnings and
+guidance text, and the quarter's facts Expert Take's write-up reads.
+
 **The steps for one ticker:**
 1. **Look up the last reported earnings date** from Yahoo, counting only dates with a
    reported EPS.

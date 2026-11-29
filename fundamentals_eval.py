@@ -790,6 +790,151 @@ def _validate_sentiment(view):
         return "Neutral", "NO_EVIDENCE"
     return sentiment, ""
 
+
+# --- The Sentiment column (owner, 2026-11-29): the Stage export's words AND the AI rule's signals -------------------
+# The AI rule (score_sentiment) let one quoted "cautious" line (-6) or one downgrade (-3) outvote a quarter that could
+# add at most +2: on 2026-11-29, 11 of its 20 Negatives were stocks the uploaded export rated Strong or Excellent with
+# Optimistic or Bullish management, 6 of them on a single cautious quote. The owner's rule ("option C"): start from the
+# export's Curr Result and Curr Mgmt (stage_analysis.py) and add the signals the AI rule reads, each at a small weight,
+# so a clash between the two lands on Neutral instead of flipping the label -- without counting anything twice: the
+# outlook tone and the guidance only fill a missing Curr Mgmt (the two guidance signals then capped together at +/-2),
+# a beat / miss only a missing Curr Result, and the profit change is left out (Curr Result rates the quarter). A
+# named firm's upgrade / downgrade is the one AI signal that always counts. A stock the export has no word for (an
+# ETF, a stock not in the upload) keeps the AI rule unchanged. Prev Result / Prev Mgmt are shown as a trend, never
+# counted. Owner's choices, all of them: the combination, the weights below, the AI rule as the fallback, the job
+# kept, the previous quarter shown only, the +/-2 cut-off.
+SENTIMENT_RESULT_POINTS = {"Excellent": 2, "Strong": 1, "Average": 0, "Neutral": 0, "Weak": -1, "Poor": -2}
+SENTIMENT_MGMT_POINTS = {"Bullish": 2, "Optimistic": 1, "Neutral": 0, "Cautious": -1, "Bearish": -2, "Poor": -2}
+SENTIMENT_GUIDANCE_POINTS = 2   # guidance raised / lowered
+SENTIMENT_SIGNAL_POINTS = 1     # outlook, guidance vs consensus, named-firm action, beat / miss
+SENTIMENT_NEWS_POINTS = 1       # a material news event (Expert Take's news step), while under 14 days old
+SENTIMENT_CUTOFF = 2            # total >= +2 Positive, <= -2 Negative, else Neutral
+# AI views the guard has set aside: their facts are not this quarter's.
+_UNUSABLE_FLAGS = ("STALE", "STALE_QUARTER", "NO_DATA")
+
+
+def _ai_signals(view):
+    """[(points, text, kind)] for the AI view's signals, read exactly as score_sentiment reads them (the same quote
+    requirements and the same named-firm rule), at the export-based weights. kind is "guidance" (raised / lowered,
+    and vs consensus), "outlook", "analyst" or "quarter" (beat / miss): sentiment_for_row counts them by kind."""
+    v = view or {}
+
+    def word(key):
+        x = v.get(key)
+        return x.strip().lower() if isinstance(x, str) else ""
+
+    out = []
+    g = word("guidance_change")
+    if g == "raised":
+        out.append((SENTIMENT_GUIDANCE_POINTS, "Guidance raised", "guidance"))
+    elif g == "lowered":
+        out.append((-SENTIMENT_GUIDANCE_POINTS, "Guidance lowered", "guidance"))
+    tone = word("outlook_tone") if v.get("outlook_quote") else ""
+    if tone == "improving":
+        out.append((SENTIMENT_SIGNAL_POINTS, "Outlook improving", "outlook"))
+    elif tone == "cautious":
+        out.append((-SENTIMENT_SIGNAL_POINTS, "Outlook cautious", "outlook"))
+    cons = word("guidance_vs_consensus") if v.get("guidance_consensus_quote") else ""
+    if cons == "above":
+        out.append((SENTIMENT_SIGNAL_POINTS, "Guidance above consensus", "guidance"))
+    elif cons == "below":
+        out.append((-SENTIMENT_SIGNAL_POINTS, "Guidance below consensus", "guidance"))
+    firm = v.get("analyst_firm")
+    named = (isinstance(firm, str) and not _field_is_placeholder(firm)
+             and not any(src in firm.lower() for src in NON_ANALYST_SOURCES))
+    action = word("analyst_action") if named else ""
+    if action == "upgrade":
+        out.append((SENTIMENT_SIGNAL_POINTS, f"Upgrade by {firm.strip()}", "analyst"))
+    elif action == "downgrade":
+        out.append((-SENTIMENT_SIGNAL_POINTS, f"Downgrade by {firm.strip()}", "analyst"))
+    result = word("results_vs_estimate")
+    if result == "beat":
+        out.append((SENTIMENT_SIGNAL_POINTS, "Beat consensus estimates", "quarter"))
+    elif result == "miss":
+        out.append((-SENTIMENT_SIGNAL_POINTS, "Missed consensus estimates", "quarter"))
+    return out
+
+
+def _trend(prev, curr, points, what):
+    """'Results improving (Strong -> Excellent)' when both quarters have a known word and the points moved."""
+    if prev in points and curr in points and points[prev] != points[curr]:
+        word = "improving" if points[curr] > points[prev] else "weakening"
+        return f"{what} {word} ({prev} → {curr})"
+    return None
+
+
+def _news_events(expert_view, today=None):
+    """[(points, text, quote)] for the material news events Expert Take's news step recorded and that are still
+    active (expert_views.news_upside_active / news_risk_active: dated within EXPERT_NEWS_WINDOW_DAYS, quoted, in a
+    listed category). Owner, 2026-11-29: a very large order, a plant shutdown or an accident is a surprise neither
+    export column rates, so it always counts, +/-SENTIMENT_NEWS_POINTS each."""
+    from expert_views import news_risk_active, news_upside_active
+    v = expert_view or {}
+    out = []
+    up, risk = v.get("news_upside"), v.get("news_risk")
+    if news_upside_active(up, today):
+        out.append((SENTIMENT_NEWS_POINTS, f"News: {up['category']}, {up['date']}", up.get("quote")))
+    if news_risk_active(risk, today):
+        out.append((-SENTIMENT_NEWS_POINTS, f"News: {risk['category']}, {risk['date']}", risk.get("quote")))
+    return out
+
+
+def sentiment_for_row(row, view, expert_view=None, today=None):
+    """The Sentiment column for one row: {"label", "basis", "drivers", "trend", "points", "flag"}.
+
+    basis "export": the row carries a known Curr Result or Curr Mgmt word (stage_analysis.py attaches them, so
+    call this AFTER apply_stage_to_rows). Their points plus the AI view's signals (_ai_signals; none from a view
+    the guard set aside) give the total, and SENTIMENT_CUTOFF decides. A Pending result or a word outside the
+    lists adds nothing; only when neither side has a known word does the AI rule apply.
+    basis "ai": _validate_sentiment(view), unchanged, with the view's own drivers.
+    `expert_view` (the ticker's expert_views.json entry) adds its active material news events on the export basis
+    (_news_events); `news` carries their quotes for the cell's hover.
+    `flag` is always the AI view's guard flag, so the cell can say when its facts were set aside."""
+    row = row or {}
+    ai_label, flag = _validate_sentiment(view or {})
+    result, mgmt = row.get("curr_result"), row.get("curr_mgmt")
+    r, m = SENTIMENT_RESULT_POINTS.get(result), SENTIMENT_MGMT_POINTS.get(mgmt)
+    trend = [t for t in (_trend(row.get("prev_result"), result, SENTIMENT_RESULT_POINTS, "Results"),
+                         _trend(row.get("prev_mgmt"), mgmt, SENTIMENT_MGMT_POINTS, "Management"))
+             if t]
+    if r is None and m is None:
+        drivers = list((view or {}).get("sentiment_drivers") or []) if flag not in _UNUSABLE_FLAGS else []
+        return {"label": ai_label, "basis": "ai", "drivers": drivers, "trend": trend, "points": None, "flag": flag,
+                "news": []}
+    parts = []
+    if r is not None:
+        parts.append((r, f"Results {result}"))
+    if m is not None:
+        parts.append((m, f"Management {mgmt}"))
+    signals = _ai_signals(view) if flag not in _UNUSABLE_FLAGS else []
+    # No double counting (owner, 2026-11-29): the outlook is management's tone, which Curr Mgmt already is, and a beat
+    # or miss judges the quarter, which Curr Result already rates -- each counts only to fill that side when the
+    # export has no word for it (blank, Pending, unrecognised; "Neutral" is a word). On 2026-11-29 the outlook
+    # agreed with Curr Mgmt on 24 of 47 stocks and a beat / miss with Curr Result on 41 of 62, so counting both
+    # gave a stock an extra point for being described twice.
+    # Guidance too (owner, the same day): what management guides is part of what Curr Mgmt rates, so guidance
+    # raised / lowered and vs consensus count only when Curr Mgmt has no word, like the outlook.
+    signals = [x for x in signals
+               if not (x[2] in ("outlook", "guidance") and m is not None) and not (x[2] == "quarter" and r is not None)]
+    # One guidance event counts once: raised / lowered (+/-2) and vs consensus (+/-1) together are capped at
+    # +/-SENTIMENT_GUIDANCE_POINTS (owner's cap), so "lowered and below consensus" is -2, not -3.
+    guidance = [x for x in signals if x[2] == "guidance"]
+    others = [x for x in signals if x[2] != "guidance"]
+    if guidance:
+        g_total = sum(p for p, _t, _k in guidance)
+        g_capped = max(-SENTIMENT_GUIDANCE_POINTS, min(SENTIMENT_GUIDANCE_POINTS, g_total))
+        g_text = " + ".join(t if i == 0 else t.replace("Guidance ", "") for i, (_p, t, _k) in enumerate(guidance))
+        parts.append((g_capped, g_text + (" (capped)" if g_capped != g_total else "")))
+    parts += [(p, t) for p, t, _k in others]
+    news = _news_events(expert_view, today)
+    parts += [(p, t) for p, t, _q in news]
+    total = sum(p for p, _ in parts)
+    label = "Positive" if total >= SENTIMENT_CUTOFF else ("Negative" if total <= -SENTIMENT_CUTOFF else "Neutral")
+    drivers = [f"{text[:-len(' (capped)')]} ({p:+d}, capped)" if text.endswith(" (capped)") else f"{text} ({p:+d})"
+               for p, text in parts]
+    return {"label": label, "basis": "export", "drivers": drivers, "trend": trend, "points": total, "flag": flag,
+            "news": [{"text": t, "points": p, "quote": q} for p, t, q in news]}
+
 def build_sentiment_prompt(company_name, ticker, news_text, threshold=PROFIT_YOY_THRESHOLD_PCT,
                            alone_up=PROFIT_ALONE_UP_PCT, alone_down=PROFIT_ALONE_DOWN_PCT):
     """The reasoning-stage prompt. Extracted from generate_fundamental_view so

@@ -87,7 +87,9 @@ def fetch_gemma_expert_news(client, ticker, market, company_name, is_retry=False
         f"You are a financial news researcher. For the {exchange} stock {name}, today is {as_of_date}. "
         f"Report MATERIAL company news published in the last {EXPERT_NEWS_WINDOW_DAYS} days "
         f"(between {cutoff_date} and {as_of_date}): orders and contracts won or lost, mergers and "
-        f"acquisitions, product launches or approvals, and especially negative events -- {categories}. "
+        f"acquisitions, product launches or approvals, capacity additions, and especially material events -- "
+        f"negative: {categories}; positive: {'; '.join(NEWS_UPSIDE_CATEGORIES)}. "
+        "For an order or contract, give its value. "
         "Do not report quarterly results, guidance or analyst ratings; those are covered elsewhere. "
         f"Separately, list scheduled EVENTS in the next 7 days (results date, AGM, record dates). "
         "List items NEWEST FIRST with the exact date of each, and be extremely concise. "
@@ -180,19 +182,20 @@ def normalize_view(data):
     untouched -- the ladder rejects that shape (llm_util.json_object)."""
     if isinstance(data, dict) and isinstance(data.get("verdict"), str):
         data["verdict"] = data["verdict"].strip().upper()
-    if isinstance(data, dict) and "news_risk" in data:
-        r = data.get("news_risk") if isinstance(data.get("news_risk"), dict) else {}
-        cat = str(r.get("category") or "").strip().lower()
-        # The listed name, exact or shortened ("fraud or accounting"): a
-        # model that trims a category must not silently lose the risk.
-        category = next((c for c in NEWS_RISK_CATEGORIES if c == cat), None) or next(
-            (c for c in NEWS_RISK_CATEGORIES if len(cat) >= 6 and (c.startswith(cat) or cat.startswith(c))), None)
-        data["news_risk"] = {
-            "material_negative": r.get("material_negative") is True,
-            "category": category,
-            "date": str(r.get("date"))[:10] if _parse_day(r.get("date")) else None,
-            "quote": str(r.get("quote") or "").strip() or None,
-        }
+    for key, flag, categories in _NEWS_EVENT_KINDS:
+        if isinstance(data, dict) and key in data:
+            r = data.get(key) if isinstance(data.get(key), dict) else {}
+            cat = str(r.get("category") or "").strip().lower()
+            # The listed name, exact or shortened ("fraud or accounting"): a
+            # model that trims a category must not silently lose the event.
+            category = next((c for c in categories if c == cat), None) or next(
+                (c for c in categories if len(cat) >= 6 and (c.startswith(cat) or cat.startswith(c))), None)
+            data[key] = {
+                flag: r.get(flag) is True,
+                "category": category,
+                "date": str(r.get("date"))[:10] if _parse_day(r.get("date")) else None,
+                "quote": str(r.get("quote") or "").strip() or None,
+            }
     return data
 
 
@@ -382,7 +385,18 @@ NEWS_RISK_CATEGORIES = (
     "dilution or a large capital raise",
     "promoter or insider selling or pledging",
     "plant or operations disruption",
+    "accident, fire or safety incident",
     "debt default or credit-rating downgrade",
+)
+# A material POSITIVE event (owner, 2026-11-29): the search always asked for orders won, approvals and acquisitions,
+# but only the negative side was kept. Recorded the same way (dated, quoted, one of these), shown with the write-up
+# and counted by Sentiment (fundamentals_eval.sentiment_for_row, +/-1 while active) -- never by the verdict.
+NEWS_UPSIDE_CATEGORIES = (
+    "very large order or contract win",
+    "major capacity expansion or new plant commissioned",
+    "key regulatory or product approval",
+    "transformative acquisition or partnership",
+    "credit-rating upgrade or major debt reduction",
 )
 
 
@@ -398,8 +412,17 @@ def news_risk_active(news_risk, today=None, window=EXPERT_NEWS_WINDOW_DAYS):
     shown as FYI: flagged, in one of NEWS_RISK_CATEGORIES, quoted, and
     dated within the last `window` days (it expires once it would drop out of
     the search window anyway)."""
-    r = news_risk or {}
-    if r.get("material_negative") is not True or r.get("category") not in NEWS_RISK_CATEGORIES:
+    return _news_event_active(news_risk, "material_negative", NEWS_RISK_CATEGORIES, today, window)
+
+
+def news_upside_active(news_upside, today=None, window=EXPERT_NEWS_WINDOW_DAYS):
+    """news_risk_active's mirror for a material positive event (NEWS_UPSIDE_CATEGORIES)."""
+    return _news_event_active(news_upside, "material_positive", NEWS_UPSIDE_CATEGORIES, today, window)
+
+
+def _news_event_active(event, flag, categories, today=None, window=EXPERT_NEWS_WINDOW_DAYS):
+    r = event or {}
+    if r.get(flag) is not True or r.get("category") not in categories:
         return False
     if not str(r.get("quote") or "").strip():
         return False
@@ -482,6 +505,10 @@ VERDICT_RULES = """HOW THE VERDICT IS DECIDED (in code, from Stage Analysis and 
 Sentiment, Trend, Tech Uptrend, CE and PEAD are context for the write-up, not inputs."""
 
 NEWS_RISK_RULES = f"""THE NEWS FYI: the model reads the last {EXPERT_NEWS_WINDOW_DAYS} days of material company news and reports a dated, quoted NEGATIVE event in one of these categories: {"; ".join(NEWS_RISK_CATEGORIES)}. It is shown next to the verdict until it is more than {EXPERT_NEWS_WINDOW_DAYS} days old and never changes the verdict. Quarterly results, guidance and analyst ratings are not news here -- Sentiment covers those."""
+NEWS_UPSIDE_RULES = f"""THE NEWS UPSIDE: the same {EXPERT_NEWS_WINDOW_DAYS} days of news, for a dated, quoted, material POSITIVE event in one of these categories: {"; ".join(NEWS_UPSIDE_CATEGORIES)}. "Material" means large for this company (an order that is a meaningful share of a year's revenue, not a routine one). It never changes the verdict; Sentiment counts it while it is under {EXPERT_NEWS_WINDOW_DAYS} days old."""
+# (key in the view, its flag, its categories): normalize_view and the carry-over treat both events alike.
+_NEWS_EVENT_KINDS = (("news_risk", "material_negative", NEWS_RISK_CATEGORIES),
+                     ("news_upside", "material_positive", NEWS_UPSIDE_CATEGORIES))
 
 
 def _fmt(v, suffix="", digits=1):
@@ -739,6 +766,11 @@ A. NEWS RISK. {NEWS_RISK_RULES}
    categories, and copy the news's own words into "quote". It is shown to the reader as an FYI next to
    the verdict and does NOT change it. Anything else (no such event, or a general worry) is
    "material_negative": false with the other fields null.
+   NEWS UPSIDE. {NEWS_UPSIDE_RULES}
+   Report one in "news_upside" ONLY if section 5 shows a specific, dated positive event of one of those
+   categories that is large for this company, and copy the news's own words into "quote". A routine order,
+   an announcement of intent or an upcoming date is not one: "material_positive": false with the other
+   fields null.
 
 B. THE NOTE, for the verdict {base_verdict}:
 1. A 1-line headline with the key reason.
@@ -759,6 +791,12 @@ Return ONLY a valid JSON object matching this schema:
   "news_risk": {{
     "material_negative": true | false,
     "category": one of the categories listed above, or null,
+    "date": "YYYY-MM-DD" or null,
+    "quote": "the news's own words, with the source and date" or null
+  }},
+  "news_upside": {{
+    "material_positive": true | false,
+    "category": one of the news-upside categories listed above, or null,
     "date": "YYYY-MM-DD" or null,
     "quote": "the news's own words, with the source and date" or null
   }}
@@ -888,10 +926,11 @@ def generate_expert_view(client, row_data, news_text=None, news_source=None, act
         # The verdict is the columns' (expert_take_for_row; news is FYI only)
         # -- stored with the note so the write-up says which verdict it was
         # written for. The app recomputes it live.
-        if "news_risk" not in data or search_found_nothing(news_text):
-            # No field, or no news found: a "risk" with nothing behind it is
-            # the model's imagination, so it is never shown.
-            data["news_risk"] = normalize_view({"news_risk": None})["news_risk"]
+        for _key, _flag, _cats in _NEWS_EVENT_KINDS:
+            if _key not in data or search_found_nothing(news_text):
+                # No field, or no news found: an event with nothing behind it
+                # is the model's imagination, so it is never shown or counted.
+                data[_key] = normalize_view({_key: None})[_key]
         take = expert_take_for_row(row_data, data, sentiment=_row_sentiment(row_data, fundamental_view))
         if take["base"] == "PENDING":
             return _pending_fallback("no Stage Analysis yet")
@@ -907,17 +946,18 @@ def generate_expert_view(client, row_data, news_text=None, news_source=None, act
 
 
 def carry_news_risk(view, old_view, today=None):
-    """Keep last night's still-active news risk when tonight's write-up has
+    """Keep last night's still-active news risk -- and news upside (2026-11-29) -- when tonight's write-up has
     none. The search varies a lot night to night (it found anything at all for
     35 of 124 tickers on 2026-10-04), so without this a downgrade flickered off
     the first night the search missed the event, though it was still inside
-    the 14-day window. A new active risk replaces the old one; an expired one
+    the 14-day window. A new active event replaces the old one; an expired one
     is dropped. Returns `view`, updated in place."""
-    if news_risk_active((view or {}).get("news_risk"), today):
-        return view
-    old = (old_view or {}).get("news_risk")
-    if news_risk_active(old, today):
-        view["news_risk"] = {**old, "carried_from": old.get("carried_from") or old_view.get("as_of")}
+    for key, flag, categories in _NEWS_EVENT_KINDS:
+        if _news_event_active((view or {}).get(key), flag, categories, today):
+            continue
+        old = (old_view or {}).get(key)
+        if _news_event_active(old, flag, categories, today):
+            view[key] = {**old, "carried_from": old.get("carried_from") or old_view.get("as_of")}
     return view
 
 
