@@ -248,7 +248,7 @@ check(recs[0]["ai"]["sentiment"]["sentiment"] == "Neutral" and recs[0]["as_of"] 
 check(not any(w in json.dumps(recs) for w in ("india_invested", "india_watchlist", "us_watchlist", "core holding")),
       "no watchlist name or note reaches the database")
 
-# TheWrap Stage Analysis: uploaded weekly (stage_analysis.json), never computed, so the publish reads the file --
+# Stage Analysis: uploaded weekly (stage_analysis.json), never computed, so the publish reads the file --
 # an upload lands between snapshot refreshes, and the snapshot's copy of the fields can be a week behind it.
 import glossary as _gl  # noqa: E402
 import stage_analysis as _sa  # noqa: E402

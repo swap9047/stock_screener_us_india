@@ -47,7 +47,7 @@ MAX_BATCH = 10
 SERVER_INFO = {"name": "stock-screener", "title": "Stock screener market data", "version": "1.0"}
 INSTRUCTIONS = (
     "The user's own stock screener. For any question about a listed company's current share price, returns, "
-    "moving averages, RSI, relative strength, trend signals (Trend, Tech Uptrend, TA Rules, Expert Take), TheWrap "
+    "moving averages, RSI, relative strength, trend signals (Trend, Tech Uptrend, TA Rules, Expert Take), "
     "Stage Analysis (Stage, Stage Mom, CE, PEAD, Stage Vol, scans passed, results and management tone this quarter and last: "
     "the stage group, weekly, say its upload date), volume, "
     "52-week range or valuation multiples, call get_market_metrics before searching the web, and cite each figure "
@@ -64,7 +64,7 @@ INSTRUCTIONS = (
 GROUP_HELP = ("price, returns, moving_averages, momentum (RSI, ADX), relative_strength (Mansfield RS vs Nifty 500 / "
               "S&P 500), trend (Trend, Tech Uptrend, TA Rules, Expert Take, weekly VStop; always comes with stage), volume, range (52-week, "
               "5-year high, breakouts), valuation (P/E TTM and forward, P/B, EV/EBITDA, P/Cashflow, market cap at the last close, shares outstanding), quality_growth "
-              "(ROE, ROCE, cash conversion, latest quarter's growth), stage (TheWrap Stage Analysis: Stage, Stage Mom, CE, "
+              "(ROE, ROCE, cash conversion, latest quarter's growth), stage (Stage Analysis: Stage, Stage Mom, CE, "
               "PEAD, Stage Vol, Scans and Scan Count, Curr / Prev Result, Curr / Prev Mgmt, previous stage, confidence, weeks in stage, "
               "upload date; screener stocks only, weekly), explain (why each signal reads as it does, "
               "condition by condition), ai_views (the screener's own Expert Take and Sentiment write-ups, watchlist "
@@ -76,7 +76,7 @@ TOOLS = [
         "title": "Stock price, technicals and valuation",
         "description": (
             "Current share price, returns, moving averages, RSI, relative strength, trend signals (Trend, Tech Uptrend, "
-            "TA Rules, Expert Take) with the reasons behind each, TheWrap Stage Analysis (Stage, Stage Mom, CE, PEAD, Stage Vol, scans, results and management tone; "
+            "TA Rules, Expert Take) with the reasons behind each, Stage Analysis (Stage, Stage Mom, CE, PEAD, Stage Vol, scans, results and management tone; "
             "watchlist stocks, uploaded weekly), volume, 52-week range, valuation multiples (P/E, P/B, "
             "EV/EBITDA), market cap and shares outstanding, ROE/ROCE and growth for any NSE, BSE or US listed stock, computed by the user's own stock "
             "screener from Yahoo Finance daily bars. Use this first for any question about a stock's price, technical "

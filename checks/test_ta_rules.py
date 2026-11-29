@@ -1,4 +1,4 @@
-"""TA Rules column: TheWrap's weekly flowchart, node for node.
+"""TA Rules column: the weekly EMA flowchart, node for node.
 
     EMAs converging? -- Yes: broken support -> Exit, broken resistance ->
     Bullish Signal, else Wait/Watch. No: broken 40W -> Exit, 20W -> Be

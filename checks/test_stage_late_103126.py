@@ -1,7 +1,7 @@
 """A late Stage Analysis upload, and the Stage reaching every Expert Take caller (2026-10-31).
 
 Expert Take is Stage-led since 2026-10-31, and the Stage comes only from the weekly
-TheWrap CSV upload. Owner, same day: a missing Stage gets no stand-in (Pending); a
+Stage Analysis CSV upload. Owner, same day: a missing Stage gets no stand-in (Pending); a
 late upload -- more than 10 days old for a stock the watchlists hold -- is flagged by
 a red banner at the top of the app and a Discord post from the 9 PM ET alerts job,
 whose gate counts it as due so the post goes out once per slot.

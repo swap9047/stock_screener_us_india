@@ -124,7 +124,7 @@ def column_definitions(settings, labels):
             "a results-day spike doesn't skew the baseline for months. Hover a cell for the actual ratio."
         ),
         "TA Rules": (
-            "TheWrap flowchart, on the last completed weekly close. If the three WEMAs are within "
+            "weekly EMA flowchart, on the last completed weekly close. If the three WEMAs are within "
             f"{settings.get('ta_converge_pct', 3.0):g}% of each other (converging): broken support → Exit, "
             "broken resistance → Bullish Signal, else Wait/Watch. Otherwise: broken slow WEMA → Exit, mid → "
             "Be Cautious, fast → Momentum Fading, none → Maintain/Add. Broken = the close is more than "
@@ -182,7 +182,7 @@ def column_definitions(settings, labels):
             "stand on -- not that sentiment is neutral."
         ),
         "Stage": (
-            "TheWrap Stage Analysis: the current market stage -- S1 Accumulation (sideways, often at the bottom of "
+            "Stage Analysis: the current market stage -- S1 Accumulation (sideways, often at the bottom of "
             "a downtrend), S2 Advancing (higher highs and higher lows), S3 Distribution (momentum slows, sideways "
             "at the top), S4 Decline (lower highs and lower lows). Read from the indicator's CSV export, uploaded in "
             "the sidebar's 'Stage Analysis upload': the screener does not compute it. Every Stage Analysis column reflects the "
@@ -191,22 +191,22 @@ def column_definitions(settings, labels):
             "confidence and weeks in the stage. Filters and sorting use the current stage."
         ),
         "Stage Mom": (
-            "Momentum, from TheWrap Stage Analysis indicator (the MOM column of its export): Strong ↑, Recovering ↑, "
+            "Momentum, from the Stage Analysis indicator (the MOM column of its export): Strong ↑, Recovering ↑, "
             "Weakening ↓ or Weak ↓. Taken as exported, not computed here."
         ),
-        "CE": "Cheat Entry (Yes / No), from TheWrap Stage Analysis indicator. Taken as exported, not computed here.",
+        "CE": "Cheat Entry (Yes / No), from the Stage Analysis indicator. Taken as exported, not computed here.",
         "PEAD": (
-            "Post-Earnings Announcement Drift, from TheWrap Stage Analysis indicator: Strong, Mod (moderate), Weak or "
+            "Post-Earnings Announcement Drift, from the Stage Analysis indicator: Strong, Mod (moderate), Weak or "
             "No. Taken as exported, not computed here."
         ),
         "Stage Vol": (
-            "Where volume is heading, from TheWrap Stage Analysis indicator (the word in the AvgVol column of its "
+            "Where volume is heading, from the Stage Analysis indicator (the word in the AvgVol column of its "
             "export, without the figure): Explosive, Rising, Stable, Declining or Drying Up. Taken as exported, not "
             "computed here -- it is the indicator's weekly reading, separate from Vol Trend (10D vs 100D median volume)."
         ),
         "Scans": (
-            "The TradingView scans this stock passes (e.g. Cyclone, Alpha Leaders, Strong Quarterly Growth), from the "
-            "Scans column of TheWrap export. The cell shows the first two and '+N' for the rest; hover for all of them. "
+            "The screening scans this stock passes, from the "
+            "Scans column of the Stage Analysis export. The cell shows the first two and '+N' for the rest; hover for all of them. "
             "Taken as exported, not computed here, and only Indian stocks have scans (a US row is blank). Sorting it "
             "sorts by Scan Count."
         ),
@@ -335,7 +335,7 @@ def trend_tooltip(row, labels):
 
 
 def ta_rules_tooltip(row):
-    """Hover text for a TA Rules cell: the path taken through TheWrap's
+    """Hover text for a TA Rules cell: the path taken through the
     flowchart, with the numbers each node was decided on."""
     d = row.get("ta_rules_detail")
     if not d:

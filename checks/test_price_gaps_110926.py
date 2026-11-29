@@ -1,8 +1,8 @@
 """A demerger's overnight gap Yahoo left unadjusted is back-adjusted on NSE/BSE stocks (owner, 2026-11-09).
 
 On a scheme's record date a watchlist stock's close went from 454.55 to 41.4; with the history unadjusted its
-40-week EMA read 242.5 against a price near 70 and the screener said Downtrend / Exit / Caution while TheWrap's
-Stage (TradingView, adjusted) said S2 Strong.
+40-week EMA read 242.5 against a price near 70 and the screener said Downtrend / Exit / Caution while the
+Stage (from adjusted charts) said S2 Strong.
 
 G1 A gap beyond 40% on an Indian ticker is found; every earlier price is scaled by it; later prices are untouched.
 G2 The threshold: a move inside the band (the exchanges cap a day at 20%) is never adjusted.

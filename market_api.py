@@ -85,18 +85,18 @@ METRIC_GROUPS = {
         ("vstop_weekly_direction", "VStop Dir", "", "Up or Down."),
         ("vstop_weekly_weeks_since_change", "VStop Weeks Ago", "", "Weeks since the weekly VStop last flipped."),
     ]),
-    # TheWrap Stage Analysis: uploaded weekly as a CSV in the dashboard's sidebar (stage_analysis.py), never
+    # Stage Analysis: uploaded weekly as a CSV in the dashboard's sidebar (stage_analysis.py), never
     # computed, so only screener tickers in the latest upload have it. The labels are stage_analysis.COLUMN_DEFS',
     # so the definitions come from the same glossary entries as the column tooltips.
     "stage": ("Stage Analysis (weekly upload)", [
-        ("stage", "Stage", "", "TheWrap Stage Analysis stage: S1 Accumulation, S2 Advancing, S3 Distribution, S4 Decline."),
+        ("stage", "Stage", "", "Stage Analysis stage: S1 Accumulation, S2 Advancing, S3 Distribution, S4 Decline."),
         ("stage_mom", "Stage Mom", "", "The indicator's momentum: Strong, Recovering, Weakening or Weak."),
         ("cheat_entry", "CE", "", "Cheat Entry: Yes or No."),
         ("pead", "PEAD", "", "Post-earnings announcement drift: Strong, Mod, Weak or No."),
         ("stage_vol", "Stage Vol", "", "The indicator's volume word: Explosive, Rising, Stable, Declining or Drying Up."),
         # The export's six columns of 2026-11-29 (owner: shown in the dashboard after Stage Vol AND published here).
         # India rows only: a US row has no scans and no count (blank, never 0); the four words may be blank.
-        ("scans", "Scans", "", "The TradingView scans the stock passed in the export, as a list of names."),
+        ("scans", "Scans", "", "The screening scans the stock passed in the export, as a list of names."),
         ("scan_count", "Scan Count", "", "How many of those scans it passed (0 = none; blank = not scanned, e.g. a US stock)."),
         ("curr_result", "Curr Result", "", "The latest quarter's results: Excellent, Strong, Average, Neutral, Weak, Poor or Pending."),
         ("curr_mgmt", "Curr Mgmt", "", "Management's tone on the latest quarter: Bullish, Optimistic, Neutral, Cautious, Bearish or Poor."),
@@ -285,7 +285,7 @@ def public_record(row, source, expert_view=None, fundamental=None, as_of=None, s
 
 
 # A group that always comes with another: a caller asking for the technical picture names "trend" and
-# leaves "stage" out (Claude chat did, 2026-10-25: "technical data" got every signal but TheWrap Stage
+# leaves "stage" out (Claude chat did, 2026-10-25: "technical data" got every signal but Stage
 # Analysis), so trend brings stage along. A stock outside the weekly upload just has no stage block.
 COMPANION_GROUPS = {"trend": ("stage",)}
 

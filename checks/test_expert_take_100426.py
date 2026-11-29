@@ -2,7 +2,7 @@
 
 The model's verdict matched a rule over the existing columns for ~81% of
 tickers, so the columns decide. Since 2026-11-01 (owner: "stage and ta should
-suffice") TheWrap Stage Analysis and the TA Rules flowchart decide, first match
+suffice") Stage Analysis and the TA Rules flowchart decide, first match
 wins:
 
   no Stage / Unknown           PENDING

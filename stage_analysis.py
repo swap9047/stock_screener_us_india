@@ -1,7 +1,7 @@
 """
-TheWrap Stage Analysis: the sidebar CSV upload and the columns it feeds.
+Stage Analysis: the sidebar CSV upload and the columns it feeds.
 
-The indicator itself runs on TradingView; its screener export is uploaded here and
+The indicator runs outside this app; its screener export is uploaded here and
 stored per ticker in stage_analysis.json. Every value is read off the latest FULL CLOSED
 week (the indicator is weekly), so it only changes once a week: upload after a week closes. Nothing is computed -- the file is the
 source, so every value is exactly what the indicator showed.
@@ -20,14 +20,14 @@ columns (plus three parts of the Stage cell, offered hidden):
   MOM    Strong / Recovering / Weakening / Weak, with an arrow.
   CE     Cheat Entry, Yes / No.
   PEAD   Post-earnings announcement drift: Strong / Mod / Weak / No.
-  Scans / Scan Count  the TradingView scans the stock passes ("Cyclone, Alpha Leaders, ...") and how many
+  Scans / Scan Count  the screening scans the stock passes ("Scan A, Scan B, ...") and how many
          (owner, 2026-11-29). Scans is kept as a list and shown as its first two names plus "+N", the whole
          list on hover; it is display-only (35 names that change with the indicator are no fixed value
          list), and sorts by the count.
   Curr / Prev Mgmt Sentiment, Curr / Prev Results  the indicator's reading of management's tone on the
          latest and the previous earnings call (Bullish ... Bearish) and of the results themselves
          (Excellent ... Poor) -- the words as exported (owner, 2026-11-29). A cell outside the lists
-         below is reported in the upload preview, never guessed at; blank when TradingView had none
+         below is reported in the upload preview, never guessed at; blank when the export had none
          (a US listing with no call, a company that has not reported).
   AvgVol "281.83Cr Stable": an average-volume figure and the indicator's word for where
          volume is heading. Only the WORD is kept (owner, 2026-11-05: "without numbers"):
@@ -171,8 +171,8 @@ def parse_word(text, vocab):
 
 
 def parse_scans(text):
-    """The scan names of a "Scans" cell as a list, in the order written ("Cyclone, Alpha Leaders" ->
-    ["Cyclone", "Alpha Leaders"]); a blank cell is an empty list. Names carry no commas of their own
+    """The scan names of a "Scans" cell as a list, in the order written ("Scan A, Scan B" ->
+    ["Scan A", "Scan B"]); a blank cell is an empty list. Names carry no commas of their own
     (checked on the 2026-11-29 export, 35 names), so a comma separates them. Duplicates are dropped."""
     names = []
     for part in str(text or "").split(","):
@@ -425,7 +425,7 @@ def late_upload_notice(status):
     who = "every watchlist stock" if n == covered else f"{n} of {covered} watchlist stocks"
     return (f"Stage Analysis upload is late: the Stage of {who} is more than {STAGE_STALE_DAYS} days old "
             f"(oldest from {status['oldest']:%d %b %Y}, {status['days']} days ago). Expert Take is still "
-            "using it -- upload this week's TheWrap CSV in the sidebar's Stage Analysis upload.")
+            "using it -- upload this week's Stage Analysis CSV in the sidebar's Stage Analysis upload.")
 
 
 def watchlist_tickers(path=None):
