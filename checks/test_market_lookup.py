@@ -377,6 +377,24 @@ check(_m["expert_take"] == "Accumulate" and _m["stage"] == "S2 Advancing",
       f"+1.5% from the 10W -> Accumulate; got {_m['expert_take']})")
 check(str(_m.get("expert_take_why", "")).startswith("Accumulate: S2 buy zone: +1.5% from the 10W EMA; Stage: S2 Advancing"),
       f"...and the explain group's reasons name the Stage ({_m.get('expert_take_why')})")
+# Conviction (2026-11-29): rebuilt from the stored Sentiment and the stored Strength Scans count -- the scan groups are
+# not in the database -- before the verdict, whose reasons name it. It used to be dropped by every live recompute.
+_scanned = ma.public_record(dict(row, stage="S2 Advancing", stage_mom="Strong ↑", cheat_entry="No", pead="No",
+                                 stage_uploaded="2026-10-28", scans=["Scan A"] * 9, scan_count=9, strength_scans=6),
+                            "screener", fundamental={"sentiment": "Positive", "reasoning": "r"}, as_of=now_iso(30))
+_live = lambda **extra: (lambda tickers, settings=None, **k: {t: dict(row, ticker=t, ema10=100.0, **extra) for t in tickers})
+_mc = ml.lookup(["ZED.NS"], db=FakeDB(LISTINGS, market={"ZED.NS": _scanned}),
+                compute=_live(rs_weekly=-5.0, week52_distance=40.0))[0]["record"]["metrics"]
+check(_mc.get("conviction") == "High" and _mc.get("strength_scans") == 6,
+      f"a recomputed scanned ticker keeps Conviction: Positive +1, 6 stored strength scans +2 -> High, whatever its RS "
+      f"({_mc.get('conviction')}, {_mc.get('strength_scans')})")
+check("· Conviction High ·" in str(_mc.get("expert_take_why")), f"...and Expert Take's reasons name it ({_mc.get('expert_take_why')})")
+_unscanned = ma.public_record(dict(row, stage="S2 Advancing", stage_uploaded="2026-10-28"), "screener",
+                              fundamental={"sentiment": "Negative", "reasoning": "r"}, as_of=now_iso(30))
+_mu = ml.lookup(["ZED.NS"], db=FakeDB(LISTINGS, market={"ZED.NS": _unscanned}),
+                compute=_live(rs_weekly=12.0, week52_distance=3.0))[0]["record"]["metrics"]
+check(_mu.get("conviction") == "Medium" and _mu.get("strength_scans") is None,
+      f"an unscanned one is graded on today's RS: Negative -1, RS +12 within 3% of the high +2 -> Medium ({_mu.get('conviction')})")
 check([r["ticker"] for r in db.saved] == ["ZED.NS"] and "india_invested" not in json.dumps(db.saved)
       and "core holding" not in json.dumps(db.saved), "the computed row is saved, with nothing private in it")
 check(not out[3]["found"] and out[3]["ticker"] is None and "ABC.NS" in out[3]["note"],

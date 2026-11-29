@@ -389,5 +389,22 @@ for stage in ev.STAGES:
                 check(False, f"C6: a row without Conviction names none ({plain[1][-1]})")
 check(_ok, "C6: Expert Take's context names Conviction after Sentiment; it never changes the verdict (every Stage x TA x 10W)")
 
+# The live lookup's path (market_lookup: stored Strength Scans count, no groups) grades exactly as the dashboard's.
+_g = {"strength": [f"S{i}" for i in range(8)], "flow_buy": ["F"], "bearish": ["B"], "growth": ["G"]}
+_same = True
+for _sent in ("Positive", "Neutral", "Negative", "Unknown", None):
+    for _k in range(0, 9):
+        for _scanned in (True, False):
+            for _rs, _dist in ((15.0, 2.0), (3.0, 8.0), (-4.0, 30.0), (None, None)):
+                _r = {"sentiment": _sent, "rs_weekly": _rs, "week52_distance": _dist}
+                if _scanned:
+                    _r |= {"scans": [f"S{i}" for i in range(_k)] + ["F", "X"], "scan_count": _k + 2}
+                a = cv.conviction_for_row(_r, _g)
+                b = cv.conviction_for_row(_r, None, strength_count=a["strength_scans"])
+                if (a["label"], a["points"], a["basis"], a["strength_scans"]) != (b["label"], b["points"], b["basis"], b["strength_scans"]):
+                    _same = False
+                    check(False, f"C6: stored-count path differs for {_r}: {a} vs {b}")
+check(_same, "C6: a stored Strength Scans count grades exactly as the scan groups do (every Sentiment x count x RS)")
+
 print("FAILURES:", fails)
 sys.exit(fails)

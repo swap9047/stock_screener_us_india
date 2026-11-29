@@ -92,9 +92,14 @@ def _num(x):
     return x if isinstance(x, (int, float)) and not isinstance(x, bool) and x == x else None
 
 
-def conviction_for_row(row, groups=None):
-    """{"label": High / Medium / Low, "points", "reasons": [...], "basis": "scans" | "price"} for one row. Call it
-    after the row's Sentiment is attached (stock_data.apply_view_fields_to_rows)."""
+def conviction_for_row(row, groups=None, strength_count=None):
+    """{"label": High / Medium / Low, "points", "reasons": [...], "basis": "scans" | "price", "strength_scans"}
+    for one row. Call it after the row's Sentiment is attached (stock_data.apply_view_fields_to_rows).
+
+    `strength_count`: the row's stored Strength Scans count, for a caller that has it but not the scan groups --
+    market_lookup's live recompute of a screener ticker (the groups live in the data repo's settings.json; the
+    research library has only each row's count). None means "work it out from `groups`", the dashboard's way; a
+    count given for a scanned stock stands in for the groups, so the grade is the one the publish stored."""
     row = row or {}
     groups = normalize_groups(groups)
     points, reasons = 0, []
@@ -106,14 +111,17 @@ def conviction_for_row(row, groups=None):
         points -= 1
         reasons.append("Sentiment Negative (-1)")
     scanned = row.get("scan_count") is not None
-    if scanned and groups["strength"]:
+    given = _num(strength_count)
+    if scanned and (given is not None or groups["strength"]):
         basis = "scans"
-        strong = scans_in_group(row, groups, "strength")
-        p = 2 if len(strong) >= STRENGTH_TWO else (1 if len(strong) >= STRENGTH_ONE else 0)
+        strong = [] if given is not None else scans_in_group(row, groups, "strength")
+        n = int(given) if given is not None else len(strong)
+        p = 2 if n >= STRENGTH_TWO else (1 if n >= STRENGTH_ONE else 0)
         points += p
-        reasons.append(f"{len(strong)} strength scan(s) ({p:+d})" + (f": {', '.join(strong)}" if strong else ""))
+        reasons.append(f"{n} strength scan(s) ({p:+d})" + (f": {', '.join(strong)}" if strong else ""))
+        count = n
     else:
-        basis = "price"
+        basis, count = "price", strength_scan_count(row, groups)
         rs, dist = _num(row.get("rs_weekly")), _num(row.get("week52_distance"))
         if rs is None or dist is None:
             reasons.append("Weekly RS or 52-week high unknown (+0)")
@@ -123,8 +131,7 @@ def conviction_for_row(row, groups=None):
             points += p
             reasons.append(f"Weekly RS {rs:+.1f}, {dist:.1f}% under the 52-week high ({p:+d})")
     label = "High" if points >= HIGH_AT else ("Low" if points <= LOW_AT else "Medium")
-    return {"label": label, "points": points, "reasons": reasons, "basis": basis,
-            "strength_scans": strength_scan_count(row, groups)}
+    return {"label": label, "points": points, "reasons": reasons, "basis": basis, "strength_scans": count}
 
 
 def conviction_hover(row):
