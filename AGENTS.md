@@ -59,7 +59,7 @@ uses), else dropped. A job flushes at exit (`atexit`, registered by its first co
 has a count only. The dashboard's **Settings · Models → 🔑 Calls per key today** shows the table (`llm_util.key_usage_table`, the
 same as the transcription app's). `checks/test_key_usage_112626.py` and P9 of `checks/test_model_settings_render.py`.
 
-**There is no test framework, but there are checks.** `python3 checks/run_all.py` runs 3212
+**There is no test framework, but there are checks.** `python3 checks/run_all.py` runs 3233
 offline regression checks in ~1.5 min on 4 cores (no secrets, no network, no data files; the suites run in parallel,
 `CHECKS_JOBS` workers, default the CPU count, `CHECKS_JOBS=1` serial, output in sorted order), and
 `.github/workflows/checks.yml` runs them on every push. Anything needing real prices, the
@@ -324,6 +324,9 @@ Each of these has actually bitten this codebase.
   `app.py`, before any local import) drops EVERY module of this folder once any of their
   files changed on disk, so the imports reload them all in order (`checks/test_results_render.py`
   R9). Keep local imports below it.
+- **Every data-load path must set `as_of`, `per_market` and `using_snapshot`.** The no-snapshot branch left
+  `as_of` unset, so the sidebar caption raised NameError right after the "No data snapshot found" warning and
+  every tab was lost (fixed 2026-11-29: `as_of = None`, caption "no data yet"; `checks/test_no_snapshot_112926.py`).
 - **Nothing in `app.py` may load a data file before the `bootstrap_data_files` block.**
   The loaders create an empty default for a missing file. On a fresh container, the next
   save would then push those blanks over the real data. The block stops the app instead.
