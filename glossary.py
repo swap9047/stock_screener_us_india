@@ -175,7 +175,9 @@ def column_definitions(settings, labels):
             "Neutral 0, Cautious -1, Bearish or Poor -2). The AI job's signals then add to it, never counting the "
             "same thing twice: an upgrade or downgrade by a named firm +/-1 always; only when Curr Mgmt is blank, "
             "guidance raised or lowered +/-2 and guidance above or below consensus +/-1 (the two together capped at "
-            "+/-2) and management's quoted outlook +/-1; only when Curr Result is blank or Pending, a beat or miss +/-1 "
+            "+/-2) and management's quoted outlook +/-1; only when Curr Result is blank or Pending, a beat or miss +/-1; "
+            "a scan in your Ownership buying group (institutions or insiders buying) +1, one in Ownership selling "
+            "(insiders selling) -1 (Settings, Scan groups) "
             "(the profit change is never counted: Curr Result rates the quarter). A material news event from the "
             "last 14 days that Expert Take's news search recorded -- a very large order, a capacity addition, a key "
             "approval, a transformative deal or a credit upgrade (+1); a big shock -- a plant shutdown or disruption, "
@@ -187,6 +189,22 @@ def column_definitions(settings, labels):
             "more than 25% YoY is Positive and down more than 20% Negative. Hover for what decided it. "
             "'Unknown' (AI rule only) means the view is stale, predates a confirmed earnings report, or had no hard "
             "evidence to stand on -- not that sentiment is neutral."
+        ),
+        "Strength Scans": (
+            "How many of the stock's scans are in your Strength / breakout group (Settings, Scan groups): relative "
+            "strength, breakouts, volume screens. It is what Conviction counts (3-5 +1, 6 or more +2), coloured "
+            "0 grey, 1-2 amber, 3-5 green, 6+ dark green. Blank when the stock was not scanned (US stocks) or before "
+            "any strength scan is chosen. Scan Count next to it is the export's total, growth and ownership scans "
+            "included."
+        ),
+        "Conviction": (
+            "How strongly the business and the market's own screens back the stock: High, Medium or Low. "
+            "Sentiment Positive +1, Negative -1. For a stock the Stage export scanned, the scans you put in the "
+            "Strength / breakout group (Settings, Scan groups): 3-5 of them +1, 6 or more +2. For a stock with no "
+            "scans (US stocks), or before any strength scans are chosen: weekly RS above 0 within 10% of the "
+            "52-week high +1, RS above 10 within 5% of it +2. +2 or more is High, -1 or less Low, else Medium. "
+            "It sits beside Expert Take and never changes its verdict: Expert Take says when (the chart), "
+            "Conviction says how much (e.g. 'Hold · High' is a leader to add on a pullback). Hover for the parts."
         ),
         "Stage": (
             "Stage Analysis: the current market stage -- S1 Accumulation (sideways, often at the bottom of "
@@ -213,14 +231,17 @@ def column_definitions(settings, labels):
         ),
         "Scans": (
             "The screening scans this stock passes, from the "
-            "Scans column of the Stage Analysis export. The cell shows the first two and '+N' for the rest; hover for all of them. "
+            "Scans column of the Stage Analysis export. The cell shows the first two and '+N' for the rest; hover for all of "
+            "them, grouped the way your Scan groups (Settings) count them: Strength, Ownership buying / selling, Growth, "
+            "Not counted. "
             "Taken as exported, not computed here, and only Indian stocks have scans (a US row is blank). Sorting it "
             "sorts by Scan Count."
         ),
         "Scan Count": (
-            "How many of those scans the stock passes. Colour: grey for none, amber for 1-2, green for 3-5, dark green "
-            "for 6 or more. Blank when the export has no scan data for the ticker (every US stock), which is not the "
-            "same as 0 (scanned, passed none)."
+            "How many of those scans the stock passes, all of them (growth and ownership scans included) -- the "
+            "export's total. Strength Scans beside it is the count Conviction uses and carries the colours. Blank when "
+            "the export has no scan data for the ticker (every US stock), which is not the same as 0 (scanned, passed "
+            "none)."
         ),
         "Curr Result": (
             "The indicator's grade of the company's latest reported results: Excellent, Strong, Average, Neutral, "

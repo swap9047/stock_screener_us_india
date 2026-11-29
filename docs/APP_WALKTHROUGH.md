@@ -376,6 +376,28 @@ timeout in the SDK, so a hung call can't keep a job alive.
 Every remaining ticker keeps its previous view, and the job exits red so the slot gate
 retries it.
 
+### Conviction (`conviction.py`, live)
+
+High / Medium / Low beside Expert Take; it never changes the verdict. Expert Take says *when* (the chart),
+Conviction says *how much*: "Hold · High" is a leader Expert Take holds because it is stretched above its
+10-week average, worth adding on a pullback.
+
+- Sentiment Positive +1, Negative -1.
+- For a stock the Stage export scanned: the scans you put in the **Strength / breakout** group, 3-5 +1, 6 or
+  more +2.
+- For a stock with no scans (US stocks), or before you choose any strength scans: weekly RS above 0 and within
+  10% of the 52-week high +1; RS above 10 and within 5% of it +2.
+- +2 or more is High, -1 or less Low, anything else Medium. Hover the cell for the parts.
+
+**Scan groups** (Settings, items 35a-d): four picks over the scans seen in your uploads -- Strength / breakout
+(Conviction), Ownership buying (+1 to Sentiment), Ownership selling (-1 from Sentiment) and Growth (+1 to
+Sentiment, only when Curr Result is blank or Pending). Every scan should sit in one of them or be left out on
+purpose (two-way or price-based screens). The **Scans** cell's hover lists the names under those headings, then
+"Not counted"; **Strength Scans** (after Scan Count) is the number Conviction uses and carries the colours; Scan
+Count is the export's plain total. A scan can be in one group
+only; growth scans and scans that can mean buying or selling are best left out. The code holds no scan names, so all three
+start empty. A change applies at once.
+
 ### 6.1 Sentiment (`fundamentals_eval.py`, nightly 9 PM; 3 tickers analysed in parallel)
 
 **What the column shows (owner, 2026-11-29).** The label is decided live on every row by
@@ -403,6 +425,11 @@ retries it.
   Under the job's own weights, one cautious quote (-6) or one downgrade (-3) outvoted a quarter worth at most +2:
   on 2026-11-29, 6 of its 20 Negatives came from a single cautious quote on quarters with profit up 25-49%.
 - **Cut-off:** +2 or more is Bullish, -2 or less Bearish, anything else Neutral.
+- **Scans:** only those about who owns or trades the shares (owner, 2026-11-29). One in your **Ownership buying**
+  group (institutional or FII/DII buying, insider buying) adds +1 and one in **Ownership selling** (insider selling) takes 1
+  off, each at most once (Settings, Scan groups; see Conviction above). A scan in **Growth** adds +1 only when
+  Curr Result is blank or Pending, filling the gap (otherwise Curr Result already rates the quarter).
+  Price-and-volume screens belong in Strength (Conviction); two-way or price-based screens stay out.
 - **Prev Result / Prev Mgmt** appear in the hover as "improving" or "weakening", never counted.
 - **A stock with no export word** (an ETF, a stock not in the upload) keeps the AI rule below, unchanged.
 - **An AI view the guard sets aside** (stale, unconfirmed quarter, no data) adds no events; the export words

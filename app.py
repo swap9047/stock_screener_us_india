@@ -160,6 +160,9 @@ from stage_analysis import (
     EXPORT_COLUMN_KEYS,
     DEFAULT_HIDDEN_LABELS as STAGE_HIDDEN_LABELS,
 )
+from conviction import (
+    normalize_groups as normalize_scan_groups, SCAN_GROUP_KEYS, SCAN_GROUP_LABELS, grouped_scans,
+)
 from fundamentals_eval import (
     load_fundamentals, save_fundamentals, SENTIMENT_STALE_DAYS,
     analyze_single_ticker_sentiment, _is_valid_view as _is_valid_sentiment_view,
@@ -705,14 +708,20 @@ def scan_count_style(value):
     return ""
 
 
-def scans_cell(row):
+def scans_cell(row, groups=None):
     """The Scans cell: the first two scan names and "+N" for the rest, the whole list on hover (and in the
-    click-to-open body for touch). A ticker the upload gives no scans shows a dash."""
+    click-to-open body for touch), grouped the way Settings' Scan groups count them (conviction.grouped_scans:
+    Strength, Ownership buying / selling, Growth, then Not counted) once any group is set. A ticker the upload
+    gives no scans shows a dash."""
     names = row.get("scans") or []
     if not names:
         return "—"
     shown = ", ".join(names[:2]) + (f" +{len(names) - 2}" if len(names) > 2 else "")
-    tip = f"{len(names)} scan(s) passed:\n" + "\n".join(f"• {n}" for n in names)
+    if any(normalize_scan_groups(groups).values()):
+        tip = f"{len(names)} scan(s) passed:" + "".join(
+            f"\n{heading}: {', '.join(found)}" for heading, found in grouped_scans(row, groups))
+    else:
+        tip = f"{len(names)} scan(s) passed:\n" + "\n".join(f"• {n}" for n in names)
     return with_tooltip(shown, tip, nowrap=True)
 
 
@@ -798,12 +807,19 @@ def style_row(row, ema_labels):
             color = RESULT_COLORS.get(val)
             if color:
                 styles[i] = f"color:{color};font-weight:600"
-        elif col == "Scan Count":
+        elif col == "Strength Scans":
+            # The colour bands moved here from Scan Count (2026-11-29): this is the count Conviction uses; Scan
+            # Count is the export's plain total, growth and ownership scans included.
             styles[i] = scan_count_style(val)
         elif col in ("CE", "PEAD") and val in ("Yes", "Strong"):
             styles[i] = "color:#1e8449;font-weight:700"
         elif col == "Alerts" and isinstance(val, str) and val not in ("—", ""):
             styles[i] = "color:#8e44ad;font-weight:600"
+        elif col == "Conviction" and isinstance(val, str):
+            for _word, _color in CONVICTION_COLORS.items():
+                if _word in val:
+                    styles[i] = f"color:{_color};font-weight:700"
+                    break
         elif col == "Expert Take" and isinstance(val, str):
             if "Accumulate" in val:
                 styles[i] = "color:#1e8449;font-weight:700"
@@ -823,6 +839,10 @@ def _note_preview(text, limit=40):
     if not text:
         return "—"
     return text if len(text) <= limit else text[:limit].rstrip() + "…"
+
+
+# Conviction's colours (2026-11-29): green, amber, red, like Expert Take's.
+CONVICTION_COLORS = {"High": "#1e8449", "Medium": "#9a7d0a", "Low": "#c0392b"}
 
 
 def with_tooltip(display_value, tooltip_text, nowrap=False):
@@ -1207,7 +1227,7 @@ REL_PCT_COLS = ["1D Ret vs Index", "1W Ret vs Index", "1M Ret vs Index", "6M Ret
 # no sense either.
 DIST_PCT_COLS = ["26WH Distance", "52WH Distance", "Overhead Supply", "5Y High Distance"]
 # A count of trading days, not a price or a ratio -- whole numbers only.
-COUNT_COLS = ["Breakout Window", "52W High Age", "Stage Weeks", "Scan Count"]
+COUNT_COLS = ["Breakout Window", "52W High Age", "Stage Weeks", "Scan Count", "Strength Scans"]
 # Stored as a raw ratio (e.g. 0.85), unlike PCT_COLS' ROE %/ROCE % which are
 # pre-multiplied by 100 at computation time (stock_data.py) -- formatted here
 # with Python's native "%" presentation type so the display multiplies by
@@ -1687,13 +1707,38 @@ def settings_dialog():
         help="The mirror of 33: e.g. 20 means a fall of more than 20% year on year reads Bearish.",
     )
 
+    # Scan groups (owner, 2026-11-29; conviction.py): which of the export's scans count, and how. The names come
+    # from the uploads, never from the code (this repo is public), so every group starts empty.
+    st.markdown("**Scan groups** (Conviction and Sentiment)")
+    st.caption("Pick which of the Stage export's scans count. **Strength / breakout** scans -- relative strength, "
+               "breakouts, price-and-volume screens -- raise Conviction (3-5 of them +1, 6 or more +2); until you pick "
+               "any, Conviction uses weekly RS and the 52-week high instead. **Ownership buying** (institutions or "
+               "insiders buying) adds +1 to Sentiment and **Ownership selling** (insiders selling) takes 1 off. "
+               "**Growth** scans add +1 to Sentiment only when Curr Result is blank or Pending (otherwise Curr Result "
+               "already rates the quarter). Scans that can mean buying or selling are best left out. A scan can be in "
+               "one group only. Applies at once; no refresh needed.")
+    _saved_groups = normalize_scan_groups(settings.get("scan_groups"))
+    _seen_scans = sorted({s for _v in (load_stage_analysis().get("tickers") or {}).values()
+                          for s in ((_v or {}).get("scans") or []) if isinstance(s, str) and s.strip()}
+                         | {s for _names in _saved_groups.values() for s in _names}, key=str.lower)
+    if not _seen_scans:
+        st.info("No scans in the uploaded Stage Analysis yet -- upload an export that has the Scans column first.")
+    scan_group_picks = {
+        _k: st.multiselect(f"35{'abcd'[_i]}. {SCAN_GROUP_LABELS[_k]}", _seen_scans, default=_saved_groups[_k],
+                           key=f"set_scan_group_{_k}")
+        for _i, _k in enumerate(SCAN_GROUP_KEYS)}
+
     st.divider()
     c1, c2 = st.columns(2)
     if c1.button("Save", type="primary", width="stretch"):
         new_weekly = [int(ema_w_fast), int(ema_w_mid), int(ema_w_slow)]
         new_daily = [int(ema_d_fast), int(ema_d_mid), int(ema_d_slow)]
+        _picked = [s.lower() for _names in scan_group_picks.values() for s in _names]
+        _twice = sorted({s for s in _picked if _picked.count(s) > 1})
         if not (new_weekly[0] < new_weekly[1] < new_weekly[2]):
             st.error("Weekly EMA periods must be increasing: fast < medium < slow.")
+        elif _twice:
+            st.error("A scan can be in one group only: " + ", ".join(_twice) + ".")
         elif not (new_daily[0] < new_daily[1] < new_daily[2]):
             st.error("Daily SMA periods must be increasing: fast < medium < slow.")
         else:
@@ -1731,6 +1776,7 @@ def settings_dialog():
                 "sentiment_profit_yoy_pct": float(sentiment_profit_yoy),
                 "sentiment_profit_alone_up_pct": float(sentiment_alone_up),
                 "sentiment_profit_alone_down_pct": float(sentiment_alone_down),
+                "scan_groups": normalize_scan_groups(scan_group_picks),
             })
             st.success("Settings saved. Click **Refresh Data** to recompute with the new settings.")
             st.rerun()
@@ -2649,6 +2695,7 @@ def build_column_defs(labels, custom_columns=None):
         ("company_name", "Company Name"),
         ("index_name", "Index"),
         ("expert_take", "Expert Take"),
+        ("conviction", "Conviction"),
         ("expert_news_backed", "Expert News?"),
         ("trend", "Trend"),
         ("ta_rules", "TA Rules"),
@@ -3324,6 +3371,27 @@ def render_shared_column_picker(labels, active_market=None, active_market_label=
             _prefs_now["stage_export_columns_added"] = True
             atomic_write_json(COLUMN_PREFS_FILE, _prefs_now)
 
+        # Strength Scans (2026-11-29): placed once, right after Scan Count (else after Scans, else at the end), and
+        # recorded, so a layout saved before it gets it and hiding it afterwards sticks.
+        if not _prefs_now.get("strength_scans_added"):
+            order = st.session_state[SHARED_ORDER_KEY]
+            if "strength_scans" in label_by_key and "strength_scans" not in order:
+                _anchor = next((k for k in ("scan_count", "scans") if k in order), None)
+                order.insert(order.index(_anchor) + 1 if _anchor else len(order), "strength_scans")
+            _prefs_now["order"] = order
+            _prefs_now["strength_scans_added"] = True
+            atomic_write_json(COLUMN_PREFS_FILE, _prefs_now)
+
+        # Conviction (2026-11-29): placed once, right after Expert Take (else at the end), and recorded, so a
+        # layout saved before it gets it and hiding it afterwards sticks.
+        if not _prefs_now.get("conviction_added"):
+            order = st.session_state[SHARED_ORDER_KEY]
+            if "conviction" in label_by_key and "conviction" not in order:
+                order.insert(order.index("expert_take") + 1 if "expert_take" in order else len(order), "conviction")
+            _prefs_now["order"] = order
+            _prefs_now["conviction_added"] = True
+            atomic_write_json(COLUMN_PREFS_FILE, _prefs_now)
+
         with st.sidebar.expander("Columns to show / reorder", expanded=False):
             st.caption(
                 "Applies to both the US and India tables. Ticker and Last always show first. "
@@ -3461,7 +3529,7 @@ def render_category_order_manager(label_by_key):
     # a metric with no column of its own.
     label_for = {
         "trend": "Trend", "volume_trend": "Vol Trend", "sentiment": "Sentiment",
-        "expert_take": "Expert Take", "expert_news_backed": "Expert News?",
+        "expert_take": "Expert Take", "expert_news_backed": "Expert News?", "conviction": "Conviction",
         "flag": "Flag", "tech_uptrend": "Tech Uptrend", "ta_rules": "TA Rules",
         "vstop_weekly_direction": "VStop Dir", "interested": "Interested",
     }
@@ -5259,7 +5327,15 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
         for _stage_key in ("stage_mom", "cheat_entry", "pead", "stage_vol", "stage_prev", "stage_conf",
                            "curr_result", "curr_mgmt", "prev_result", "prev_mgmt"):
             raw_df[_stage_key] = [r.get(_stage_key) or "—" for r in filtered]
-        raw_df["scans"] = [scans_cell(r) for r in filtered]
+        _scan_groups_now = settings.get("scan_groups")
+        raw_df["scans"] = [scans_cell(r, _scan_groups_now) for r in filtered]
+        # Conviction (conviction.py): the grade, with what made it on hover.
+        raw_df["conviction"] = [
+            with_tooltip(r.get("conviction") or "—",
+                         f"Conviction {r.get('conviction')} ({(r.get('conviction_detail') or {}).get('points', 0):+d}):\n"
+                         + "\n".join("• " + x for x in (r.get("conviction_detail") or {}).get("reasons", [])),
+                         nowrap=True) if r.get("conviction") else "—"
+            for r in filtered]
 
         # Column visibility/order is chosen ONCE via the shared sidebar
         # picker (render_shared_column_picker) and passed in, so US and
@@ -5833,7 +5909,7 @@ for _market_rows in per_market.values():
     # function fetch_all_markets uses, so the nightly alert job evaluates them
     # identically -- see stock_data.apply_view_fields_to_rows.
     apply_view_fields_to_rows(_market_rows, fundamentals_now_global, expert_views_now_global, interested_now,
-                              stage_analysis_now)
+                              stage_analysis_now, scan_groups=settings_now.get("scan_groups"))
     # The age behind the "haven't updated in 3+ days" caption is stored at
     # fetch time; recomputed here so it keeps counting when the refresh stops.
     refresh_data_end_age(_market_rows)

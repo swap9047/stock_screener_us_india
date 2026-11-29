@@ -114,6 +114,7 @@ COLUMN_DEFS = [
     # asked for: the scans, how many, the latest results and call, then the previous ones.
     ("scans", "Scans"),
     ("scan_count", "Scan Count"),
+    ("strength_scans", "Strength Scans"),
     ("curr_result", "Curr Result"),
     ("curr_mgmt", "Curr Mgmt"),
     ("prev_result", "Prev Result"),
@@ -123,7 +124,10 @@ COLUMN_DEFS = [
     ("stage_weeks", "Stage Weeks"),
 ]
 DEFAULT_VISIBLE_KEYS = ("stage", "stage_mom", "cheat_entry", "pead", "stage_vol",
-                        "scans", "scan_count", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt")
+                        "scans", "scan_count", "strength_scans", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt")
+# Strength Scans (2026-11-29) is not in the export: it is how many of the row's scans are in the owner's strength
+# group (conviction.strength_scan_count), attached by stock_data.apply_view_fields_to_rows, not by apply_stage_to_rows.
+DERIVED_KEYS = ("strength_scans",)
 DEFAULT_HIDDEN_LABELS = {"Prev Stage", "Stage Conf", "Stage Weeks"}
 # The columns added after Stage Vol on 2026-11-29, in display order (a saved column layout gets them once).
 EXPORT_COLUMN_KEYS = ("scans", "scan_count", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt")

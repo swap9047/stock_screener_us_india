@@ -81,6 +81,7 @@ METRIC_GROUPS = {
         ("tech_uptrend", "Tech Uptrend", "", "1 when the close is above an upward weekly VStop (up for 3+ weeks) and the slow WEMA, on reasonable volume."),
         ("ta_rules", "TA Rules", "", "The weekly EMA flowchart on the last completed week: Maintain/Add, Momentum Fading, Be Cautious, Exit, Bullish Signal or Wait/Watch."),
         ("expert_take", "Expert Take", "", "Accumulate, Hold or Caution, decided in code from Stage Analysis and the TA Rules flowchart (S2 within 3% of the 10W EMA is the buy zone); Pending without a Stage."),
+        ("conviction", "Conviction", "", "High, Medium or Low: how strongly Sentiment and the strength scans (or, without scans, weekly RS near the 52-week high) back the stock. Shown beside Expert Take; never changes its verdict."),
         ("vstop_weekly", "VStop-W", "price", "Weekly volatility stop (ATR stop-and-reverse)."),
         ("vstop_weekly_direction", "VStop Dir", "", "Up or Down."),
         ("vstop_weekly_weeks_since_change", "VStop Weeks Ago", "", "Weeks since the weekly VStop last flipped."),
@@ -98,6 +99,7 @@ METRIC_GROUPS = {
         # India rows only: a US row has no scans and no count (blank, never 0); the four words may be blank.
         ("scans", "Scans", "", "The screening scans the stock passed in the export, as a list of names."),
         ("scan_count", "Scan Count", "", "How many of those scans it passed (0 = none; blank = not scanned, e.g. a US stock)."),
+        ("strength_scans", "Strength Scans", "", "How many of its scans are relative-strength, breakout or volume screens -- what Conviction counts (blank when not scanned)."),
         ("curr_result", "Curr Result", "", "The latest quarter's results: Excellent, Strong, Average, Neutral, Weak, Poor or Pending."),
         ("curr_mgmt", "Curr Mgmt", "", "Management's tone on the latest quarter: Bullish, Optimistic, Neutral, Cautious, Bearish or Poor."),
         ("prev_result", "Prev Result", "", "The quarter before's results, on the same scale as Curr Result."),

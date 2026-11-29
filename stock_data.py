@@ -238,6 +238,11 @@ DEFAULT_SETTINGS = {
     "sentiment_profit_alone_up_pct": 25.0,
     "sentiment_profit_alone_down_pct": 20.0,
 
+    # Which of the Stage export's scans count, and how (owner, 2026-11-29; conviction.py): "strength" scans feed
+    # Conviction, "flow_buy" (+1) and "bearish" (-1) scans feed Sentiment. Lists of scan names, set in Settings --
+    # empty by default because this repo is public and the names come from the uploaded export.
+    "scan_groups": {"strength": [], "flow_buy": [], "bearish": [], "growth": []},
+
     "note_dropdown_options": "",
 
     # -- News scope (which watchlist keys to include in news generation) --
@@ -546,6 +551,7 @@ def get_filterable_metrics(settings=None):
         "Flag": "flag",
         "Notes": "note",
         "Expert Take": "expert_take",
+        "Conviction": "conviction",
         "Expert News?": "expert_news_backed",
         # Table columns that were never registered here, so they couldn't be
         # used in a custom filter or an alert rule despite being visible and
@@ -2942,7 +2948,7 @@ def enrich_rows(rows, settings=None):
     from ticker_notes import apply_notes_to_rows
     apply_custom_columns_to_rows(rows)
     apply_notes_to_rows(rows, min_vstop_weeks=settings.get("tech_uptrend_min_vstop_weeks", 3))
-    apply_view_fields_to_rows(rows)
+    apply_view_fields_to_rows(rows, scan_groups=settings.get("scan_groups"))
     return rows
 
 
@@ -2998,7 +3004,7 @@ def refresh_data_end_age(rows, today=None):
     return rows
 
 
-def apply_view_fields_to_rows(rows, fundamentals=None, expert_views=None, interested=None, stage=None):
+def apply_view_fields_to_rows(rows, fundamentals=None, expert_views=None, interested=None, stage=None, scan_groups=None):
     """Attach `interested`, `sentiment`, `expert_take` and `expert_news_backed`
     to every row, in place -- the fields that come from interested.json and the
     two AI result files rather than from prices -- and the Stage Analysis fields
@@ -3032,6 +3038,7 @@ def apply_view_fields_to_rows(rows, fundamentals=None, expert_views=None, intere
     row would have read Pending."""
     from expert_views import load_expert_views, expert_take_for_row, expert_view_has_news
     from fundamentals_eval import load_fundamentals, sentiment_for_row
+    from conviction import conviction_for_row
     fundamentals = load_fundamentals() if fundamentals is None else fundamentals
     expert_views = load_expert_views() if expert_views is None else expert_views
     interested = load_interested() if interested is None else interested
@@ -3043,9 +3050,14 @@ def apply_view_fields_to_rows(rows, fundamentals=None, expert_views=None, intere
         # must come after apply_stage_to_rows, like the verdict. It also counts the Expert Take news step's active
         # material events (a big order, a plant shutdown). sentiment_detail carries the why for the cell.
         view = expert_views.get(ticker, {})
-        detail = sentiment_for_row(row, fundamentals.get(ticker, {}), view)
+        detail = sentiment_for_row(row, fundamentals.get(ticker, {}), view, scan_groups=scan_groups)
         row["sentiment"] = detail["label"]
         row["sentiment_detail"] = detail
+        # Conviction (conviction.py, owner 2026-11-29) reads the Sentiment just attached and the scans / weekly RS.
+        conv = conviction_for_row(row, scan_groups)
+        row["conviction"] = conv["label"]
+        row["conviction_detail"] = conv
+        row["strength_scans"] = conv["strength_scans"]
         row["expert_take"] = expert_take_for_row(row, view)["verdict"].title()
         row["expert_news_backed"] = "Yes" if expert_view_has_news(view) else "No"
     return rows
@@ -3448,7 +3460,7 @@ def rebuild_snapshot_for_market(snap_per_market, market, tickers, fetch_new):
 # replaced (they are read only once, by the markets.json migration in
 # load_markets_registry). Flipping show_fundamental_columns used to invalidate
 # the snapshot and force a live Yahoo fetch for a column-visibility change.
-NON_CALC_SETTING_PREFIXES = ("ai_", "news_", "expert_", "note_", "sentiment_")
+NON_CALC_SETTING_PREFIXES = ("ai_", "news_", "expert_", "note_", "sentiment_", "scan_")
 NON_CALC_SETTING_KEYS = {"show_fundamental_columns", "benchmark_us", "benchmark_india"}
 
 

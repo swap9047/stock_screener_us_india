@@ -89,6 +89,8 @@ CATEGORICAL_METRICS = {
                  "Momentum Fading", "Be Cautious", "Exit"],
     "flag": FLAG_CHOICES,  # see ticker_notes.py -- Red/Yellow/Green/Blue
     "expert_take": ["Accumulate", "Hold", "Caution", "Pending"],
+    # conviction.CONVICTION_VALUES, best-first (2026-11-29).
+    "conviction": ["High", "Medium", "Low"],
     # Did the Expert Take verdict have any news behind it, or is it a
     # technicals-only read? Best-first like every categorical here.
     "expert_news_backed": ["Yes", "No"],
