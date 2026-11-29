@@ -55,7 +55,7 @@ INCREMENTS the stored count, as `market_writer`, which `kg.MARKET_TABLES` lets w
 (`api/market.py`: `POST /api/market {"key_usage": [[day, key_id, model, calls], ...]}` and `GET /api/market?usage=today`, both
 token-checked and validated row by row, on the existing route so no third function is bundled) when `MARKET_API_URL` and
 `MARKET_API_TOKEN` are set (the dashboard: **add both to the screener app's Streamlit secrets**, the values the transcription app
-uses), else dropped. A job flushes at exit (`atexit`, registered by its first count), the dashboard at most every 5 minutes. The log line
+uses), else dropped. A job flushes at exit (`atexit`, registered by its first count), the dashboard at most every 5 minutes. Sends go in chunks of 200 (`KEY_USAGE_CHUNK`; the function takes 500 a request); the stored counts are INCREMENTED, so a read timeout or a 504 is never resent (it may have counted), a connection failure, 5xx, 401/403 or 429 is kept for the next flush, any other 4xx dropped (2026-11-29 review). The panel reads the table at most once a minute while ticked. The log line
 has a count only. The dashboard's **Settings · Models → 🔑 Calls per key today** shows the table (`llm_util.key_usage_table`, the
 same as the transcription app's). `checks/test_key_usage_112626.py` and P9 of `checks/test_model_settings_render.py`.
 
@@ -430,7 +430,7 @@ Each of these has actually bitten this codebase.
   the last verdict, and it listed alert rules that fire on that flag. Now Flag is set only by
   hand, the prompt shows a flag only when `flag_reason == MANUAL_FLAG_REASON`, and
   `alerts.PRIOR_VERDICT_METRICS` keeps rules on `expert_take`/`expert_news_backed` out of
-  it. A new field derived from the verdict belongs in that set.
+  it. A new field derived from the verdict belongs in that set. The same goes for its news step's own findings (2026-11-29): Sentiment counts the stored `news_risk` / `news_upside` +/-1, so the write-up's prompt takes Sentiment WITHOUT them (`expert_views._row_sentiment`) and Conviction worked out from that label (`_row_for_write_up`).
 - **Post to Discord only through `alerts.send_discord_batch`.** It appends the disclaimer
   footer (`with_disclaimer`) to every batch; a direct webhook post would skip it. Its `failed=` list
   names the messages that did not arrive: `alert_check.py` rolls back only the rules whose own message
