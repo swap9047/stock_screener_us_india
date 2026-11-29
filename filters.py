@@ -84,7 +84,7 @@ CATEGORICAL_METRICS = {
     "volume_trend": ["Exploding", "In-line", "Declining"],
     "vstop_weekly_direction": ["Up", "Down"],
     "tech_uptrend": ["Yes", "No"],
-    # TheWrap flowchart outcomes -- stock_data.TA_RULES_OUTCOMES, same order.
+    # Flowchart outcomes -- stock_data.TA_RULES_OUTCOMES, same order.
     "ta_rules": ["Bullish Signal", "Maintain/Add", "Wait/Watch",
                  "Momentum Fading", "Be Cautious", "Exit"],
     "flag": FLAG_CHOICES,  # see ticker_notes.py -- Red/Yellow/Green/Blue
@@ -104,7 +104,7 @@ CATEGORICAL_METRICS = {
     # two, or None). It was a plain text metric, so it got a free-text box
     # instead of a dropdown and sorted alphabetically -- Negative first.
     "net_volume_10d_dir": ["Positive", "Negative"],
-    # TheWrap Stage Analysis, uploaded from the indicator's CSV export
+    # Stage Analysis, uploaded from the indicator's CSV export
     # (stage_analysis.py): Stage / Prev Stage / Stage Conf / Stage Mom / CE / PEAD.
     # Declared best-first there. Stage Periods is a count, so it is not here.
     **STAGE_CATEGORICAL_METRICS,

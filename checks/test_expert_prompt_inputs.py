@@ -139,7 +139,7 @@ check(expert_views._quarter_fundamentals_text(None).startswith("Not provided"),
       "an unavailable file reads as NO INFORMATION, not as no news")
 
 check(all(x in p4 for x in ("Data as of: 2026-09-25 (last daily close; prices in USD)",
-                             "TA Rules (TheWrap weekly EMA flowchart): Maintain/Add (week ending 2026-09-25",
+                             "TA Rules (the weekly EMA flowchart): Maintain/Add (week ending 2026-09-25",
                              "Trailing P/E=31.2", "ROCE=18.5%", "Latest quarter (Q2 2026) YoY growth: EPS=22.0%")),
       "section 1 carries the data date, currency, TA Rules verdict, valuation and quarter growth")
 check("prices in INR" in expert_views.build_expert_prompt({**ROW, "ticker": "ZED.NS"}, "x", "", FACTS),

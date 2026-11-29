@@ -1,4 +1,4 @@
-"""TheWrap Stage Analysis upload: parsing the indicator's CSV export, matching it to
+"""Stage Analysis upload: parsing the indicator's CSV export, matching it to
 the screener's tickers, storing it, and the columns it feeds.
 
 The fixture has the real export's header and cell shapes with invented tickers

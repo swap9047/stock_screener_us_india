@@ -686,7 +686,7 @@ MGMT_COLORS = {"Bullish": "#1e8449", "Optimistic": "#138d75", "Neutral": "#9a7d0
                "Cautious": "#d35400", "Bearish": "#c0392b", "Poor": "#c0392b"}
 RESULT_COLORS = {"Excellent": "#1e8449", "Strong": "#138d75", "Average": "#9a7d0a", "Neutral": "#9a7d0a",
                  "Weak": "#d35400", "Poor": "#c0392b", "Pending": "#7f8c8d"}
-# How many TradingView scans a stock passes (owner, 2026-11-29): none grey, one or two amber, three to five
+# How many of the export's scans a stock passes (owner, 2026-11-29): none grey, one or two amber, three to five
 # green, six or more dark green and bold.
 SCAN_COUNT_BANDS = ((6, "#1e8449", 700), (3, "#138d75", 600), (1, "#9a7d0a", 600), (0, "#7f8c8d", 400))
 
@@ -758,7 +758,7 @@ def style_row(row, ema_labels):
                      "Perf 1W %", "Perf YTD %", "Perf 1M %", "Perf 3M %", "Perf 6M %", "Perf 1Y %") and pd.notna(val):
             styles[i] = "color:#1e8449;font-weight:600" if val > 0 else ("color:#c0392b;font-weight:600" if val < 0 else "")
         elif col == "TA Rules" and isinstance(val, str):
-            # The colours of TheWrap flowchart's own outcome boxes.
+            # The colours of the flowchart's own outcome boxes.
             color = TA_RULES_COLORS.get(val)
             if color:
                 styles[i] = f"color:{color};font-weight:700"
@@ -1585,7 +1585,7 @@ def settings_dialog():
              "surging. This column's own parameter, independent of Vol Trend's ratios.",
     )
 
-    st.markdown("**TA Rules column** (TheWrap flowchart)")
+    st.markdown("**TA Rules column** (weekly EMA flowchart)")
     st.caption(
         "Judged on the last completed weekly close. Converging WEMAs → support/resistance decide "
         "(Exit / Bullish Signal / Wait/Watch); otherwise the slow, mid and fast WEMAs decide "
@@ -2684,7 +2684,7 @@ def build_column_defs(labels, custom_columns=None):
         ("net_volume_10d_dir", "Net Vol 10D"),
         ("tech_uptrend_label", "Tech Uptrend"),
         ("fundamentals", "Sentiment"),
-        # TheWrap Stage Analysis, from the sidebar CSV upload: right after Sentiment.
+        # Stage Analysis, from the sidebar CSV upload: right after Sentiment.
         *STAGE_COLUMN_DEFS,
         ("qtr_profit_growth", "Qtr Profit Growth %"),
         ("qtr_eps_growth", "Qtr EPS Growth %"),
@@ -2737,7 +2737,7 @@ def build_column_defs(labels, custom_columns=None):
     #
     # The scan-driven family (5Y High pair, ADX, RSI-M (12), VStop-W (14),
     # the relative-return pair, the TTM growth pair) follows the same rule:
-    # each exists to back a specific stockscans rule, and defaulting nine
+    # each exists to back a specific external scan rule, and defaulting nine
     # more columns on would push the table sideways for everyone who never
     # runs those scans.
     default_hidden = {"Vol 10D", "Vol 20D", "Vol 100D", "Flag", "Interested",
@@ -3432,7 +3432,7 @@ def render_ta_rules_flowchart():
         except FileNotFoundError:
             st.caption(f"Could not load {TA_RULES_FLOWCHART_FILE} from the data repo.")
             return
-        st.image(image, caption="TheWrap TA Rules flowchart — the TA Rules column follows it node for node.")
+        st.image(image, caption="The TA Rules flowchart — the TA Rules column follows it node for node.")
 
 
 def render_category_order_manager(label_by_key):
@@ -3668,7 +3668,7 @@ def render_custom_columns_manager():
 
 
 def render_stage_analysis_upload():
-    """Sidebar 'Stage Analysis upload': import the CSV exported from TheWrap Stage
+    """Sidebar 'Stage Analysis upload': import the CSV exported from the Stage
     Analysis indicator (see stage_analysis.py) into the Stage, Stage Mom, CE, PEAD and Stage Vol
     columns. Nothing is written until 'Import' is pressed, and the preview says what
     matched first -- the export carries bare symbols, so a ticker held under another
@@ -3692,7 +3692,7 @@ def render_stage_analysis_upload():
         else:
             st.caption("Nothing uploaded yet.")
         st.caption(
-            "Upload the CSV exported from TheWrap Stage Analysis indicator (columns Ticker, Exchange, "
+            "Upload the CSV exported from the Stage Analysis indicator (columns Ticker, Exchange, "
             "Stage, MOM, AvgVol, CE, PEAD...). Tickers it lists replace their stored values; the rest are kept. "
             "The indicator reads the latest full closed week, so upload once a week, after it closes. "
             "Saved to stage_analysis.json and pushed to the data repo."

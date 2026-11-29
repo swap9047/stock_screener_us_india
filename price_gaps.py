@@ -4,7 +4,7 @@ On a demerger or scheme of arrangement the listed stock's price drops overnight 
 new company, and Yahoo does not adjust the history before it (it does for splits and bonuses). On 2026-10-08 a
 watchlist stock's close went from 454.55 to 41.4 on its scheme's record date: every average spanning the gap
 was computed from the old prices -- its 40-week EMA read 242.5 against a price near 70 -- so Trend read
-Downtrend, TA Rules Exit and Expert Take Caution, while TradingView (and TheWrap's Stage export, read from it)
+Downtrend, TA Rules Exit and Expert Take Caution, while an adjusted chart (and the uploaded Stage export, read from one)
 adjusts the history and showed S2 with Strong momentum.
 
 The rule, NSE and BSE only (`.NS` / `.BO`): a one-day close-to-close move beyond GAP_LOW / GAP_HIGH (40% down,

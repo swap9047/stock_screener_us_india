@@ -137,8 +137,8 @@ BREAKOUT_PIVOT_WIDTH = 10
 # framing the distance metrics already use.
 OVERHEAD_LOOKBACK = 252
 
-# Periods pinned by the stockscans.in scan definitions these metrics exist to
-# serve (Turbo Surge: ADX 14W / VSTOP 14W 2; Alpha Leaders: ADX 12M / RSI 12M).
+# Periods pinned by the external scan definitions these metrics exist to
+# serve (a momentum scan: ADX 14W / VSTOP 14W 2; a leaders scan: ADX 12M / RSI 12M).
 # Deliberately NOT settings-driven, unlike rsi_period or vstop_length: a rule
 # written against "ADX 14W" means period 14, and letting Settings move it would
 # silently redefine the screen rather than tune it.
@@ -188,7 +188,7 @@ DEFAULT_SETTINGS = {
     # 10D / 100D median volume must be MORE than this. 0.3 is the owner's
     # (2026-10-04): the test now asks "has volume dried up?", not "is it surging?".
     "tech_uptrend_volume_ratio": 0.3,
-    # -- TA Rules column (TheWrap flowchart, see compute_ta_rules) --
+    # -- TA Rules column (weekly EMA flowchart, see compute_ta_rules) --
     "ta_converge_pct": 3.0,        # EMAs "converging" when (max - min) of the 3 WEMAs <= this % of the slow one
     "ta_break_pct": 3.0,           # a weekly close must be this % past an EMA / S-R zone to count as broken
     "ta_sr_lookback_weeks": 156,   # weekly bars searched for support/resistance pivots
@@ -557,7 +557,7 @@ def get_filterable_metrics(settings=None):
         # glossary and the condition-builder caption resolve through them.
         "Interested": "interested",
         "Sentiment": "sentiment",
-        # TheWrap Stage Analysis (uploaded CSV, stage_analysis.py). The labels come
+        # Stage Analysis (uploaded CSV, stage_analysis.py). The labels come
         # from the same list the table's column registry uses.
         **STAGE_METRIC_LABELS,
         "Index": "index_name",
@@ -1277,7 +1277,7 @@ def compute_trend(last_close, ema_slow_series, rs_weekly, week52_high, week52_lo
     return label, rank, detail
 
 
-# TA Rules outcomes, exactly as TheWrap's flowchart words them. Best-first,
+# TA Rules outcomes, exactly as the flowchart words them. Best-first,
 # which is also filters.CATEGORICAL_METRICS' declaration (sort) order.
 TA_RULES_OUTCOMES = (
     "Bullish Signal", "Maintain/Add", "Wait/Watch",
@@ -1363,7 +1363,7 @@ def find_sr_zones(weekly, pivot_weeks=3, reaction_pct=8.0, reaction_weeks=8,
 
 def compute_ta_rules(close, ema_fast, ema_mid, ema_slow, zones, recent_closes,
                      converge_pct=3.0, break_pct=3.0, periods=(10, 20, 40)):
-    """TheWrap's TA Rules flowchart, node for node. All inputs are the LAST
+    """The TA Rules flowchart, node for node. All inputs are the LAST
     COMPLETED weekly bar: its close and the three WEMAs as of that week.
 
       EMAs converging?  (max - min of the 3 WEMAs <= converge_pct of the slow one)
@@ -2122,14 +2122,14 @@ def fetch_snapshot(tickers, benchmark="SPY", period="5y", settings=None, complet
             # before them. This is NOT the same number as qtr_profit_growth /
             # qtr_revenue_growth above, which are Yahoo's SINGLE-quarter YoY
             # reads -- one soft quarter swings those hard, while TTM averages
-            # the seasonality out. The Turbo Surge scan specifies TTM, so
+            # the seasonality out. The momentum scan specifies TTM, so
             # substituting the quarterly figure would quietly change the screen.
             #
             # Needs 8 consecutive quarters, and Yahoo returns only ~5 for every
             # ticker checked (US and India alike), so in practice BOTH of these
             # are None today. Kept because they are correct as written and light
             # up automatically if a deeper statement source is ever wired in;
-            # the Turbo Surge rule uses qtr_profit_growth/qtr_revenue_growth
+            # the momentum-scan rule uses qtr_profit_growth/qtr_revenue_growth
             # (single-quarter YoY) as the working substitute meanwhile.
             #
             # None, never 0, when the history is short -- a missing
@@ -2206,7 +2206,7 @@ def fetch_snapshot(tickers, benchmark="SPY", period="5y", settings=None, complet
                     rsi14_monthly = round(float(rsi14_monthly_series.iloc[-1]), 1)
 
             # Period-12 monthly RSI, kept SEPARATE from rsi14_monthly above:
-            # the Alpha Leaders scan specifies RSI 12M, and on ~60 monthly bars
+            # the leaders scan specifies RSI 12M, and on ~60 monthly bars
             # a period change of 2 moves the reading by several points, so
             # reusing the period-14 value would quietly shift the screen.
             # rsi_period stays settings-driven; RSI_MONTHLY_12_PERIOD does not,
@@ -2218,7 +2218,7 @@ def fetch_snapshot(tickers, benchmark="SPY", period="5y", settings=None, complet
                     rsi12_monthly = round(float(rsi12_monthly_series.iloc[-1]), 1)
 
             # ADX -- trend STRENGTH, direction-agnostic. Weekly period 14 and
-            # monthly period 12, as the Turbo Surge and Alpha Leaders scans
+            # monthly period 12, as the momentum and leaders scans
             # specify. compute_adx needs 2*period bars before it yields
             # anything, so it self-guards on short history and returns NaN.
             adx_weekly_14 = adx_monthly_12 = None
@@ -2272,7 +2272,7 @@ def fetch_snapshot(tickers, benchmark="SPY", period="5y", settings=None, complet
                 level_raw["ema10"] = float(ema10_series.iloc[-1])
                 level_raw["ema20"] = float(ema20_series.iloc[-1])
 
-            # TA Rules (TheWrap flowchart, see compute_ta_rules). Judged on the
+            # TA Rules (weekly EMA flowchart, see compute_ta_rules). Judged on the
             # last COMPLETED week only -- the flowchart reads weekly closes, and
             # a mid-week dip must not flip a holding to Exit. EMAs are causal,
             # so recomputing them on the completed bars gives exactly the
@@ -2383,7 +2383,7 @@ def fetch_snapshot(tickers, benchmark="SPY", period="5y", settings=None, complet
                         # flip date exists, and the table renders it as "N+".
                         vstop_weekly_weeks_since_change = int(len(valid_dir) - 1)
 
-            # Length-14 weekly VStop, for the Turbo Surge scan's "Close >=
+            # Length-14 weekly VStop, for the momentum scan's "Close >=
             # VSTOP 14W 2". Rides the same engine and the same weekly_complete
             # frame as the length-10 stop above -- only the length differs --
             # so the incomplete-week trimming and the vstop_mode choice both
@@ -2668,8 +2668,8 @@ def fetch_snapshot(tickers, benchmark="SPY", period="5y", settings=None, complet
                     last_cross_pos = int(np.flatnonzero(crossed_up.to_numpy())[-1])
                     gc_weeks_10_30 = int(len(weekly) - 1 - last_cross_pos)
 
-            # Same relative-return idea at 1 month and 6 months, for the Turbo
-            # Surge and Alpha Leaders scans. Uses the SAME trading-day offsets
+            # Same relative-return idea at 1 month and 6 months, for the
+            # momentum and leaders scans. Uses the SAME trading-day offsets
             # as _perf() above (22 / 126) so "Perf 1M %" and this metric always
             # span the same window and can be reasoned about together.
             #

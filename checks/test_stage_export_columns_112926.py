@@ -1,4 +1,4 @@
-"""The six TradingView export columns after Stage Vol (owner, 2026-11-29): Scans, Scan Count, Curr Result,
+"""The six Stage export columns after Stage Vol (owner, 2026-11-29): Scans, Scan Count, Curr Result,
 Curr Mgmt, Prev Result, Prev Mgmt.
 
 The Stage Analysis CSV gained Scans, Scan Count, Curr Mgmt Sentiment, Curr Results, Prev Mgmt Sentiment and
@@ -65,16 +65,16 @@ def line(ticker, exchange, scans, count, cm, cr, pm, pr, stage="S3 - S2 (Develop
 
 CSV = "\n".join([
     HEADER,
-    line("ACME", "NSE", "Cyclone, Alpha Leaders, Margin Expansion, Strong Quarterly Growth", "4", "Bullish", "Excellent", "Optimistic", "Strong"),
+    line("ACME", "NSE", "Scan A, Scan B, Scan C, Scan D", "4", "Bullish", "Excellent", "Optimistic", "Strong"),
     line("ZED", "NSE", "", "0", "Cautious", "Weak", "Neutral", "pending"),
     line("USCO", "NASDAQ", "", "", "Bullish", "Average", "Optimistic", "Strong"),
-    line("BLANK", "NSE", "Cyclone", "1", "", "", "", ""),
-    line("ODD", "NSE", "Cyclone, Cyclone, Alpha Leaders", "x", "Euphoric", "STRONG", "Poor", "Neutral"),
+    line("BLANK", "NSE", "Scan A", "1", "", "", "", ""),
+    line("ODD", "NSE", "Scan A, Scan A, Scan B", "x", "Euphoric", "STRONG", "Poor", "Neutral"),
 ])
 records, report = sa.parse_stage_csv(CSV)
 acme, zed, us, blank, odd = (records[("ACME", "NSE")], records[("ZED", "NSE")], records[("USCO", "OTHER")],
                              records[("BLANK", "NSE")], records[("ODD", "NSE")])
-check(acme["scans"] == ["Cyclone", "Alpha Leaders", "Margin Expansion", "Strong Quarterly Growth"] and acme["scan_count"] == 4
+check(acme["scans"] == ["Scan A", "Scan B", "Scan C", "Scan D"] and acme["scan_count"] == 4
       and (acme["curr_mgmt"], acme["curr_result"], acme["prev_mgmt"], acme["prev_result"]) == ("Bullish", "Excellent", "Optimistic", "Strong"),
       f"X1: a full row keeps its scans in order, their count and the four words ({acme})")
 check(zed["scans"] is None and zed["scan_count"] == 0 and zed["prev_result"] == "Pending",
@@ -82,12 +82,12 @@ check(zed["scans"] is None and zed["scan_count"] == 0 and zed["prev_result"] == 
 check(us["scans"] is None and us["scan_count"] is None and us["curr_mgmt"] == "Bullish",
       "X1: a US row has no scans and no count (None, not 0), yet keeps its sentiment and results")
 check(all(blank[k] is None for k in ("curr_mgmt", "curr_result", "prev_mgmt", "prev_result")) and blank["scan_count"] == 1
-      and "CURR MGMT SENTIMENT" not in sa.parse_stage_csv("\n".join([HEADER, line("BLANK", "NSE", "Cyclone", "1", "", "", "", "")]))[1]["bad_values"],
+      and "CURR MGMT SENTIMENT" not in sa.parse_stage_csv("\n".join([HEADER, line("BLANK", "NSE", "Scan A", "1", "", "", "", "")]))[1]["bad_values"],
       "X1: blank sentiment / results cells are None and are not reported as bad values")
 check(odd["curr_mgmt"] == "Euphoric" and odd["curr_result"] == "Strong" and odd["prev_mgmt"] == "Poor" and odd["prev_result"] == "Neutral"
       and report["bad_values"].get("CURR MGMT SENTIMENT") == ["Euphoric"],
       f"X1: a word outside the list is kept as typed and named in the preview, 'STRONG' is read case-insensitively ({report['bad_values']})")
-check(odd["scans"] == ["Cyclone", "Alpha Leaders"] and odd["scan_count"] == 2,
+check(odd["scans"] == ["Scan A", "Scan B"] and odd["scan_count"] == 2,
       "X1: duplicate scan names are dropped, and a count that is not a number falls back to the list's length")
 old_export = "Ticker,Exchange,Stage,MOM,CE,PEAD\nACME,NASDAQ,S2 - S2 (Mature 9P),Strong ↑,No,Mod\n"
 old_rec, old_rep = sa.parse_stage_csv(old_export)
@@ -218,10 +218,10 @@ check(sel.get("stage", {}).get("scan_count") == 4 and sel["stage"].get("curr_res
 sel_q = market_api.select_groups(recs["QUX"], ["stage"])
 check("scan_count" not in sel_q.get("stage", {}) and "scans" not in sel_q.get("stage", {}),
       "X6: blanks are left out of a reply rather than sent as null")
-old = {"metrics": {"scans": ["Cyclone"], "scan_count": 1, "curr_mgmt": "Neutral"}}
+old = {"metrics": {"scans": ["Scan A"], "scan_count": 1, "curr_mgmt": "Neutral"}}
 rec_live = {"metrics": {"scans": None, "scan_count": None, "curr_mgmt": None}}
 market_lookup.keep_previous(rec_live, old, False)
-check(rec_live["metrics"]["scans"] == ["Cyclone"] and rec_live["metrics"]["scan_count"] == 1 and rec_live["metrics"]["curr_mgmt"] == "Neutral",
+check(rec_live["metrics"]["scans"] == ["Scan A"] and rec_live["metrics"]["scan_count"] == 1 and rec_live["metrics"]["curr_mgmt"] == "Neutral",
       "X6: a live recompute (which has no upload) keeps the stored values instead of blanking them")
 
 
@@ -270,7 +270,7 @@ json.dump({t: {"index": "S&P 500", "benchmark": "SPY"} for t in TICKERS}, open("
 base = {"stage_prev": "S3 Distribution", "stage_conf": "Developing", "stage_weeks": 5, "stage_mom": "Strong ↑",
         "cheat_entry": "No", "pead": "No", "stage_vol": "Rising", "uploaded": "2026-11-29"}
 json.dump({"meta": {"uploaded_at": "2026-11-29T12:00:00Z", "source": "all.csv"}, "tickers": {
-    "ACME": {**base, "stage": "S2 Advancing", "scans": ["Cyclone", "Alpha Leaders", "Margin Expansion", "Strong Quarterly Growth"],
+    "ACME": {**base, "stage": "S2 Advancing", "scans": ["Scan A", "Scan B", "Scan C", "Scan D"],
              "scan_count": 4, "curr_result": "Excellent", "curr_mgmt": "Bullish", "prev_result": "Strong", "prev_mgmt": "Optimistic"},
     "ZED": {**base, "stage": "S4 Decline", "scans": None, "scan_count": 0, "curr_result": "Poor", "curr_mgmt": "Bearish",
             "prev_result": "Pending", "prev_mgmt": "Cautious"},
@@ -366,13 +366,13 @@ if run(at, "fresh render"):
           f"X5: the six columns follow Stage Vol in the asked order ({got})")
     acme_c, zed_c, qux_c = row_cells(html, "ACME"), row_cells(html, "ZED"), row_cells(html, "QUX")
     six = lambda cells: [shown(c) for c in cells[sv + 1:sv + 7]]
-    check(six(acme_c) == ["Cyclone, Alpha Leaders +2", "4", "Excellent", "Bullish", "Strong", "Optimistic"],
+    check(six(acme_c) == ["Scan A, Scan B +2", "4", "Excellent", "Bullish", "Strong", "Optimistic"],
           f"X5: ACME's cells ({six(acme_c)})")
     check(six(zed_c) == ["—", "0", "Poor", "Bearish", "Pending", "Cautious"], f"X5: ZED: no scans is a dash, a count of 0 shows 0 ({six(zed_c)})")
     check(six(qux_c) == ["—"] * 6 or six(qux_c)[2:] == ["—"] * 4 and six(qux_c)[0] == "—",
           f"X5: the ticker no upload covers shows dashes, not 'None' or 'nan' ({six(qux_c)})")
     hover = acme_c[sv + 1].replace("&#10;", "\n")
-    check("4 scan(s) passed" in hover and "Margin Expansion" in hover and "Strong Quarterly Growth" in hover,
+    check("4 scan(s) passed" in hover and "Scan C" in hover and "Scan D" in hover,
           "X5: the Scans hover lists every scan")
 
     # The Styler writes a cell's colour as a CSS rule on its id, and the td carries that id. Parse the rules once.

@@ -273,7 +273,7 @@ def expert_view_has_news(view):
 # the alerts or Claude chat), and the AI explains it and reports the news.
 #
 # Stage x TA Rules since 2026-11-01 (owner: "stage and ta should suffice"):
-# TheWrap Stage Analysis and the TA Rules flowchart decide, plus the owner's two
+# Stage Analysis and the TA Rules flowchart decide, plus the owner's two
 # trading rules -- an S2 stock near its 10-week EMA is a buying opportunity, and
 # an S2 stock that breaks its 40-week EMA is an exit (the flowchart's own Exit:
 # a weekly close more than 3% below the 40W, or a broken support in a base).
@@ -472,7 +472,7 @@ def _view_age_days(view):
 # prompt AND the copy-for-AI payload in app.py quote them -- two copies would
 # drift the moment the rule is tuned. Kept in step with decide_expert_verdict
 # and news_risk_active (checks/test_expert_take_100426.py).
-VERDICT_RULES = """HOW THE VERDICT IS DECIDED (in code, from TheWrap Stage Analysis and the TA Rules flowchart -- not by the model). First match wins:
+VERDICT_RULES = """HOW THE VERDICT IS DECIDED (in code, from Stage Analysis and the TA Rules flowchart -- not by the model). First match wins:
 - No Stage: PENDING.
 - S1 with Stage Mom Strong or Recovering: an early ACCUMULATE (a base turning), whatever TA Rules says.
 - TA Rules Exit (weekly close more than 3% under the 40W EMA, or a broken support in a base) or Be Cautious (under the 20W): CAUTION.
@@ -689,7 +689,7 @@ fundamentals and the last {EXPERT_NEWS_WINDOW_DAYS} days of material news below.
 ======================================================================
 - Trend: {trend_line}
 - Tech Uptrend: {tech_uptrend} (Requires VStop uptrend > {tu_weeks} wks, Price > {w_slow} WEMA, median Vol 10D > {tu_vol}x median Vol 100D){f"; failing: {', '.join(tu_failed)}" if tu_failed else ""}
-- TA Rules (TheWrap weekly EMA flowchart): {_ta_rules_text(row_data)}
+- TA Rules (the weekly EMA flowchart): {_ta_rules_text(row_data)}
 - Sentiment (forward-looking, from section 4): {sentiment}
 - VERDICT FROM THE COLUMNS: {base_verdict} -- {"; ".join(verdict_reasons)}
 

@@ -272,7 +272,7 @@ def plotly_config(mobile):
 
 # --- quarterly results (2026-10-28) ---------------------------------------------------
 # The fourth row: per quarter, the median company's revenue, profit and EPS
-# growth as grouped bars (StockScans' blue / teal / purple), and its OPM
+# growth as grouped bars (blue / teal / purple), and its OPM
 # (operating margin) as an amber line on a second axis -- each one shown or
 # hidden by the News tab's field picker. A quarter still being reported
 # (quarterly_results' "season") is drawn light with its colour as an outline,

@@ -61,7 +61,7 @@ STATEMENT_FIELDS = ("roce", "cfo_op_5yr", "qtr_eps_growth", "qtr_eps_growth_basi
 # to stand in -- and is not filled from the stored row, which until 2026-11-09 could be a 15-month change shown
 # as a year's (stock_data.quarterly_eps_growth).
 EPS_FIELDS = ("qtr_eps_growth", "qtr_eps_growth_basis")
-# TheWrap Stage Analysis: uploaded weekly in the dashboard, never computed here, so a live recompute of a
+# Stage Analysis: uploaded weekly in the dashboard, never computed here, so a live recompute of a
 # screener ticker (a stored row past STALE_HOURS) keeps the stored values instead of blanking them.
 STAGE_FIELDS = tuple(f for f, *_ in market_api.METRIC_GROUPS["stage"][1])
 # kg_market_meta key of {library ticker: Yahoo symbol} for BSE listings (see price_symbols).
