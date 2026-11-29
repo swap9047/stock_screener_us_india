@@ -1,0 +1,266 @@
+"""Sentiment from the Stage export's words plus the AI job's hard events (owner, 2026-11-29).
+
+The AI rule let one quoted "cautious" line (-6) or one downgrade (-3) outvote a quarter worth at most +2: on
+2026-11-29, 11 of its 20 Negatives were stocks the export rated Strong or Excellent with Optimistic or Bullish
+management. The owner's rule: Curr Result (Excellent +2, Strong +1, Average / Neutral 0, Weak -1, Poor -2) plus
+Curr Mgmt (Bullish +2, Optimistic +1, Neutral 0, Cautious -1, Bearish / Poor -2) plus guidance raised / lowered
++/-2 and a named firm's upgrade / downgrade +/-1; +2 or more Positive, -2 or less Negative, else Neutral. A stock
+with no export word keeps the AI rule. Prev Result / Prev Mgmt are shown, never counted.
+
+  H1  the rule, case by case, against expected labels worked out by hand (not by the code under test)
+  H2  apply_view_fields_to_rows attaches the label and its detail after the Stage fields
+  H3  the publish to Claude chat sends the same label and what decided it, a stock with no AI view included
+  H4  filters and alert rules read the new label
+  H5  the dashboard's cell: label, colour, tag and hover follow the rule
+
+Offline: invented tickers, no data files, no network (the render uses a throwaway copy of the repo).
+"""
+
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+import zlib
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+
+import filters  # noqa: E402
+import fundamentals_eval as fe  # noqa: E402
+import stock_data as sd  # noqa: E402
+
+fails = 0
+
+
+def check(ok, label):
+    global fails
+    fails += not ok
+    print("PASS" if ok else "FAIL", label)
+
+
+NOW = (datetime.now(timezone.utc) - timedelta(hours=3)).strftime("%Y-%m-%d %H:%M")
+OLD = (datetime.now(timezone.utc) - timedelta(days=9)).strftime("%Y-%m-%d %H:%M")
+
+
+def view(**kw):
+    """A fresh AI view the guard accepts, with whatever facts the case needs."""
+    base = {"sentiment": "Negative", "as_of": NOW, "earnings_summary": "Q2 revenue +20% YoY, PAT +30% YoY",
+            "future_guidance": "N/A", "analyst_coverage": "N/A", "eps_value": "1.23", "profit_yoy_pct": 30.0,
+            "outlook_tone": "cautious", "outlook_quote": "Management: near-term margin pressure.",
+            "sentiment_drivers": ["Outlook cautious", "PAT +30% YoY"]}
+    base.update(kw)
+    return base
+
+
+def row(cr=None, cm=None, pr=None, pm=None):
+    return {"ticker": "ACME.NS", "curr_result": cr, "curr_mgmt": cm, "prev_result": pr, "prev_mgmt": pm}
+
+
+# --- H1 the rule --------------------------------------------------------------------------------------------
+# (result, mgmt, view facts, expected label, expected points) -- the points worked out by hand from the table.
+CASES = [
+    ("Excellent", "Bullish", {}, "Positive", 4),
+    ("Strong", "Optimistic", {}, "Positive", 2),
+    ("Strong", "Neutral", {}, "Neutral", 1),
+    ("Average", "Neutral", {}, "Neutral", 0),
+    ("Weak", "Cautious", {}, "Negative", -2),
+    ("Poor", "Neutral", {}, "Negative", -2),
+    ("Weak", "Neutral", {}, "Neutral", -1),
+    ("Poor", "Bearish", {}, "Negative", -4),
+    ("Neutral", "Poor", {}, "Negative", -2),
+    ("Strong", "Optimistic", {"guidance_change": "lowered"}, "Neutral", 0),
+    ("Average", "Neutral", {"guidance_change": "raised"}, "Positive", 2),
+    ("Excellent", "Neutral", {"analyst_firm": "Acme Securities", "analyst_action": "downgrade"}, "Neutral", 1),
+    ("Strong", "Neutral", {"analyst_firm": "Acme Securities", "analyst_action": "upgrade"}, "Positive", 2),
+    # An algorithmic rating site is not an analyst (NON_ANALYST_SOURCES), nor is an unnamed one.
+    ("Strong", "Neutral", {"analyst_firm": "Zacks Research", "analyst_action": "upgrade"}, "Neutral", 1),
+    ("Strong", "Neutral", {"analyst_firm": "N/A", "analyst_action": "upgrade"}, "Neutral", 1),
+    # Pending, an unknown word or a blank adds nothing; the other side still decides.
+    ("Pending", "Bullish", {}, "Positive", 2),
+    ("Euphoric", "Optimistic", {}, "Neutral", 1),
+    (None, "Cautious", {"guidance_change": "lowered"}, "Negative", -3),
+]
+for cr, cm, facts, want, pts in CASES:
+    d = fe.sentiment_for_row(row(cr, cm), view(**facts))
+    check(d["basis"] == "export" and d["label"] == want and d["points"] == pts,
+          f"H1: {cr} + {cm} + {facts or 'no events'} -> {want} ({pts:+d}); got {d['label']} ({d['points']})")
+
+d = fe.sentiment_for_row(row("Excellent", "Optimistic"), view())
+check(d["label"] == "Positive" and not any("Outlook" in x for x in d["drivers"]),
+      "H1: the AI view's one-quote 'cautious' outlook no longer counts on the export basis")
+check(d["drivers"] == ["Results Excellent (+2)", "Management Optimistic (+1)"],
+      f"H1: the drivers name each part with its points ({d['drivers']})")
+d = fe.sentiment_for_row(row("Strong", "Optimistic"), view(as_of=OLD, guidance_change="lowered"))
+check(d["label"] == "Positive" and d["points"] == 2 and d["flag"] == "STALE",
+      "H1: a stale AI view adds no events (its guidance is not this quarter's); the export words still decide")
+d = fe.sentiment_for_row(row("Strong", "Optimistic"), {})
+check(d["label"] == "Positive" and d["flag"] == "NO_DATA", "H1: with no AI view at all the export words decide")
+d = fe.sentiment_for_row(row("Excellent", "Optimistic", "Strong", "Bullish"), view())
+check(d["trend"] == ["Results improving (Strong → Excellent)", "Management weakening (Bullish → Optimistic)"]
+      and d["points"] == 3, f"H1: the previous quarter is shown as a trend and not counted ({d['trend']})")
+check(fe.sentiment_for_row(row("Strong", "Neutral", "Strong", "Neutral"), view())["trend"] == [],
+      "H1: no trend when nothing moved")
+
+# The AI fallback, unchanged: neither side has a known word.
+for r_ in (row(), row("Pending", None), row("Euphoric", "Ecstatic")):
+    v = view(sentiment="Negative")
+    d = fe.sentiment_for_row(r_, v)
+    check(d["basis"] == "ai" and d["label"] == fe._validate_sentiment(v)[0] == "Negative"
+          and d["drivers"] == v["sentiment_drivers"] and d["points"] is None,
+          f"H1: no export word ({r_['curr_result']}, {r_['curr_mgmt']}) keeps the AI rule and its drivers")
+d = fe.sentiment_for_row(row(), view(as_of=OLD))
+check(d["basis"] == "ai" and d["label"] == "Unknown" and d["flag"] == "STALE" and d["drivers"] == [],
+      "H1: on the AI basis the guard still applies (a stale view is Unknown, its drivers withheld)")
+check(fe.sentiment_for_row({}, {})["label"] == "Unknown", "H1: nothing at all is Unknown")
+
+# --- H2 attached to rows ------------------------------------------------------------------------------------
+stage = {"meta": {}, "tickers": {
+    "ACME.NS": {"stage": "S2 Advancing", "curr_result": "Excellent", "curr_mgmt": "Optimistic",
+                "prev_result": "Strong", "prev_mgmt": "Optimistic", "uploaded": "2026-11-29"},
+    "ZED.NS": {"stage": "S4 Decline", "curr_result": "Weak", "curr_mgmt": "Bearish", "uploaded": "2026-11-29"}}}
+rows = [{"ticker": t, "last_close": 10.0} for t in ("ACME.NS", "ZED.NS", "QUX")]
+fund = {"ACME.NS": view(sentiment="Negative"), "ZED.NS": view(sentiment="Positive", outlook_tone="improving"),
+        "QUX": view(sentiment="Positive", outlook_tone="improving", outlook_quote="Management: demand is strong.")}
+sd.apply_view_fields_to_rows(rows, fund, {}, set(), stage)
+by = {r["ticker"]: r for r in rows}
+check(by["ACME.NS"]["sentiment"] == "Positive" and by["ACME.NS"]["sentiment_detail"]["basis"] == "export",
+      "H2: a row the export rates gets the export-based label (the AI view alone said Negative)")
+check(by["ZED.NS"]["sentiment"] == "Negative", "H2: Weak + Bearish is Negative whatever the AI view said")
+check(by["QUX"]["sentiment"] == "Positive" and by["QUX"]["sentiment_detail"]["basis"] == "ai",
+      "H2: a row the export has no word for keeps the AI rule")
+check(by["ACME.NS"]["sentiment_detail"]["trend"] == ["Results improving (Strong → Excellent)"],
+      "H2: the trend rides on the row for the cell")
+
+# --- H3 published -------------------------------------------------------------------------------------------
+import publish_market  # noqa: E402
+
+snap = {"generated_at": "2026-11-29T05:00:00+00:00", "per_market": {"wl1": [
+    {"ticker": "ACME.NS", "company_name": "Acme", "last_close": 10.0, "sentiment": "Negative"},
+    {"ticker": "ZED.NS", "company_name": "Zed", "last_close": 5.0},
+    {"ticker": "QUX", "company_name": "Qux", "last_close": 7.0, "sentiment": "Positive",
+     "sentiment_detail": fe.sentiment_for_row({}, fund["QUX"])}]}}
+fund_pub = {"ACME.NS": fund["ACME.NS"], "QUX": fund["QUX"]}          # ZED has no AI view
+recs = {r["ticker"]: r for r in publish_market.screener_records(snap, {}, fund_pub, dict(sd.DEFAULT_SETTINGS), stage=stage)}
+a_s = recs["ACME.NS"]["ai"]["sentiment"]
+check(a_s["sentiment"] == "Positive" and a_s["sentiment_basis"] == "export"
+      and a_s["sentiment_drivers"] == ["Results Excellent (+2)", "Management Optimistic (+1)"]
+      and a_s["sentiment_trend"] == ["Results improving (Strong → Excellent)"],
+      f"H3: the publish recomputes the label with the upload and sends what decided it ({a_s.get('sentiment_drivers')})")
+check(recs["ZED.NS"]["ai"].get("sentiment", {}).get("sentiment") == "Negative",
+      "H3: a stock with export words but no AI view is still published with its label")
+q_s = recs["QUX"]["ai"]["sentiment"]
+check(q_s["sentiment"] == "Positive" and q_s["sentiment_basis"] == "ai" and q_s["sentiment_drivers"] == fund["QUX"]["sentiment_drivers"],
+      "H3: on the AI basis the AI view's own drivers are published")
+check(snap["per_market"]["wl1"][0]["sentiment"] == "Negative", "H3: the snapshot rows are left untouched")
+
+# --- H4 filters ---------------------------------------------------------------------------------------------
+cond = {"metric_a": "sentiment", "operator": "in", "compare_type": "value", "value": ["Positive"]}
+check(filters.passes_filter(by["ACME.NS"], cond) and not filters.passes_filter(by["ZED.NS"], cond),
+      "H4: a Sentiment filter or alert rule reads the new label")
+check(set(filters.CATEGORICAL_METRICS["sentiment"]) >= {"Positive", "Neutral", "Negative", "Unknown"},
+      "H4: the label stays inside the filter's vocabulary")
+
+# --- H5 the dashboard's cell --------------------------------------------------------------------------------
+APP = tempfile.mkdtemp(prefix="sent_hybrid_")
+shutil.rmtree(APP)
+shutil.copytree(REPO, APP, ignore=shutil.ignore_patterns(
+    ".git", "*.json", ".env", "__pycache__", "data", "checks", "docs", ".claude", ".agents", ".github", ".devcontainer"))
+os.chdir(APP)
+for _name in [n for n, m in sys.modules.items() if str(getattr(m, "__file__", "") or "").startswith(str(REPO))]:
+    del sys.modules[_name]
+sys.path[:] = [p for p in sys.path if p != str(REPO)]
+sys.path.insert(0, APP)
+for k in ("DATA_REPO_TOKEN", "GITHUB_TOKEN", "DISCORD_WEBHOOK_URL", "GEMINI_API_KEY", "AUTH_USERNAME", "AUTH_PASSWORD"):
+    os.environ[k] = ""
+os.environ["SKIP_GITHUB_PULL"] = "1"
+
+TICKERS = ["ACME.NS", "ZED.NS", "QUX"]
+json.dump({"wl1": {"label": "List 1", "benchmark": "^CRSLDX"}}, open("markets.json", "w"))
+json.dump({"wl1": TICKERS}, open("watchlist.json", "w"))
+json.dump({"all_invested": ["wl1"], "all_watchlist": ["wl1"]}, open("watchlist_groups.json", "w"))
+json.dump({t: {"index": "Nifty 500", "benchmark": "^CRSLDX"} for t in TICKERS}, open("ticker_index.json", "w"))
+json.dump(stage, open("stage_analysis.json", "w"))
+json.dump(fund, open("fundamentals.json", "w"))
+
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+import yfinance as yf  # noqa: E402
+
+DATES = pd.bdate_range(end="2026-11-27", periods=400)
+
+
+def _series(symbol):
+    rng = np.random.default_rng(zlib.crc32(symbol.encode()))
+    close = 100 * np.exp(np.cumsum(rng.normal(0.0004, 0.02, len(DATES))))
+    return pd.DataFrame({"Open": close * 0.995, "High": close * 1.01, "Low": close * 0.99, "Close": close,
+                         "Volume": rng.integers(100_000, 5_000_000, len(DATES))}, index=DATES)
+
+
+class _Ticker:
+    def __init__(self, symbol):
+        self.symbol = symbol
+
+    @property
+    def info(self):
+        return {"longName": f"Company {self.symbol}", "quoteType": "EQUITY"}
+
+    def history(self, **kw):
+        return _series(self.symbol)
+
+    def __getattr__(self, name):
+        return pd.DataFrame()
+
+
+yf.download = lambda symbols, **kw: pd.concat(
+    {s: _series(s) for s in (symbols if isinstance(symbols, (list, tuple)) else symbols.split())}, axis=1)
+yf.Ticker = _Ticker
+
+import stock_data as sd2  # noqa: E402
+
+_settings = sd2.load_settings()
+_, _as_of, _per_market = sd2.fetch_all_markets(settings=_settings)
+sd2.save_data_snapshot(_as_of, _per_market, settings=_settings)
+
+import breadth_charts  # noqa: E402
+from streamlit.testing.v1 import AppTest  # noqa: E402
+
+breadth_charts.is_mobile = lambda ua: False
+at = AppTest.from_file(os.path.join(APP, "app.py"), default_timeout=600)
+at.session_state["authenticated"] = True
+at.run()
+errs = [str(e.value)[:300] for e in at.exception]
+check(not errs, f"H5: the app renders ({errs})")
+html = next((b.value for b in at.markdown if "<table" in b.value), "")
+
+
+HEADS = [re.sub(r"<[^>]+>", "", h).strip() for h in re.findall(r"<th[^>]*>(.*?)</th>", html, re.S)]
+SCOL = next((i for i, h in enumerate(HEADS) if h == "Sentiment" or h.startswith("Sentiment ")), None)
+check(SCOL is not None, f"H5: the Sentiment column is shown ({HEADS[:12]})")
+
+
+def cell(ticker):
+    tr = next((r for r in re.findall(r"<tr>(.*?)</tr>", html, re.S) if re.search(rf">{re.escape(ticker)}<", r)), "")
+    cells = re.findall(r"<td[^>]*>.*?</td>", tr, re.S)
+    return cells[SCOL] if SCOL is not None and SCOL < len(cells) else ""
+
+
+acme, zed, qux = cell("ACME.NS"), cell("ZED.NS"), cell("QUX")
+hover = acme.replace("&#10;", "\n")
+check("🐂 Bullish" in acme and "#00C853" in acme, "H5: the export-rated stock shows Bullish in green (its AI view said Negative)")
+check("Decided by: Results Excellent (+2); Management Optimistic (+1) = +3" in hover,
+      "H5: the hover says what decided it, with the total")
+check("Outlook (not counted" in hover, "H5: the AI's outlook quote is still shown, marked as not counted")
+check("Vs last quarter (shown, not counted): Results improving" in hover, "H5: the hover shows the trend")
+check("🐻 Bearish" in zed, "H5: Weak + Bearish shows Bearish")
+q_hover = qux.replace("&#10;", "\n")
+check("🐂 Bullish" in qux and "Decided by: Outlook cautious; PAT +30% YoY" in q_hover and " = +" not in q_hover,
+      "H5: the stock with no export words keeps the AI rule's label and its own drivers, with no export total")
+
+os.chdir(REPO)
+shutil.rmtree(APP, ignore_errors=True)
+print("FAILURES:", fails)
+sys.exit(fails)

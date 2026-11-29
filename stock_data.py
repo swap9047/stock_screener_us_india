@@ -3017,7 +3017,9 @@ def apply_view_fields_to_rows(rows, fundamentals=None, expert_views=None, intere
     once per run) doesn't re-parse the files per call.
 
     Semantics, unchanged from the app loop they came from:
-      - sentiment is the GUARDED value (_validate_sentiment), not the raw one;
+      - sentiment is fundamentals_eval.sentiment_for_row's label (2026-11-29): the Stage export's Curr Result +
+        Curr Mgmt plus the AI view's guidance change and analyst action, or, for a stock the export has no word
+        for, the GUARDED AI value (_validate_sentiment), never the raw one;
       - expert_take is LIVE (expert_views.expert_take_for_row): the verdict the
         row's own columns give -- Stage and TA Rules, the 10W EMA distance, and
         Stage Mom in S1 (Stage set just above); news from the stored write-up is
@@ -3029,7 +3031,7 @@ def apply_view_fields_to_rows(rows, fundamentals=None, expert_views=None, intere
     2026-10-31, and with them attached after it (as they were until then) every
     row would have read Pending."""
     from expert_views import load_expert_views, expert_take_for_row, expert_view_has_news
-    from fundamentals_eval import load_fundamentals, _validate_sentiment
+    from fundamentals_eval import load_fundamentals, sentiment_for_row
     fundamentals = load_fundamentals() if fundamentals is None else fundamentals
     expert_views = load_expert_views() if expert_views is None else expert_views
     interested = load_interested() if interested is None else interested
@@ -3037,7 +3039,11 @@ def apply_view_fields_to_rows(rows, fundamentals=None, expert_views=None, intere
     for row in rows:
         ticker = row.get("ticker")
         row["interested"] = ticker in interested
-        row["sentiment"] = _validate_sentiment(fundamentals.get(ticker, {}))[0]
+        # Sentiment (owner, 2026-11-29) reads the Stage export's Curr Result / Curr Mgmt attached just above, so it
+        # must come after apply_stage_to_rows, like the verdict. sentiment_detail carries the why for the cell.
+        detail = sentiment_for_row(row, fundamentals.get(ticker, {}))
+        row["sentiment"] = detail["label"]
+        row["sentiment_detail"] = detail
         view = expert_views.get(ticker, {})
         row["expert_take"] = expert_take_for_row(row, view)["verdict"].title()
         row["expert_news_backed"] = "Yes" if expert_view_has_news(view) else "No"

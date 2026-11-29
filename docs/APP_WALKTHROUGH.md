@@ -378,6 +378,25 @@ retries it.
 
 ### 6.1 Sentiment (`fundamentals_eval.py`, nightly 9 PM; 3 tickers analysed in parallel)
 
+**What the column shows (owner, 2026-11-29).** The label is decided live on every row by
+`sentiment_for_row`, not by the job alone:
+
+- **A stock the Stage Analysis export rates** starts from its words. Curr Result is Excellent +2, Strong +1,
+  Average or Neutral 0, Weak -1, Poor -2 (Pending adds nothing). Curr Mgmt is Bullish +2, Optimistic +1,
+  Neutral 0, Cautious -1, Bearish or Poor -2.
+- **Only the job's hard events adjust it:** guidance raised or lowered (+/-2) and a named firm's upgrade or
+  downgrade (+/-1). The job's one-quote outlook tone no longer counts, because Curr Mgmt is management's tone.
+  On 2026-11-29, 6 of the old rule's 20 Negatives came from a single cautious quote on quarters with profit up
+  25-49%.
+- **Cut-off:** +2 or more is Bullish, -2 or less Bearish, anything else Neutral.
+- **Prev Result / Prev Mgmt** appear in the hover as "improving" or "weakening", never counted.
+- **A stock with no export word** (an ETF, a stock not in the upload) keeps the AI rule below, unchanged.
+- **An AI view the guard sets aside** (stale, unconfirmed quarter, no data) adds no events; the export words
+  still decide.
+
+The job below still runs twice a week: it supplies the hard events, the fallback, the cell's earnings and
+guidance text, and the quarter's facts Expert Take's write-up reads.
+
 **The steps for one ticker:**
 1. **Look up the last reported earnings date** from Yahoo, counting only dates with a
    reported EPS.

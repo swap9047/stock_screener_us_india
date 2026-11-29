@@ -49,6 +49,7 @@ import market_api
 import market_lookup
 import stock_data
 from stage_analysis import apply_stage_to_rows, load_stage_analysis
+from fundamentals_eval import sentiment_for_row
 
 # Below this many rows a snapshot is treated as broken, and screener rows missing from it are kept
 # rather than deleted from the database.
@@ -126,14 +127,26 @@ def screener_records(snapshot, expert_views, fundamentals, settings=None, stage=
             t = row.get("ticker")
             if not t or t in records:
                 continue
+            detail = None
             if stage is not None:
                 row = apply_stage_to_rows([dict(row)], stage)[0]
-                # The verdict is Stage-led (2026-10-31): recompute it with the Stage just attached,
-                # not the snapshot's, which was decided with the copy the last refresh had.
+                # Sentiment reads the export's Curr Result / Curr Mgmt (2026-11-29) and the verdict is Stage-led
+                # (2026-10-31): recompute both with the upload just attached, not the snapshot's, which was
+                # decided with the copy the last refresh had. Sentiment first: the verdict's reasons show it.
+                detail = sentiment_for_row(row, fundamentals.get(t) or {})
+                row["sentiment"] = detail["label"]
                 row["expert_take"] = expert_take_for_row(row, expert_views.get(t))["verdict"].title()
+            detail = detail or row.get("sentiment_detail")
             fundamental = dict(fundamentals.get(t) or {})
-            if fundamental and row.get("sentiment"):
+            if row.get("sentiment") and (fundamental or (detail and detail.get("basis") == "export")):
+                # The label the dashboard shows, with what decided it: on the export basis a stock with no AI view
+                # still has one, and the AI view's own drivers (its one-quote outlook among them) no longer apply.
                 fundamental["sentiment"] = row["sentiment"]
+                if detail:
+                    fundamental["sentiment_drivers"] = list(detail.get("drivers") or [])
+                    fundamental["sentiment_basis"] = detail.get("basis")
+                    if detail.get("trend"):
+                        fundamental["sentiment_trend"] = list(detail["trend"])
             records[t] = market_api.public_record(row, "screener", expert_views.get(t), fundamental, as_of=as_of,
                                                   settings=settings)
     return list(records.values())

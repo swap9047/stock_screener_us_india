@@ -790,6 +790,85 @@ def _validate_sentiment(view):
         return "Neutral", "NO_EVIDENCE"
     return sentiment, ""
 
+
+# --- The Sentiment column (owner, 2026-11-29): the Stage export's words first ------------------------------------
+# The AI rule above (score_sentiment) let one quoted "cautious" line (-6) or one downgrade (-3) outvote a quarter
+# that could add at most +2: on 2026-11-29, 11 of its 20 Negatives were stocks the uploaded export rated Strong or
+# Excellent with Optimistic or Bullish management, 6 of them on a single cautious quote. So the label now starts
+# from the export's Curr Result and Curr Mgmt (stage_analysis.py), and only the AI job's HARD events move it:
+# guidance raised / lowered and a named firm's upgrade / downgrade. Its one-quote outlook tone no longer counts
+# (Curr Mgmt is management's tone). A stock the export has no word for (an ETF, a stock not in the upload) keeps
+# the AI rule unchanged. Prev Result / Prev Mgmt are shown as a trend, never counted. Owner's choices, all of them:
+# the hybrid, the AI rule as the fallback, the job kept, the previous quarter shown only, the +/-2 cut-off.
+SENTIMENT_RESULT_POINTS = {"Excellent": 2, "Strong": 1, "Average": 0, "Neutral": 0, "Weak": -1, "Poor": -2}
+SENTIMENT_MGMT_POINTS = {"Bullish": 2, "Optimistic": 1, "Neutral": 0, "Cautious": -1, "Bearish": -2, "Poor": -2}
+SENTIMENT_GUIDANCE_POINTS, SENTIMENT_ANALYST_POINTS = 2, 1
+SENTIMENT_CUTOFF = 2           # total >= +2 Positive, <= -2 Negative, else Neutral
+# AI views the guard has set aside: their guidance and analyst action are not this quarter's facts.
+_UNUSABLE_FLAGS = ("STALE", "STALE_QUARTER", "NO_DATA")
+
+
+def _hard_events(view):
+    """[(points, text)] for the AI view's guidance change and named-firm analyst action -- the only AI facts the
+    export-based Sentiment counts. The firm must be named and not an algorithmic rating site (as in
+    score_sentiment)."""
+    v = view or {}
+    out = []
+    g = (v.get("guidance_change") or "").strip().lower() if isinstance(v.get("guidance_change"), str) else ""
+    if g == "raised":
+        out.append((SENTIMENT_GUIDANCE_POINTS, "Guidance raised"))
+    elif g == "lowered":
+        out.append((-SENTIMENT_GUIDANCE_POINTS, "Guidance lowered"))
+    firm = v.get("analyst_firm")
+    named = (isinstance(firm, str) and not _field_is_placeholder(firm)
+             and not any(src in firm.lower() for src in NON_ANALYST_SOURCES))
+    action = (v.get("analyst_action") or "").strip().lower() if named and isinstance(v.get("analyst_action"), str) else ""
+    if action == "upgrade":
+        out.append((SENTIMENT_ANALYST_POINTS, f"Upgrade by {firm.strip()}"))
+    elif action == "downgrade":
+        out.append((-SENTIMENT_ANALYST_POINTS, f"Downgrade by {firm.strip()}"))
+    return out
+
+
+def _trend(prev, curr, points, what):
+    """'Results improving (Strong -> Excellent)' when both quarters have a known word and the points moved."""
+    if prev in points and curr in points and points[prev] != points[curr]:
+        word = "improving" if points[curr] > points[prev] else "weakening"
+        return f"{what} {word} ({prev} → {curr})"
+    return None
+
+
+def sentiment_for_row(row, view):
+    """The Sentiment column for one row: {"label", "basis", "drivers", "trend", "points", "flag"}.
+
+    basis "export": the row carries a known Curr Result or Curr Mgmt word (stage_analysis.py attaches them, so
+    call this AFTER apply_stage_to_rows). Their points plus the AI view's hard events (_hard_events; none from a
+    view the guard set aside) give the total, and SENTIMENT_CUTOFF decides. A Pending result or a word outside the
+    lists adds nothing; only when neither side has a known word does the AI rule apply.
+    basis "ai": _validate_sentiment(view), unchanged, with the view's own drivers.
+    `flag` is always the AI view's guard flag, so the cell can say when its facts were set aside."""
+    row = row or {}
+    ai_label, flag = _validate_sentiment(view or {})
+    result, mgmt = row.get("curr_result"), row.get("curr_mgmt")
+    r, m = SENTIMENT_RESULT_POINTS.get(result), SENTIMENT_MGMT_POINTS.get(mgmt)
+    trend = [t for t in (_trend(row.get("prev_result"), result, SENTIMENT_RESULT_POINTS, "Results"),
+                         _trend(row.get("prev_mgmt"), mgmt, SENTIMENT_MGMT_POINTS, "Management"))
+             if t]
+    if r is None and m is None:
+        drivers = list((view or {}).get("sentiment_drivers") or []) if flag not in _UNUSABLE_FLAGS else []
+        return {"label": ai_label, "basis": "ai", "drivers": drivers, "trend": trend, "points": None, "flag": flag}
+    parts = []
+    if r is not None:
+        parts.append((r, f"Results {result}"))
+    if m is not None:
+        parts.append((m, f"Management {mgmt}"))
+    if flag not in _UNUSABLE_FLAGS:
+        parts += _hard_events(view)
+    total = sum(p for p, _ in parts)
+    label = "Positive" if total >= SENTIMENT_CUTOFF else ("Negative" if total <= -SENTIMENT_CUTOFF else "Neutral")
+    drivers = [f"{text} ({p:+d})" for p, text in parts]
+    return {"label": label, "basis": "export", "drivers": drivers, "trend": trend, "points": total, "flag": flag}
+
 def build_sentiment_prompt(company_name, ticker, news_text, threshold=PROFIT_YOY_THRESHOLD_PCT,
                            alone_up=PROFIT_ALONE_UP_PCT, alone_down=PROFIT_ALONE_DOWN_PCT):
     """The reasoning-stage prompt. Extracted from generate_fundamental_view so

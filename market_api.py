@@ -170,7 +170,7 @@ GLOSSARY_LABELS = {"last_close": "Last"}
 # The screener's AI write-ups, from expert_views.json and fundamentals.json. Published for the
 # screener's own tickers only (the library-only ones have no write-up).
 AI_EXPERT_FIELDS = ("headline", "technical_summary", "catalyst_summary", "actionable_take", "verdict", "as_of")
-AI_SENTIMENT_FIELDS = ("sentiment", "sentiment_drivers", "reasoning", "earnings_summary", "future_guidance",
+AI_SENTIMENT_FIELDS = ("sentiment", "sentiment_drivers", "sentiment_basis", "sentiment_trend", "reasoning", "earnings_summary", "future_guidance",
                        "outlook_tone", "outlook_quote", "guidance_change", "analyst_action", "analyst_firm",
                        "profit_yoy_pct", "revenue_yoy_pct", "results_vs_estimate", "earnings_report_date", "as_of")
 AI_GROUP = "ai_views"

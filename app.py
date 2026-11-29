@@ -161,9 +161,9 @@ from stage_analysis import (
     DEFAULT_HIDDEN_LABELS as STAGE_HIDDEN_LABELS,
 )
 from fundamentals_eval import (
-    load_fundamentals, save_fundamentals, _validate_sentiment, SENTIMENT_STALE_DAYS,
+    load_fundamentals, save_fundamentals, SENTIMENT_STALE_DAYS,
     analyze_single_ticker_sentiment, _is_valid_view as _is_valid_sentiment_view,
-    evidence_tag,
+    evidence_tag, sentiment_for_row,
 )
 from custom_columns import (
     load_custom_columns, save_custom_columns, validate_formula, column_key, custom_column_name_error,
@@ -1088,14 +1088,21 @@ def build_ai_review_payload(
 
         if show_sentiment:
             v = fundamentals.get(t) or {}
-            sentiment, flag = _validate_sentiment(v)
+            # The row's label (sentiment_for_row): the export's Curr Result / Curr Mgmt plus the AI view's hard
+            # events, or the guarded AI value -- the same as the table's cell.
+            _sd = r.get("sentiment_detail") or sentiment_for_row(r, v)
+            sentiment, flag = _sd["label"], _sd["flag"]
             out.append("\n### Sentiment")
-            out.append(f"Sentiment: {sentiment}" + (f" ({flag})" if flag else ""))
+            out.append(f"Sentiment: {sentiment}" + (f" ({flag})" if flag else "")
+                       + (" -- from the Stage export's results and management words, adjusted by guidance and analyst "
+                          "actions" if _sd["basis"] == "export" else ""))
             note = sentiment_flag_note(flag, v.get("as_of", "unknown"))
             if note:
                 out.append(note)
-            if v.get("sentiment_drivers"):
-                out.append(f"- Decided by: {'; '.join(v['sentiment_drivers'])}")
+            if _sd["drivers"]:
+                out.append(f"- Decided by: {'; '.join(_sd['drivers'])}")
+            if _sd["trend"]:
+                out.append(f"- Vs last quarter (not counted): {'; '.join(_sd['trend'])}")
             for lbl, fld in (("Earnings", "earnings_summary"), ("Guidance", "future_guidance"),
                              ("Management outlook", "outlook_quote"),
                              ("Analyst Coverage", "analyst_coverage"), ("Reasoning", "reasoning")):
@@ -5134,9 +5141,9 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
         raw_df["expert_take"] = [_expert_take_cell(r["ticker"]) for r in filtered]
 
         fundamentals = _run_load("fundamentals", load_fundamentals)
-        def _fundamentals_cell(ticker):
+        def _fundamentals_cell(r):
+            ticker = r["ticker"]
             v = fundamentals.get(ticker, {})
-            sentiment = v.get("sentiment", "Unknown")
             earnings = v.get("earnings_summary", "N/A")
             guidance = v.get("future_guidance", "N/A")
             analyst = v.get("analyst_coverage", "N/A")
@@ -5145,9 +5152,12 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
             news_source = v.get("news_source", "⚪ Unknown")
             model_used = v.get("model_used", "⚪ Unknown")
 
-            # Deterministic guard: never let a stale or data-less entry show a
-            # confident directional verdict, regardless of what the model wrote.
-            sentiment, flag = _validate_sentiment(v)
+            # The row's own label (stock_data.apply_view_fields_to_rows -> sentiment_for_row, 2026-11-29): the Stage
+            # export's Curr Result + Curr Mgmt plus the AI view's hard events, or the guarded AI value when the
+            # export has no word for the stock. Computed here only for a row that somehow lacks it.
+            detail = r.get("sentiment_detail") or sentiment_for_row(r, v)
+            sentiment, flag = detail["label"], detail["flag"]
+            from_export = detail["basis"] == "export"
             note = sentiment_flag_note(flag, as_of)
             if note:
                 reasoning = f"{reasoning}\n\n{note}"
@@ -5162,8 +5172,8 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
                 color = None
                 # "Nothing solid found" and "genuinely balanced" are different
                 # claims and used to render identically -- see NO_EVIDENCE in
-                # _validate_sentiment.
-                label = "⚖️ Neutral (no hard evidence)" if flag == "NO_EVIDENCE" else "⚖️ Neutral"
+                # _validate_sentiment. Only the AI rule can say it.
+                label = "⚖️ Neutral (no hard evidence)" if flag == "NO_EVIDENCE" and not from_export else "⚖️ Neutral"
             else:
                 color = None
                 label = "⚪ Unknown (STALE)" if flag == "STALE" else (
@@ -5176,17 +5186,31 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
             # input (rule 7: guidance outranks the quarter) is visible without
             # hovering. Not for a stale or data-less view: that guidance is
             # no longer current, and the label already says so.
-            tag = "" if flag in ("STALE", "STALE_QUARTER", "NO_DATA") else evidence_tag(v)
+            if from_export:
+                # On the export basis only guidance and a named analyst action count, so the tag names just those;
+                # the result and management words have columns of their own beside this one.
+                tag = " · ".join(d.rsplit(" (", 1)[0].replace("Guidance raised", "Guidance ↑")
+                                 .replace("Guidance lowered", "Guidance ↓").split(" by ")[0]
+                                 for d in detail["drivers"] if d.startswith(("Guidance", "Upgrade", "Downgrade")))
+            else:
+                tag = "" if flag in ("STALE", "STALE_QUARTER", "NO_DATA") else evidence_tag(v)
             outlook_line = ""
             if v.get("outlook_tone") and v.get("outlook_quote"):
-                outlook_line = f"Outlook: {v['outlook_tone']} — {v['outlook_quote']}\n\n"
-            # What decided the label (fundamentals_eval.score_sentiment), and the
-            # model's own call when it differs -- the code decides from the
-            # extracted facts, so the reasoning text can argue for another label.
+                outlook_line = (f"Outlook{' (not counted: Curr Mgmt is the tone)' if from_export else ''}: "
+                                f"{v['outlook_tone']} — {v['outlook_quote']}\n\n")
+            # What decided the label, and on the AI basis the model's own call when it differs -- the code decides
+            # from the extracted facts, so the reasoning text can argue for another label.
             decided_line = ""
-            if v.get("sentiment_drivers"):
-                decided_line = f"Decided by: {'; '.join(v['sentiment_drivers'])}\n\n"
-            if v.get("model_sentiment") and v.get("model_sentiment") != v.get("sentiment"):
+            if detail["drivers"]:
+                decided_line = f"Decided by: {'; '.join(detail['drivers'])}"
+                if from_export:
+                    decided_line += f" = {detail['points']:+d} (+2 or more Positive, -2 or less Negative)"
+                decided_line += "\n\n"
+            if from_export and flag in ("STALE", "STALE_QUARTER", "NO_DATA"):
+                decided_line += "The AI facts below were set aside (see the note under Reasoning).\n\n"
+            if detail["trend"]:
+                decided_line += f"Vs last quarter (shown, not counted): {'; '.join(detail['trend'])}\n\n"
+            if not from_export and v.get("model_sentiment") and v.get("model_sentiment") != v.get("sentiment"):
                 decided_line += (f"(The model alone said {v['model_sentiment']}; the evidence rule decides.)\n\n")
             # The reported quarter's facts. Sales is context only; a profit change
             # beyond the threshold, or a beat/miss, can tip a tie (see "Decided by").
@@ -5219,7 +5243,7 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
                 f'</details>'
             )
 
-        raw_df["fundamentals"] = [_fundamentals_cell(r["ticker"]) for r in filtered]
+        raw_df["fundamentals"] = [_fundamentals_cell(r) for r in filtered]
         # Stage Analysis: the cell is the label, the hover is the previous stage, how
         # long this one has run and the upload date. A ticker no upload covers shows a
         # dash (a missing value, not a stage called None).
@@ -5282,13 +5306,11 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
             if key == "vstop_change":
                 return vstop_change_str(r)
             if key == "fundamentals":
-                # Guarded value, not the raw model one -- _validate_sentiment
-                # downgrades a stale/evidence-free view, and the table shows the
-                # downgraded result, so returning v["sentiment"] disagreed with
-                # the screen. Bare sentiment with no flag suffix: keeps this
-                # column's domain to Positive/Negative/Neutral/Unknown so
+                # The row's label, what the table shows (sentiment_for_row: the export's words plus the AI's hard
+                # events, or the guarded AI value) -- never v["sentiment"], which disagreed with the screen. Bare
+                # label with no flag suffix: keeps this column's domain to Positive/Negative/Neutral/Unknown so
                 # downstream exact-match filters keep working.
-                return _validate_sentiment(fundamentals.get(r["ticker"], {}))[0]
+                return r.get("sentiment") or sentiment_for_row(r, fundamentals.get(r["ticker"], {}))["label"]
             if key == "matched_alerts":
                 return ", ".join(str(n) for n in sorted(alert_matches.get(r["ticker"], [])))
             return r.get(key)

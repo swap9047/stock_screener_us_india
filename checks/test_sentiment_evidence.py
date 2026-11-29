@@ -341,7 +341,9 @@ check("Profit YoY: +22% (PAT)" in txt and "Sales YoY: +18%" in txt and "beat" in
 txt = ev._quarter_fundamentals_text({**scored_pos, **ABOVE})
 check("Guidance vs consensus: above" in txt and CQUOTE in txt, "...and guidance vs consensus with its source")
 src = (REPO / "app.py").read_text()
-check("sentiment_drivers" in src, "the Sentiment cell's hover text says what decided it")
+# Since 2026-11-29 the cell reads the drivers from the row's sentiment_detail (sentiment_for_row: the export's words
+# or, without them, the AI view's own sentiment_drivers); checks/test_sentiment_hybrid_112926.py H5 renders it.
+check("Decided by:" in src and 'detail["drivers"]' in src, "the Sentiment cell's hover text says what decided it")
 
 print("TOTAL", "all passed" if not fails else "")
 print(f"FAILURES: {fails}")
