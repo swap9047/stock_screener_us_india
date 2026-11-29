@@ -27,6 +27,7 @@ from zoneinfo import ZoneInfo
 
 import market_api
 import stock_data
+from conviction import conviction_for_row
 
 # A stored row older than this is computed again. The screener republishes its own tickers every
 # ~30 minutes in market hours and the library's hourly, so in practice only rows nobody
@@ -544,6 +545,11 @@ def lookup(queries, refresh=False, db=None, compute=None, yahoo=yahoo_symbol, se
                 row.update(stage)
                 if sentiment:
                     row["sentiment"] = sentiment
+                # Conviction (2026-11-29) from that Sentiment and the stored Strength Scans count (carried with the
+                # Stage fields): the scan groups are not in the database, and without this a live recompute -- every
+                # lookup on a weekend, when no publish runs -- stored the row with no Conviction until the next publish.
+                # Before the verdict, whose reasons name it.
+                row["conviction"] = conviction_for_row(row, None, strength_count=row.get("strength_scans"))["label"]
                 row["expert_take"] = market_api.columns_verdict(row)
             record = priced_record(t, row, "live", settings=settings)
             keep_previous(record, old, row.get("details_failed"), row.get("eps_history_loaded"))

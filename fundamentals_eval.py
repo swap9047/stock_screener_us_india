@@ -891,19 +891,20 @@ def _news_events(expert_view, today=None):
 
 
 def _scan_signals(row, scan_groups, result_known=True):
-    """[(points, text)] for the row's money-flow and bearish scans (owner, 2026-11-29): any scan in the owner's
-    flow_buy group +1, any in the bearish group -1, each at most once; any in the growth group +1 only when Curr
-    Result has no word (`result_known` False). The groups are the owner's (settings.json
-    `scan_groups`, edited in Settings; conviction.py) -- no scan name is in this code. Growth scans are left out
-    (Curr Result rates the quarter) and strength scans too (they feed Conviction)."""
+    """[(points, text)] for the row's ownership and growth scans (owner, 2026-11-29): any scan in the owner's
+    flow_buy group ("Ownership buying") +1, any in the bearish group ("Ownership selling") -1, each at most once; any
+    in the growth group +1 only when Curr Result has no word (`result_known` False: Curr Result already rates the
+    quarter). Strength scans are left out (they feed Conviction). The groups are the owner's (settings.json
+    `scan_groups`, edited in Settings; conviction.py) -- no scan name is in this code. The driver text uses the
+    groups' names in Settings (conviction.SCAN_GROUP_SHORT)."""
     from conviction import scans_in_group
     out = []
     flow = scans_in_group(row, scan_groups, "flow_buy")
     if flow:
-        out.append((1, f"Money-flow scan: {', '.join(flow)}"))
+        out.append((1, f"Ownership buying scan: {', '.join(flow)}"))
     bearish = scans_in_group(row, scan_groups, "bearish")
     if bearish:
-        out.append((-1, f"Bearish scan: {', '.join(bearish)}"))
+        out.append((-1, f"Ownership selling scan: {', '.join(bearish)}"))
     # Growth scans rate the quarter, which Curr Result already does: they fill in only when it has no word
     # (blank, Pending, unrecognised), like the beat / miss (owner, 2026-11-29).
     growth = scans_in_group(row, scan_groups, "growth") if not result_known else []
@@ -922,7 +923,7 @@ def sentiment_for_row(row, view, expert_view=None, today=None, scan_groups=None)
     basis "ai": _validate_sentiment(view), unchanged, with the view's own drivers.
     `expert_view` (the ticker's expert_views.json entry) adds its active material news events on the export basis
     (_news_events); `news` carries their quotes for the cell's hover. `scan_groups` (settings.json) adds the
-    money-flow and bearish scans (_scan_signals), also on the export basis only.
+    ownership buying / selling scans and the growth gap-filler (_scan_signals), also on the export basis only.
     `flag` is always the AI view's guard flag, so the cell can say when its facts were set aside."""
     row = row or {}
     ai_label, flag = _validate_sentiment(view or {})

@@ -366,8 +366,12 @@ def decide_expert_verdict(row, sentiment=None):
         verdict, why = "CAUTION", "S4 decline"
     if d is not None and "10W" not in why:
         reasons.append(f"10W EMA distance: {d:+.1f}%")
-    context = [f"Stage Mom {mom or 'n/a'}", f"Sentiment {sentiment or 'Unknown'}",
-               f"CE {row.get('cheat_entry') or 'n/a'}", f"PEAD {row.get('pead') or 'n/a'}"]
+    context = [f"Stage Mom {mom or 'n/a'}", f"Sentiment {sentiment or 'Unknown'}"]
+    # Conviction (owner, 2026-11-29) beside Sentiment, as context only: stock_data.apply_view_fields_to_rows and
+    # publish_market attach it before the verdict; a row without it (a live lookup, the nightly prompt's row) omits it.
+    if row.get("conviction"):
+        context.append(f"Conviction {row['conviction']}")
+    context += [f"CE {row.get('cheat_entry') or 'n/a'}", f"PEAD {row.get('pead') or 'n/a'}"]
     return verdict, [why] + reasons + ["Context, not counted: " + " · ".join(context)]
 
 
@@ -675,7 +679,7 @@ def build_expert_prompt(row_data, news_text, active_alerts_text=None, fundamenta
     # the model only explains it and reports news risk. Sentiment is the row's
     # guarded label when the caller attached it, else guarded here.
     sentiment = _row_sentiment(row_data, fundamental_view)
-    base_verdict, verdict_reasons = decide_expert_verdict(row_data, sentiment)
+    base_verdict, verdict_reasons = decide_expert_verdict(_row_for_write_up(row_data, sentiment), sentiment)
     tu_detail = (row_data.get("tech_uptrend_detail") or {}).get("passed") or {}
     tu_failed = [k.replace("_", " ") for k, ok in tu_detail.items() if not ok]
 
@@ -811,14 +815,38 @@ _LOAD_FUNDAMENTALS = object()
 
 
 def _row_sentiment(row_data, fundamental_view):
-    """The guarded Sentiment label for the verdict: the row's own when the
-    caller attached it (the dashboard), else guarded from the view."""
-    if (row_data or {}).get("sentiment") is not None:
-        return row_data["sentiment"]
+    """The guarded Sentiment label for the write-up: the row's own when the
+    caller attached it (the dashboard, the nightly job's rows), else guarded from
+    the view. WITHOUT the stock's material news events (2026-11-29 review): those
+    are this job's own earlier finding (news_risk / news_upside, counted +/-1 by
+    fundamentals_eval._news_events), and a prompt showing a Sentiment lifted by
+    them would lean the model toward reporting the same event again -- the same
+    reason Expert Take never sees its own previous verdict."""
+    row = row_data or {}
+    detail = row.get("sentiment_detail") or {}
+    news = detail.get("news") or []
+    if detail.get("basis") == "export" and news and isinstance(detail.get("points"), (int, float)):
+        from fundamentals_eval import SENTIMENT_CUTOFF
+        points = detail["points"] - sum(n.get("points") or 0 for n in news)
+        return "Positive" if points >= SENTIMENT_CUTOFF else ("Negative" if points <= -SENTIMENT_CUTOFF else "Neutral")
+    if row.get("sentiment") is not None:
+        return row["sentiment"]
     if not fundamental_view:
         return "Unknown"
     from fundamentals_eval import _validate_sentiment
     return _validate_sentiment(fundamental_view)[0]
+
+
+def _row_for_write_up(row_data, sentiment):
+    """row_data with its Conviction worked out again from `sentiment` (the news-free
+    label above), so the verdict's context line in the prompt does not carry the
+    news either. Conviction is context only; the verdict is the same either way."""
+    row = row_data or {}
+    if not row.get("conviction"):
+        return row
+    from conviction import conviction_for_row
+    again = conviction_for_row(dict(row, sentiment=sentiment), None, strength_count=row.get("strength_scans"))
+    return dict(row, conviction=again["label"])
 
 
 def generate_expert_view(client, row_data, news_text=None, news_source=None, active_alerts_text=None, is_retry=False,
@@ -931,7 +959,8 @@ def generate_expert_view(client, row_data, news_text=None, news_source=None, act
                 # No field, or no news found: an event with nothing behind it
                 # is the model's imagination, so it is never shown or counted.
                 data[_key] = normalize_view({_key: None})[_key]
-        take = expert_take_for_row(row_data, data, sentiment=_row_sentiment(row_data, fundamental_view))
+        _sent = _row_sentiment(row_data, fundamental_view)
+        take = expert_take_for_row(_row_for_write_up(row_data, _sent), data, sentiment=_sent)
         if take["base"] == "PENDING":
             return _pending_fallback("no Stage Analysis yet")
         data["base_verdict"], data["verdict"] = take["base"], take["verdict"]

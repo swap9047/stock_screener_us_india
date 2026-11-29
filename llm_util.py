@@ -682,10 +682,20 @@ def _usage_endpoint():
     return url if url.startswith("https://") else ""
 
 
+KEY_USAGE_CHUNK = 200          # rows per POST: api/market.py takes at most 500 (KEY_USAGE_MAX_ROWS) and 64 KB a body
+
+
 def _send_key_usage(rows):
     """Add rows of (day, key_id, model, calls) to the shared table. By the database when MARKET_DB_URL is set (the jobs: the
     market_writer role), else through the Vercel function when MARKET_API_URL and MARKET_API_TOKEN are set (the dashboard,
-    which holds no database secret). Returns (True, "") or (False, reason); the reason names a class, never a value."""
+    which holds no database secret). Returns (ok, reason, keep): `keep` are the rows to send again later; the reason names
+    a class, never a value.
+
+    What is kept (2026-11-29 review): the function INCREMENTS the stored counts, so a row that may have arrived is never
+    sent twice -- a read timeout or a 504 (the function may have written and answered late) drops its chunk rather than
+    double it. A connection that never opened, a 5xx, a 401/403 (token not set up yet) or a 429 keeps it. Any other 4xx
+    means the server will never take those rows: dropped, or one bad batch would block every later flush. Rows go in
+    chunks of KEY_USAGE_CHUNK, so a backlog larger than one request takes is sent in parts."""
     reason = "no MARKET_DB_URL, or MARKET_API_URL with MARKET_API_TOKEN, to send them to"
     if os.environ.get("MARKET_DB_URL", "").strip():
         try:
@@ -693,30 +703,50 @@ def _send_key_usage(rows):
             db, err = market_lookup.MarketDB.from_env()
             if db is not None:
                 try:
-                    db.add_key_usage(rows)
-                    return True, ""
+                    db.add_key_usage(rows)     # one transaction: a failure writes nothing
+                    return True, "", []
                 finally:
                     db.close()
             reason = err or "database unavailable"
         except Exception as e:
             reason = f"database write failed ({type(e).__name__})"
     url, token = _usage_endpoint(), os.environ.get("MARKET_API_TOKEN", "").strip()
-    if url and token:
+    if not (url and token):
+        return False, reason, list(rows) if not reason.startswith("no ") else []
+    import requests
+    keep, problems = [], []
+    for i in range(0, len(rows), KEY_USAGE_CHUNK):
+        chunk = rows[i:i + KEY_USAGE_CHUNK]
         try:
-            import requests
-            r = requests.post(url, json={"key_usage": [list(row) for row in rows]}, timeout=15,
+            r = requests.post(url, json={"key_usage": [list(row) for row in chunk]}, timeout=15,
                               headers={"Authorization": f"Bearer {token}"})
-            return (True, "") if r.status_code == 200 else (False, f"the usage endpoint answered {r.status_code}")
+        except requests.exceptions.ReadTimeout:
+            problems.append("the usage endpoint answered too late (ReadTimeout; not resent, it may have counted them)")
+            continue
         except Exception as e:
-            return False, f"the usage endpoint did not answer ({type(e).__name__})"
-    return False, reason
+            problems.append(f"the usage endpoint did not answer ({type(e).__name__})")
+            keep += chunk
+            continue
+        code = r.status_code
+        if code == 200:
+            continue
+        if code == 504:
+            problems.append("the usage endpoint answered 504 (not resent, it may have counted them)")
+        elif code >= 500 or code in (401, 403, 429):
+            problems.append(f"the usage endpoint answered {code}")
+            keep += chunk
+        else:
+            problems.append(f"the usage endpoint answered {code} (rows refused, dropped)")
+    if not problems:
+        return True, "", []
+    return False, "; ".join(dict.fromkeys(problems)), keep
 
 
 def flush_key_usage(min_interval=None):
     """Send the pending per-key counts to the shared table. True when sent. `min_interval` (seconds) skips the send when
-    one was made that recently (the dashboard calls it on every run). A failed send puts the counts back for the next try
-    (up to KEY_USAGE_PENDING_MAX entries); with nowhere configured to send them they are dropped. Prints one count-only
-    line (this repo's logs are public). Never raises."""
+    one was made that recently (the dashboard calls it on every run). The rows a failed send says to keep go back for the
+    next try (up to KEY_USAGE_PENDING_MAX entries; see _send_key_usage for which); with nowhere configured to send them
+    they are dropped. Prints one count-only line (this repo's logs are public). Never raises."""
     try:
         now = time.monotonic()
         with _USAGE_LOCK:
@@ -729,17 +759,17 @@ def flush_key_usage(min_interval=None):
             _USAGE.clear()
             _USAGE_STATE["flushed_at"] = now
         rows = [(d, k, m, n) for (d, k, m), n in sorted(pending.items())]
-        ok, reason = _send_key_usage(rows)
+        ok, reason, keep = _send_key_usage(rows)
         calls = sum(pending.values())
         if ok:
             print(f"  [key usage] {calls} call(s) added to the shared table")
             return True
         print(f"  [key usage] {calls} call(s) not added: {reason}")
-        if not reason.startswith("no "):      # something configured failed: keep them for the next try
-            with _USAGE_LOCK:
-                for entry, n in pending.items():
-                    if len(_USAGE) < KEY_USAGE_PENDING_MAX or entry in _USAGE:
-                        _USAGE[entry] = _USAGE.get(entry, 0) + n
+        with _USAGE_LOCK:
+            for d, k, m, n in keep:
+                entry = (d, k, m)
+                if len(_USAGE) < KEY_USAGE_PENDING_MAX or entry in _USAGE:
+                    _USAGE[entry] = _USAGE.get(entry, 0) + n
         return False
     except Exception:
         return False

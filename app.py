@@ -161,7 +161,7 @@ from stage_analysis import (
     DEFAULT_HIDDEN_LABELS as STAGE_HIDDEN_LABELS,
 )
 from conviction import (
-    normalize_groups as normalize_scan_groups, SCAN_GROUP_KEYS, SCAN_GROUP_LABELS, grouped_scans,
+    normalize_groups as normalize_scan_groups, SCAN_GROUP_KEYS, SCAN_GROUP_LABELS, grouped_scans, conviction_hover,
 )
 from fundamentals_eval import (
     load_fundamentals, save_fundamentals, SENTIMENT_STALE_DAYS,
@@ -738,7 +738,10 @@ def style_row(row, ema_labels):
         # Access by index rather than label to avoid returning a Series
         # when duplicate column names exist in the DataFrame.
         val = row.iloc[i]
-        if col in ("Trend", "Vol Trend", "Tech Uptrend", "Net Vol 10D", "TA Rules", "Stage"):
+        # Colour by the visible label only, never the hover text inside the same HTML (2026-11-29 review): a
+        # Conviction hover can name a scan with "High" in it, and an Expert Take note says "Written for Accumulate"
+        # under a Hold -- matched against the whole cell, either painted the wrong colour.
+        if col in ("Trend", "Vol Trend", "Tech Uptrend", "Net Vol 10D", "TA Rules", "Stage", "Conviction", "Expert Take"):
             val = _plain_text(val)
         if col in ema_cols and pd.notna(val):
             styles[i] = "color:#c0392b;font-weight:600" if last < val else "color:#1e8449;font-weight:600"
@@ -816,10 +819,9 @@ def style_row(row, ema_labels):
         elif col == "Alerts" and isinstance(val, str) and val not in ("—", ""):
             styles[i] = "color:#8e44ad;font-weight:600"
         elif col == "Conviction" and isinstance(val, str):
-            for _word, _color in CONVICTION_COLORS.items():
-                if _word in val:
-                    styles[i] = f"color:{_color};font-weight:700"
-                    break
+            _color = CONVICTION_COLORS.get(val.strip())
+            if _color:
+                styles[i] = f"color:{_color};font-weight:700"
         elif col == "Expert Take" and isinstance(val, str):
             if "Accumulate" in val:
                 styles[i] = "color:#1e8449;font-weight:700"
@@ -1742,7 +1744,7 @@ def settings_dialog():
         elif not (new_daily[0] < new_daily[1] < new_daily[2]):
             st.error("Daily SMA periods must be increasing: fast < medium < slow.")
         else:
-            save_settings({
+            _new_settings = {
                 "ema_weekly": new_weekly,
                 "ema_daily": new_daily,
                 "rsi_period": int(rsi_period),
@@ -1777,8 +1779,15 @@ def settings_dialog():
                 "sentiment_profit_alone_up_pct": float(sentiment_alone_up),
                 "sentiment_profit_alone_down_pct": float(sentiment_alone_down),
                 "scan_groups": normalize_scan_groups(scan_group_picks),
-            })
-            st.success("Settings saved. Click **Refresh Data** to recompute with the new settings.")
+            }
+            save_settings(_new_settings)
+            # Queued, not drawn: st.rerun() would clear it before it could be read. Only a calculation setting needs
+            # a refresh; the scan groups, note options and Sentiment thresholds apply on the next run (2026-11-29 review:
+            # saving only the scan groups said "Click Refresh Data", which the caption above says is not needed).
+            _queue_flash("sidebar", "success",
+                         "Settings saved. Click **Refresh Data** to recompute with the new settings."
+                         if calc_settings_diff(settings, {**settings, **_new_settings})
+                         else "Settings saved. They apply now; no refresh needed.")
             st.rerun()
     # Resets the CALCULATION settings only -- the ones this dialog edits above.
     # It used to save dict(DEFAULT_SETTINGS), which also reset settings this
@@ -1800,7 +1809,7 @@ def settings_dialog():
             if rc1.button("Confirm reset", type="primary", width="stretch"):
                 save_settings(calc_settings(DEFAULT_SETTINGS))
                 st.session_state.pop("_confirm_settings_reset", None)
-                st.success("Reset to defaults. Click **Refresh Data** to recompute with default settings.")
+                _queue_flash("sidebar", "success", "Reset to defaults. Click **Refresh Data** to recompute with default settings.")
                 st.rerun()
             if rc2.button("Cancel", width="stretch", key="cancel_settings_reset"):
                 st.session_state.pop("_confirm_settings_reset", None)
@@ -4143,6 +4152,9 @@ def _model_settings_flip_rows(step, delta):
     st.session_state[key] = max(1, min(8, st.session_state.get(key, 1) + delta))
 
 
+KEY_USAGE_READ_TTL_S = 60
+
+
 def _render_key_usage():
     """Today's Gemini calls per key and model (llm_util.key_usage_table), read from the shared table through the Vercel
     function: this app holds no database secret, only MARKET_API_URL and MARKET_API_TOKEN (the values the transcription app
@@ -4153,16 +4165,24 @@ def _render_key_usage():
         st.caption("To show the shared counts, add MARKET_API_URL and MARKET_API_TOKEN to this app's secrets (the same values the "
                    "transcription app uses).")
         return
-    llm_util.flush_key_usage()
-    try:
-        r = requests.get(url, params={"usage": "today"}, headers={"Authorization": f"Bearer {token}"}, timeout=20)
-        if r.status_code != 200:
-            st.caption(f"Couldn't read the counts: the usage endpoint answered {r.status_code}.")
+    # Read at most once a minute (2026-11-29 review): the box stays ticked, so every click anywhere in the app reran a
+    # send and a blocking GET to the Vercel function (seconds on a cold start). The button reads now.
+    cached = st.session_state.get("_key_usage_read")
+    fresh = st.button("↻ Read the counts now", key="ms_key_usage_reload")
+    if fresh or not cached or time.monotonic() - cached["at"] > KEY_USAGE_READ_TTL_S:
+        llm_util.flush_key_usage()
+        try:
+            r = requests.get(url, params={"usage": "today"}, headers={"Authorization": f"Bearer {token}"}, timeout=20)
+            if r.status_code != 200:
+                st.caption(f"Couldn't read the counts: the usage endpoint answered {r.status_code}.")
+                return
+            body = r.json()
+        except Exception as e:
+            st.caption(f"Couldn't read the counts ({type(e).__name__}).")
             return
-        body = r.json()
-    except Exception as e:
-        st.caption(f"Couldn't read the counts ({type(e).__name__}).")
-        return
+        st.session_state["_key_usage_read"] = {"at": time.monotonic(), "body": body}
+    else:
+        body = cached["body"]
     table = llm_util.key_usage_table(body.get("rows") or [], [k for _, k in llm_util.gemini_api_keys(st.secrets)])
     if not table:
         st.caption(f"No calls counted for {body.get('day')} yet. The transcription app and the nightly jobs add theirs as they run.")
@@ -4234,6 +4254,8 @@ def render_model_settings():
                             "the nightly jobs AND the transcription app: they all add to one table. Keys show as a short "
                             "fingerprint, never the key."):
             _render_key_usage()
+        else:
+            st.session_state.pop("_key_usage_read", None)     # ticking it again reads afresh
 
         step = st.selectbox("Change a step", list(model_settings.STEPS), index=None, key="model_settings_step",
                             format_func=lambda k: model_settings.STEPS[k]["label"], placeholder="Pick a step...")
@@ -5330,11 +5352,9 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
         _scan_groups_now = settings.get("scan_groups")
         raw_df["scans"] = [scans_cell(r, _scan_groups_now) for r in filtered]
         # Conviction (conviction.py): the grade, with what made it on hover.
+        # The hover names Sentiment's own parts under its line (conviction_hover).
         raw_df["conviction"] = [
-            with_tooltip(r.get("conviction") or "—",
-                         f"Conviction {r.get('conviction')} ({(r.get('conviction_detail') or {}).get('points', 0):+d}):\n"
-                         + "\n".join("• " + x for x in (r.get("conviction_detail") or {}).get("reasons", [])),
-                         nowrap=True) if r.get("conviction") else "—"
+            with_tooltip(r["conviction"], conviction_hover(r), nowrap=True) if r.get("conviction") else "—"
             for r in filtered]
 
         # Column visibility/order is chosen ONCE via the shared sidebar
