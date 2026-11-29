@@ -807,6 +807,7 @@ SENTIMENT_RESULT_POINTS = {"Excellent": 2, "Strong": 1, "Average": 0, "Neutral":
 SENTIMENT_MGMT_POINTS = {"Bullish": 2, "Optimistic": 1, "Neutral": 0, "Cautious": -1, "Bearish": -2, "Poor": -2}
 SENTIMENT_GUIDANCE_POINTS = 2   # guidance raised / lowered
 SENTIMENT_SIGNAL_POINTS = 1     # outlook, guidance vs consensus, named-firm action, beat / miss
+SENTIMENT_NEWS_POINTS = 1       # a material news event (Expert Take's news step), while under 14 days old
 SENTIMENT_CUTOFF = 2            # total >= +2 Positive, <= -2 Negative, else Neutral
 # AI views the guard has set aside: their facts are not this quarter's.
 _UNUSABLE_FLAGS = ("STALE", "STALE_QUARTER", "NO_DATA")
@@ -862,7 +863,23 @@ def _trend(prev, curr, points, what):
     return None
 
 
-def sentiment_for_row(row, view):
+def _news_events(expert_view, today=None):
+    """[(points, text, quote)] for the material news events Expert Take's news step recorded and that are still
+    active (expert_views.news_upside_active / news_risk_active: dated within EXPERT_NEWS_WINDOW_DAYS, quoted, in a
+    listed category). Owner, 2026-11-29: a very large order, a plant shutdown or an accident is a surprise neither
+    export column rates, so it always counts, +/-SENTIMENT_NEWS_POINTS each."""
+    from expert_views import news_risk_active, news_upside_active
+    v = expert_view or {}
+    out = []
+    up, risk = v.get("news_upside"), v.get("news_risk")
+    if news_upside_active(up, today):
+        out.append((SENTIMENT_NEWS_POINTS, f"News: {up['category']}, {up['date']}", up.get("quote")))
+    if news_risk_active(risk, today):
+        out.append((-SENTIMENT_NEWS_POINTS, f"News: {risk['category']}, {risk['date']}", risk.get("quote")))
+    return out
+
+
+def sentiment_for_row(row, view, expert_view=None, today=None):
     """The Sentiment column for one row: {"label", "basis", "drivers", "trend", "points", "flag"}.
 
     basis "export": the row carries a known Curr Result or Curr Mgmt word (stage_analysis.py attaches them, so
@@ -870,6 +887,8 @@ def sentiment_for_row(row, view):
     the guard set aside) give the total, and SENTIMENT_CUTOFF decides. A Pending result or a word outside the
     lists adds nothing; only when neither side has a known word does the AI rule apply.
     basis "ai": _validate_sentiment(view), unchanged, with the view's own drivers.
+    `expert_view` (the ticker's expert_views.json entry) adds its active material news events on the export basis
+    (_news_events); `news` carries their quotes for the cell's hover.
     `flag` is always the AI view's guard flag, so the cell can say when its facts were set aside."""
     row = row or {}
     ai_label, flag = _validate_sentiment(view or {})
@@ -880,7 +899,8 @@ def sentiment_for_row(row, view):
              if t]
     if r is None and m is None:
         drivers = list((view or {}).get("sentiment_drivers") or []) if flag not in _UNUSABLE_FLAGS else []
-        return {"label": ai_label, "basis": "ai", "drivers": drivers, "trend": trend, "points": None, "flag": flag}
+        return {"label": ai_label, "basis": "ai", "drivers": drivers, "trend": trend, "points": None, "flag": flag,
+                "news": []}
     parts = []
     if r is not None:
         parts.append((r, f"Results {result}"))
@@ -906,11 +926,14 @@ def sentiment_for_row(row, view):
         g_text = " + ".join(t if i == 0 else t.replace("Guidance ", "") for i, (_p, t, _k) in enumerate(guidance))
         parts.append((g_capped, g_text + (" (capped)" if g_capped != g_total else "")))
     parts += [(p, t) for p, t, _k in others]
+    news = _news_events(expert_view, today)
+    parts += [(p, t) for p, t, _q in news]
     total = sum(p for p, _ in parts)
     label = "Positive" if total >= SENTIMENT_CUTOFF else ("Negative" if total <= -SENTIMENT_CUTOFF else "Neutral")
     drivers = [f"{text[:-len(' (capped)')]} ({p:+d}, capped)" if text.endswith(" (capped)") else f"{text} ({p:+d})"
                for p, text in parts]
-    return {"label": label, "basis": "export", "drivers": drivers, "trend": trend, "points": total, "flag": flag}
+    return {"label": label, "basis": "export", "drivers": drivers, "trend": trend, "points": total, "flag": flag,
+            "news": [{"text": t, "points": p, "quote": q} for p, t, q in news]}
 
 def build_sentiment_prompt(company_name, ticker, news_text, threshold=PROFIT_YOY_THRESHOLD_PCT,
                            alone_up=PROFIT_ALONE_UP_PCT, alone_down=PROFIT_ALONE_DOWN_PCT):

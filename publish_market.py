@@ -133,7 +133,7 @@ def screener_records(snapshot, expert_views, fundamentals, settings=None, stage=
                 # Sentiment reads the export's Curr Result / Curr Mgmt (2026-11-29) and the verdict is Stage-led
                 # (2026-10-31): recompute both with the upload just attached, not the snapshot's, which was
                 # decided with the copy the last refresh had. Sentiment first: the verdict's reasons show it.
-                detail = sentiment_for_row(row, fundamentals.get(t) or {})
+                detail = sentiment_for_row(row, fundamentals.get(t) or {}, expert_views.get(t))
                 row["sentiment"] = detail["label"]
                 row["expert_take"] = expert_take_for_row(row, expert_views.get(t))["verdict"].title()
             detail = detail or row.get("sentiment_detail")

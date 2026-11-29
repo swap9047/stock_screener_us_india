@@ -172,6 +172,48 @@ check(d["basis"] == "ai" and d["label"] == "Unknown" and d["flag"] == "STALE" an
       "H1: on the AI basis the guard still applies (a stale view is Unknown, its drivers withheld)")
 check(fe.sentiment_for_row({}, {})["label"] == "Unknown", "H1: nothing at all is Unknown")
 
+# --- H1b material news events (owner, 2026-11-29): +/-1 each while under 14 days old, always on the export basis --
+import expert_views as ev  # noqa: E402
+from datetime import date as _date  # noqa: E402
+
+TODAY = _date(2026, 11, 29)
+UP = {"material_positive": True, "category": "very large order or contract win", "date": "2026-11-25",
+      "quote": "Acme wins an order worth a year's revenue (Exchange filing, 2026-11-25)"}
+RISK = {"material_negative": True, "category": "accident, fire or safety incident", "date": "2026-11-28",
+        "quote": "Fire halts Acme's main plant (Exchange filing, 2026-11-28)"}
+d = fe.sentiment_for_row(row("Average", "Optimistic"), view(), {"news_upside": UP}, TODAY)
+check(d["label"] == "Positive" and d["points"] == 2
+      and d["drivers"][-1] == "News: very large order or contract win, 2026-11-25 (+1)"
+      and d["news"][0]["quote"].startswith("Acme wins"),
+      f"H1b: a big order lifts Average + Optimistic (+1) to Positive, quoted ({d['drivers']})")
+d = fe.sentiment_for_row(row("Strong", "Optimistic"), view(), {"news_risk": RISK}, TODAY)
+check(d["label"] == "Neutral" and d["points"] == 1, "H1b: a plant fire takes Strong + Optimistic (+2) to Neutral (+1)")
+d = fe.sentiment_for_row(row("Average", "Optimistic"), view(), {"news_upside": UP, "news_risk": RISK}, TODAY)
+check(d["points"] == 1 and len(d["news"]) == 2, "H1b: one event each way cancels")
+d = fe.sentiment_for_row(row("Average", "Optimistic"), view(), {"news_upside": {**UP, "date": "2026-11-10"}}, TODAY)
+check(d["points"] == 1 and d["news"] == [], "H1b: an event older than 14 days no longer counts")
+for bad in ({**UP, "quote": ""}, {**UP, "category": "routine order"}, {**UP, "material_positive": False},
+            {**UP, "date": "2026-12-05"}):
+    d = fe.sentiment_for_row(row("Average", "Optimistic"), view(), {"news_upside": bad}, TODAY)
+    check(d["points"] == 1, f"H1b: an unquoted, unlisted, unflagged or future-dated event does not count ({bad})")
+check(fe.sentiment_for_row(row(), view(sentiment="Negative"), {"news_upside": UP}, TODAY)["label"] == "Negative",
+      "H1b: on the AI basis (no export words) the AI rule is unchanged")
+
+n = ev.normalize_view({"news_upside": {"material_positive": True, "category": "Very large order", "date": "2026-11-25T10:00",
+                                      "quote": " q "}})["news_upside"]
+check(n == {"material_positive": True, "category": "very large order or contract win", "date": "2026-11-25", "quote": "q"},
+      f"H1b: the model's news_upside is tidied like news_risk (a shortened category matched) ({n})")
+check(ev.news_upside_active(UP, TODAY) and not ev.news_upside_active({**UP, "material_positive": False}, TODAY),
+      "H1b: news_upside_active mirrors news_risk_active")
+carried = ev.carry_news_risk({"news_upside": None, "news_risk": None}, {"news_upside": UP, "news_risk": RISK, "as_of": "x"}, TODAY)
+check(carried["news_upside"]["carried_from"] == "x" and carried["news_risk"]["carried_from"] == "x",
+      "H1b: a still-active event is carried over a night the search missed it, both kinds")
+check("accident, fire or safety incident" in ev.NEWS_RISK_CATEGORIES and len(ev.NEWS_UPSIDE_CATEGORIES) == 5,
+      "H1b: the risk list names accidents; five upside categories")
+_src = (REPO / "expert_views.py").read_text()
+check('"news_upside": {{' in _src and "NEWS UPSIDE." in _src and "For an order or contract, give its value." in _src,
+      "H1b: the write-up prompt asks for news_upside, and the search for order values")
+
 # --- H2 attached to rows ------------------------------------------------------------------------------------
 stage = {"meta": {}, "tickers": {
     "ACME.NS": {"stage": "S2 Advancing", "curr_result": "Excellent", "curr_mgmt": "Optimistic",
@@ -180,11 +222,13 @@ stage = {"meta": {}, "tickers": {
 rows = [{"ticker": t, "last_close": 10.0} for t in ("ACME.NS", "ZED.NS", "QUX")]
 fund = {"ACME.NS": view(sentiment="Negative"), "ZED.NS": view(sentiment="Positive", outlook_tone="improving"),
         "QUX": view(sentiment="Positive", outlook_tone="improving", outlook_quote="Management: demand is strong.")}
-sd.apply_view_fields_to_rows(rows, fund, {}, set(), stage)
+_today_iso = datetime.now(timezone.utc).date().isoformat()
+sd.apply_view_fields_to_rows(rows, fund, {"ZED.NS": {"news_upside": {**UP, "date": _today_iso}}}, set(), stage)
 by = {r["ticker"]: r for r in rows}
 check(by["ACME.NS"]["sentiment"] == "Positive" and by["ACME.NS"]["sentiment_detail"]["basis"] == "export",
       "H2: a row the export rates gets the export-based label (the AI view alone said Negative)")
-check(by["ZED.NS"]["sentiment"] == "Negative", "H2: Weak + Bearish is Negative whatever the AI view said")
+check(by["ZED.NS"]["sentiment"] == "Negative" and by["ZED.NS"]["sentiment_detail"]["points"] == -2,
+      "H2: Weak + Bearish is Negative whatever the AI view said; the stored write-up's big order counts (-3 + 1)")
 check(by["QUX"]["sentiment"] == "Positive" and by["QUX"]["sentiment_detail"]["basis"] == "ai",
       "H2: a row the export has no word for keeps the AI rule")
 check(by["ACME.NS"]["sentiment_detail"]["trend"] == ["Results improving (Strong → Excellent)"],

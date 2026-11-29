@@ -3040,11 +3040,12 @@ def apply_view_fields_to_rows(rows, fundamentals=None, expert_views=None, intere
         ticker = row.get("ticker")
         row["interested"] = ticker in interested
         # Sentiment (owner, 2026-11-29) reads the Stage export's Curr Result / Curr Mgmt attached just above, so it
-        # must come after apply_stage_to_rows, like the verdict. sentiment_detail carries the why for the cell.
-        detail = sentiment_for_row(row, fundamentals.get(ticker, {}))
+        # must come after apply_stage_to_rows, like the verdict. It also counts the Expert Take news step's active
+        # material events (a big order, a plant shutdown). sentiment_detail carries the why for the cell.
+        view = expert_views.get(ticker, {})
+        detail = sentiment_for_row(row, fundamentals.get(ticker, {}), view)
         row["sentiment"] = detail["label"]
         row["sentiment_detail"] = detail
-        view = expert_views.get(ticker, {})
         row["expert_take"] = expert_take_for_row(row, view)["verdict"].title()
         row["expert_news_backed"] = "Yes" if expert_view_has_news(view) else "No"
     return rows

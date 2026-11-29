@@ -5195,8 +5195,10 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
                           "Beat consensus estimates": "Beat est.", "Missed consensus estimates": "Missed est."}
                 # A combined guidance driver ("Guidance lowered + below consensus") shows its first part.
                 _sig = [d.rsplit(" (", 1)[0].split(" + ")[0] for d in detail["drivers"]
-                        if not d.startswith(("Results ", "Management "))]
-                tag = " · ".join(_short.get(x, x.split(" by ")[0]) for x in _sig[:3])
+                        if not d.startswith(("Results ", "Management ", "News: "))]
+                # A material news event leads the tag: it is the surprise the two export columns do not show.
+                _news_tags = ["News ↑" if n["points"] > 0 else "News ↓" for n in detail.get("news") or []]
+                tag = " · ".join((_news_tags + [_short.get(x, x.split(" by ")[0]) for x in _sig])[:3])
             else:
                 tag = "" if flag in ("STALE", "STALE_QUARTER", "NO_DATA") else evidence_tag(v)
             outlook_line = ""
@@ -5214,6 +5216,8 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
                 decided_line += "The AI facts below were set aside (see the note under Reasoning).\n\n"
             if detail["trend"]:
                 decided_line += f"Vs last quarter (shown, not counted): {'; '.join(detail['trend'])}\n\n"
+            for _n in detail.get("news") or []:
+                decided_line += f"{_n['text']} ({_n['points']:+d}): {_n.get('quote') or ''}\n\n"
             if not from_export and v.get("model_sentiment") and v.get("model_sentiment") != v.get("sentiment"):
                 decided_line += (f"(The model alone said {v['model_sentiment']}; the evidence rule decides.)\n\n")
             # The reported quarter's facts. Sales is context only; a profit change
