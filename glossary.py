@@ -204,6 +204,29 @@ def column_definitions(settings, labels):
             "export, without the figure): Explosive, Rising, Stable, Declining or Drying Up. Taken as exported, not "
             "computed here -- it is the indicator's weekly reading, separate from Vol Trend (10D vs 100D median volume)."
         ),
+        "Scans": (
+            "The TradingView scans this stock passes (e.g. Cyclone, Alpha Leaders, Strong Quarterly Growth), from the "
+            "Scans column of TheWrap export. The cell shows the first two and '+N' for the rest; hover for all of them. "
+            "Taken as exported, not computed here, and only Indian stocks have scans (a US row is blank). Sorting it "
+            "sorts by Scan Count."
+        ),
+        "Scan Count": (
+            "How many of those scans the stock passes. Colour: grey for none, amber for 1-2, green for 3-5, dark green "
+            "for 6 or more. Blank when the export has no scan data for the ticker (every US stock), which is not the "
+            "same as 0 (scanned, passed none)."
+        ),
+        "Curr Result": (
+            "The indicator's grade of the company's latest reported results: Excellent, Strong, Average, Neutral, "
+            "Weak or Poor, or Pending when the quarter has not been reported yet. Taken as exported (the Curr Results "
+            "column), not computed here -- separate from the screener's own Qtr growth columns."
+        ),
+        "Curr Mgmt": (
+            "The indicator's reading of management's tone on the latest earnings call: Bullish, Optimistic, Neutral, "
+            "Cautious, Bearish (the export also carries a rare Poor). Taken as exported (the Curr Mgmt Sentiment "
+            "column), not computed here -- separate from this screener's Sentiment, which weighs news and guidance."
+        ),
+        "Prev Result": "The same grade for the quarter before the latest one (the Prev Results column of the export). Compare it with Curr Result to see the direction.",
+        "Prev Mgmt": "The same management-tone reading for the previous earnings call (the Prev Mgmt Sentiment column of the export). Compare it with Curr Mgmt to see whether the tone is improving.",
         "Prev Stage": "The stage before the current one, from the same upload as Stage.",
         "Stage Conf": (
             "How well-formed the current stage is (the indicator's confidence rating): New (recently identified, just "

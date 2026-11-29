@@ -157,6 +157,7 @@ from stage_analysis import (
     load_stage_analysis, save_stage_analysis, parse_stage_csv, stage_label, match_to_universe, merge_upload,
     upload_status as stage_upload_status, late_upload_notice as stage_late_notice,
     STAGE_ANALYSIS_FILE, COLUMN_DEFS as STAGE_COLUMN_DEFS, DEFAULT_VISIBLE_KEYS as STAGE_VISIBLE_KEYS,
+    EXPORT_COLUMN_KEYS,
     DEFAULT_HIDDEN_LABELS as STAGE_HIDDEN_LABELS,
 )
 from fundamentals_eval import (
@@ -678,6 +679,43 @@ STAGE_VOL_COLORS = {"Explosive": "#1e8449", "Rising": "#138d75", "Stable": "#9a7
                     "Declining": "#d35400", "Drying Up": "#c0392b"}
 
 
+# Management's tone and the results' quality (the export's six columns of 2026-11-29), best-first like the
+# value lists in stage_analysis: green for the top two, amber in the middle, orange then red for the bad end.
+# A results cell the indicator has not filled yet ("Pending") is grey, as a missing value is not a bad one.
+MGMT_COLORS = {"Bullish": "#1e8449", "Optimistic": "#138d75", "Neutral": "#9a7d0a",
+               "Cautious": "#d35400", "Bearish": "#c0392b", "Poor": "#c0392b"}
+RESULT_COLORS = {"Excellent": "#1e8449", "Strong": "#138d75", "Average": "#9a7d0a", "Neutral": "#9a7d0a",
+                 "Weak": "#d35400", "Poor": "#c0392b", "Pending": "#7f8c8d"}
+# How many TradingView scans a stock passes (owner, 2026-11-29): none grey, one or two amber, three to five
+# green, six or more dark green and bold.
+SCAN_COUNT_BANDS = ((6, "#1e8449", 700), (3, "#138d75", 600), (1, "#9a7d0a", 600), (0, "#7f8c8d", 400))
+
+
+def scan_count_style(value):
+    """The CSS of a Scan Count cell, or "" for a blank/NaN: the band's colour and weight."""
+    try:
+        n = float(value)
+    except (TypeError, ValueError):
+        return ""
+    if n != n:      # NaN
+        return ""
+    for floor, color, weight in SCAN_COUNT_BANDS:
+        if n >= floor:
+            return f"color:{color};font-weight:{weight}"
+    return ""
+
+
+def scans_cell(row):
+    """The Scans cell: the first two scan names and "+N" for the rest, the whole list on hover (and in the
+    click-to-open body for touch). A ticker the upload gives no scans shows a dash."""
+    names = row.get("scans") or []
+    if not names:
+        return "—"
+    shown = ", ".join(names[:2]) + (f" +{len(names) - 2}" if len(names) > 2 else "")
+    tip = f"{len(names)} scan(s) passed:\n" + "\n".join(f"• {n}" for n in names)
+    return with_tooltip(shown, tip, nowrap=True)
+
+
 def style_row(row, ema_labels):
     styles = [""] * len(row)
     # If there are duplicate 'Last' columns, row["Last"] might be a Series.
@@ -752,6 +790,16 @@ def style_row(row, ema_labels):
             color = STAGE_VOL_COLORS.get(val)
             if color:
                 styles[i] = f"color:{color};font-weight:600"
+        elif col in ("Curr Mgmt", "Prev Mgmt") and isinstance(val, str):
+            color = MGMT_COLORS.get(val)
+            if color:
+                styles[i] = f"color:{color};font-weight:600"
+        elif col in ("Curr Result", "Prev Result") and isinstance(val, str):
+            color = RESULT_COLORS.get(val)
+            if color:
+                styles[i] = f"color:{color};font-weight:600"
+        elif col == "Scan Count":
+            styles[i] = scan_count_style(val)
         elif col in ("CE", "PEAD") and val in ("Yes", "Strong"):
             styles[i] = "color:#1e8449;font-weight:700"
         elif col == "Alerts" and isinstance(val, str) and val not in ("—", ""):
@@ -1152,7 +1200,7 @@ REL_PCT_COLS = ["1D Ret vs Index", "1W Ret vs Index", "1M Ret vs Index", "6M Ret
 # no sense either.
 DIST_PCT_COLS = ["26WH Distance", "52WH Distance", "Overhead Supply", "5Y High Distance"]
 # A count of trading days, not a price or a ratio -- whole numbers only.
-COUNT_COLS = ["Breakout Window", "52W High Age", "Stage Weeks"]
+COUNT_COLS = ["Breakout Window", "52W High Age", "Stage Weeks", "Scan Count"]
 # Stored as a raw ratio (e.g. 0.85), unlike PCT_COLS' ROE %/ROCE % which are
 # pre-multiplied by 100 at computation time (stock_data.py) -- formatted here
 # with Python's native "%" presentation type so the display multiplies by
@@ -2908,6 +2956,9 @@ def _sort_label_to_field(sort_label, key_by_label):
         # for it had to be dropped -- leaving a metric that is filterable but
         # could not be sorted at all.
         "VStop Weeks Ago": "vstop_weekly_weeks_since_change",
+        # Scans is a list of names, which has no order worth sorting by: sorting it sorts by how many
+        # there are, the same number the Scan Count column holds.
+        "Scans": "scan_count",
     }.get(sort_label) or key_by_label.get(sort_label)
 
 
@@ -3245,6 +3296,25 @@ def render_shared_column_picker(labels, active_market=None, active_market_label=
                 order.insert((anchors[0] + 1) if anchors else len(order), "stage_vol")
             _prefs_now["order"] = order
             _prefs_now["stage_vol_added"] = True
+            atomic_write_json(COLUMN_PREFS_FILE, _prefs_now)
+
+        # The six export columns of 2026-11-29 (Scans ... Prev Mgmt) came after Stage Vol, so a layout saved
+        # before them lacks them. Same rule as Stage Vol: placed once, in order, right after it (or the last
+        # Stage column shown), and recorded, so hiding one afterwards sticks.
+        if not _prefs_now.get("stage_export_columns_added"):
+            order = st.session_state[SHARED_ORDER_KEY]
+            at = None
+            for _anchor in ("stage_vol", "pead", "cheat_entry", "stage_mom", "stage"):
+                if _anchor in order:
+                    at = order.index(_anchor) + 1
+                    break
+            at = len(order) if at is None else at
+            for _key in EXPORT_COLUMN_KEYS:
+                if _key in label_by_key and _key not in order:
+                    order.insert(at, _key)
+                    at += 1
+            _prefs_now["order"] = order
+            _prefs_now["stage_export_columns_added"] = True
             atomic_write_json(COLUMN_PREFS_FILE, _prefs_now)
 
         with st.sidebar.expander("Columns to show / reorder", expanded=False):
@@ -5154,8 +5224,10 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
         # long this one has run and the upload date. A ticker no upload covers shows a
         # dash (a missing value, not a stage called None).
         raw_df["stage"] = [with_tooltip(stage_label(r), stage_tooltip(r), nowrap=True) for r in filtered]
-        for _stage_key in ("stage_mom", "cheat_entry", "pead", "stage_vol", "stage_prev", "stage_conf"):
+        for _stage_key in ("stage_mom", "cheat_entry", "pead", "stage_vol", "stage_prev", "stage_conf",
+                           "curr_result", "curr_mgmt", "prev_result", "prev_mgmt"):
             raw_df[_stage_key] = [r.get(_stage_key) or "—" for r in filtered]
+        raw_df["scans"] = [scans_cell(r) for r in filtered]
 
         # Column visibility/order is chosen ONCE via the shared sidebar
         # picker (render_shared_column_picker) and passed in, so US and
@@ -5203,6 +5275,8 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
                 return "Yes" if r.get("tech_uptrend") else "No"
             if key == "stage":
                 return stage_label(r) if r.get("stage") else ""
+            if key == "scans":
+                return ", ".join(r.get("scans") or [])
             if key == "interested_label":
                 return "Yes" if r.get("interested") else "No"
             if key == "vstop_change":

@@ -7,7 +7,9 @@ week (the indicator is weekly), so it only changes once a week: upload after a w
 source, so every value is exactly what the indicator showed.
 
 The export's header is: Ticker, Exchange, Watchlists, Close, Stage, RS, Benchmark,
-MOM, AvgVol, MCap, Fast, Med, Slow, Beta, Bal, CE, PEAD. Five of those become
+MOM, AvgVol, MCap, Fast, Med, Slow, Beta, Bal, CE, PEAD, Scans, Scan Count,
+Curr Mgmt Sentiment, Curr Results, Prev Mgmt Sentiment, Prev Results (the last six since
+the 2026-11-29 export). Five of the first set and all six of the second become
 columns (plus three parts of the Stage cell, offered hidden):
 
   Stage  "S1 - S2 (Developing 8P)"  = previous stage - current stage (confidence,
@@ -18,6 +20,15 @@ columns (plus three parts of the Stage cell, offered hidden):
   MOM    Strong / Recovering / Weakening / Weak, with an arrow.
   CE     Cheat Entry, Yes / No.
   PEAD   Post-earnings announcement drift: Strong / Mod / Weak / No.
+  Scans / Scan Count  the TradingView scans the stock passes ("Cyclone, Alpha Leaders, ...") and how many
+         (owner, 2026-11-29). Scans is kept as a list and shown as its first two names plus "+N", the whole
+         list on hover; it is display-only (35 names that change with the indicator are no fixed value
+         list), and sorts by the count.
+  Curr / Prev Mgmt Sentiment, Curr / Prev Results  the indicator's reading of management's tone on the
+         latest and the previous earnings call (Bullish ... Bearish) and of the results themselves
+         (Excellent ... Poor) -- the words as exported (owner, 2026-11-29). A cell outside the lists
+         below is reported in the upload preview, never guessed at; blank when TradingView had none
+         (a US listing with no call, a company that has not reported).
   AvgVol "281.83Cr Stable": an average-volume figure and the indicator's word for where
          volume is heading. Only the WORD is kept (owner, 2026-11-05: "without numbers"):
          Explosive / Rising / Stable / Declining / Drying Up, shown as Stage Vol. The
@@ -60,8 +71,15 @@ PEAD_VALUES = ["Strong", "Mod", "Weak", "No"]
 # dried-up volume.
 STAGE_VOL_VALUES = ["Explosive", "Rising", "Stable", "Declining", "Drying Up"]
 
+# Management's tone and the results' quality, best-first like every categorical (the export's own words;
+# "Poor" also turns up under sentiment and "Neutral" under results, one stock each on 2026-11-29, so
+# both lists carry them where they rank). "Pending" is a results cell the indicator prints as "pending"
+# (not reported yet): last, and read case-insensitively.
+MGMT_VALUES = ["Bullish", "Optimistic", "Neutral", "Cautious", "Bearish", "Poor"]
+RESULT_VALUES = ["Excellent", "Strong", "Average", "Neutral", "Weak", "Poor", "Pending"]
+
 # row field -> the values it may hold, for filters.CATEGORICAL_METRICS. stage_weeks
-# is a count, so it is not here.
+# and scan_count are counts and scans a list of names, so they are not here.
 CATEGORICAL_FIELDS = {
     "stage": STAGE_VALUES,
     "stage_prev": STAGE_VALUES,
@@ -70,10 +88,15 @@ CATEGORICAL_FIELDS = {
     "cheat_entry": CE_VALUES,
     "pead": PEAD_VALUES,
     "stage_vol": STAGE_VOL_VALUES,
+    "curr_result": RESULT_VALUES,
+    "curr_mgmt": MGMT_VALUES,
+    "prev_result": RESULT_VALUES,
+    "prev_mgmt": MGMT_VALUES,
 }
 
 # The fields a stored ticker entry carries, in the order they are attached to rows.
-ROW_FIELDS = ("stage", "stage_prev", "stage_conf", "stage_weeks", "stage_mom", "cheat_entry", "pead", "stage_vol")
+ROW_FIELDS = ("stage", "stage_prev", "stage_conf", "stage_weeks", "stage_mom", "cheat_entry", "pead", "stage_vol",
+              "scans", "scan_count", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt")
 
 # (row field, column label) in display order. ONE list, so the table's column
 # registry (app.build_column_defs) and the filter registry
@@ -87,13 +110,27 @@ COLUMN_DEFS = [
     ("cheat_entry", "CE"),
     ("pead", "PEAD"),
     ("stage_vol", "Stage Vol"),
+    # The six export columns of 2026-11-29, shown by default right after Stage Vol, in the order the owner
+    # asked for: the scans, how many, the latest results and call, then the previous ones.
+    ("scans", "Scans"),
+    ("scan_count", "Scan Count"),
+    ("curr_result", "Curr Result"),
+    ("curr_mgmt", "Curr Mgmt"),
+    ("prev_result", "Prev Result"),
+    ("prev_mgmt", "Prev Mgmt"),
     ("stage_prev", "Prev Stage"),
     ("stage_conf", "Stage Conf"),
     ("stage_weeks", "Stage Weeks"),
 ]
-DEFAULT_VISIBLE_KEYS = ("stage", "stage_mom", "cheat_entry", "pead", "stage_vol")
+DEFAULT_VISIBLE_KEYS = ("stage", "stage_mom", "cheat_entry", "pead", "stage_vol",
+                        "scans", "scan_count", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt")
 DEFAULT_HIDDEN_LABELS = {"Prev Stage", "Stage Conf", "Stage Weeks"}
-METRIC_LABELS = {label: key for key, label in COLUMN_DEFS}
+# The columns added after Stage Vol on 2026-11-29, in display order (a saved column layout gets them once).
+EXPORT_COLUMN_KEYS = ("scans", "scan_count", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt")
+# Shown but not filterable: Scans is a list of names, 35 of them today and changing with the indicator, so
+# there is no fixed value list to pick from and no operator that fits (Scan Count is the number to filter on).
+DISPLAY_ONLY_KEYS = ("scans",)
+METRIC_LABELS = {label: key for key, label in COLUMN_DEFS if key not in DISPLAY_ONLY_KEYS}
 
 _STAGE_CELL = re.compile(r"^S([1-4?])\s*-\s*S([1-4?])\s*\(\s*([A-Za-z]+)\s+(\d+)\s*P\s*\)$")
 
@@ -120,6 +157,39 @@ def parse_avg_vol_label(text):
         if word == value.lower():
             return value
     return None
+
+
+def parse_word(text, vocab):
+    """The canonical value of `text` in `vocab` (case-insensitive: the export writes "pending" in lower
+    case), or None for a blank or an unknown word -- the caller tells the two apart by whether `text` was
+    empty, so a renamed label upstream is reported instead of silently matching nothing."""
+    t = _clean(text).lower()
+    for value in vocab:
+        if t == value.lower():
+            return value
+    return None
+
+
+def parse_scans(text):
+    """The scan names of a "Scans" cell as a list, in the order written ("Cyclone, Alpha Leaders" ->
+    ["Cyclone", "Alpha Leaders"]); a blank cell is an empty list. Names carry no commas of their own
+    (checked on the 2026-11-29 export, 35 names), so a comma separates them. Duplicates are dropped."""
+    names = []
+    for part in str(text or "").split(","):
+        name = _clean(part)
+        if name and name not in names:
+            names.append(name)
+    return names
+
+
+def parse_scan_count(text, scans):
+    """The "Scan Count" cell as an int, or None when the export has none for this ticker (every US row
+    on 2026-11-29: the scans run on Indian stocks only). A cell that is not a whole number falls back to
+    the length of the scan list, which the export keeps equal to it."""
+    t = _clean(text)
+    if re.fullmatch(r"\d+", t):
+        return int(t)
+    return len(scans) if scans else None
 
 
 def parse_stage_cell(text):
@@ -229,6 +299,22 @@ def parse_stage_csv(raw):
         if avg_vol and parsed["stage_vol"] is None:
             word = re.sub(r"^\S*\d\S*\s+", "", avg_vol)
             report["bad_values"].setdefault("AVGVOL", set()).add(word)
+        # The six columns of 2026-11-29 are optional too (an older export lacks them: the fields stay
+        # empty and an upload merged over a newer one would blank them, which the preview's counts show).
+        scans = parse_scans(cell(row, "scans"))
+        parsed["scans"] = scans or None
+        parsed["scan_count"] = parse_scan_count(cell(row, "scan count"), scans)
+        for field, column, vocab in (("curr_mgmt", "curr mgmt sentiment", MGMT_VALUES),
+                                     ("curr_result", "curr results", RESULT_VALUES),
+                                     ("prev_mgmt", "prev mgmt sentiment", MGMT_VALUES),
+                                     ("prev_result", "prev results", RESULT_VALUES)):
+            value = cell(row, column)
+            parsed[field] = parse_word(value, vocab)
+            if value and parsed[field] is None:
+                # Owner, 2026-11-29: a word outside the list is kept as typed (shown uncoloured) and named in
+                # the preview, never dropped: a renamed label upstream stays visible instead of vanishing.
+                parsed[field] = value
+                report["bad_values"].setdefault(column.upper(), set()).add(value)
         records[(symbol, _export_region(cell(row, "exchange")))] = parsed
     report["bad_values"] = {k: sorted(v) for k, v in report["bad_values"].items()}
     return records, report

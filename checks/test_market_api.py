@@ -254,8 +254,11 @@ import glossary as _gl  # noqa: E402
 import stage_analysis as _sa  # noqa: E402
 _stage_cat = [c for c in cat if c["group"] == "stage"]
 _defs = _gl.column_definitions(settings, _gl.ema_col_labels(settings))
-check([c["field"] for c in _stage_cat] == [f for f, _ in _sa.COLUMN_DEFS] + ["stage_uploaded"]
-      and [c["label"] for c in _stage_cat][:8] == [lbl for _, lbl in _sa.COLUMN_DEFS]
+# The six export columns of 2026-11-29 (Scans ... Prev Mgmt) are dashboard-only: the owner chose not to publish
+# them to the research library / Claude chat, so the group stays the original eight.
+_published = [(k, lbl) for k, lbl in _sa.COLUMN_DEFS if k not in _sa.EXPORT_COLUMN_KEYS]
+check([c["field"] for c in _stage_cat] == [f for f, _ in _published] + ["stage_uploaded"]
+      and [c["label"] for c in _stage_cat][:8] == [lbl for _, lbl in _published]
       and all(c["description"] == _defs[c["label"]] for c in _stage_cat[:8]) and "uploaded" in _stage_cat[8]["description"],
       "the stage group carries the eight Stage Analysis columns (the dashboard's labels and glossary text) and the upload date")
 _stage_file = {"meta": {}, "tickers": {"ZED.NS": {"stage": "S2 Advancing", "stage_prev": "S1 Accumulation", "stage_conf": "Developing",
