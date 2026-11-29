@@ -3,10 +3,11 @@
 The AI rule let one quoted "cautious" line (-6) or one downgrade (-3) outvote a quarter worth at most +2: on
 2026-11-29, 11 of its 20 Negatives were stocks the export rated Strong or Excellent with Optimistic or Bullish
 management. The owner's rule ("option C"): Curr Result (Excellent +2, Strong +1, Average / Neutral 0, Weak -1,
-Poor -2) plus Curr Mgmt (Bullish +2, Optimistic +1, Neutral 0, Cautious -1, Bearish / Poor -2) plus every AI
-signal at a small weight -- guidance raised / lowered +/-2; quoted outlook, guidance vs a quoted consensus, a named
-firm's upgrade / downgrade and a beat / miss +/-1 each (profit change not counted again); +2 or more Positive, -2 or
-less Negative, else Neutral. A stock with no export word keeps the AI rule. Prev Result / Prev Mgmt are shown,
+Poor -2) plus Curr Mgmt (Bullish +2, Optimistic +1, Neutral 0, Cautious -1, Bearish / Poor -2) plus the AI
+signals at small weights, never counting one thing twice -- guidance raised / lowered +/-2 and vs a quoted consensus
++/-1, capped together at +/-2; a named firm's upgrade / downgrade +/-1; the quoted outlook +/-1 only when Curr Mgmt
+has no word, a beat / miss +/-1 only when Curr Result has none; the profit change never; +2 or more Positive, -2
+or less Negative, else Neutral. A stock with no export word keeps the AI rule. Prev Result / Prev Mgmt are shown,
 never counted.
 
   H1  the rule, case by case, against expected labels worked out by hand (not by the code under test)
@@ -85,22 +86,35 @@ CASES = [
     # An algorithmic rating site is not an analyst (NON_ANALYST_SOURCES), nor is an unnamed one.
     ("Strong", "Neutral", {"analyst_firm": "Zacks Research", "analyst_action": "upgrade"}, "Neutral", 1),
     ("Strong", "Neutral", {"analyst_firm": "N/A", "analyst_action": "upgrade"}, "Neutral", 1),
-    # The outlook counts +/-1, and only with management's quote (as in score_sentiment).
-    ("Strong", "Optimistic", CAUTIOUS, "Neutral", 1),
-    ("Excellent", "Optimistic", CAUTIOUS, "Positive", 2),
-    ("Strong", "Neutral", {"outlook_tone": "improving", "outlook_quote": "Management: demand is strong."}, "Positive", 2),
-    ("Strong", "Neutral", {"outlook_tone": "improving", "outlook_quote": ""}, "Neutral", 1),
+    # The outlook is management's tone, which Curr Mgmt already is: it counts only when Curr Mgmt has no word
+    # ("Neutral" is a word), and then only with management's quote (as in score_sentiment).
+    ("Strong", "Optimistic", CAUTIOUS, "Positive", 2),
+    ("Strong", "Neutral", {"outlook_tone": "improving", "outlook_quote": "Management: demand is strong."}, "Neutral", 1),
+    ("Strong", None, {"outlook_tone": "improving", "outlook_quote": "Management: demand is strong."}, "Positive", 2),
+    ("Strong", None, {"outlook_tone": "improving", "outlook_quote": ""}, "Neutral", 1),
+    ("Weak", "Ecstatic", CAUTIOUS, "Negative", -2),
+    # A beat or miss judges the quarter, which Curr Result already rates: only when Curr Result has no word.
+    ("Strong", "Neutral", {"results_vs_estimate": "beat"}, "Neutral", 1),
+    ("Pending", "Optimistic", {"results_vs_estimate": "beat"}, "Positive", 2),
+    (None, "Cautious", {"results_vs_estimate": "miss"}, "Negative", -2),
+    ("Average", "Optimistic", {"results_vs_estimate": "miss"}, "Neutral", 1),
     # Guidance vs consensus counts +/-1, only with the quoted comparison.
     ("Strong", "Optimistic", {"guidance_vs_consensus": "below", "guidance_consensus_quote": "guided below the $5 est."}, "Neutral", 1),
     ("Strong", "Optimistic", {"guidance_vs_consensus": "below"}, "Positive", 2),
-    # A beat or miss of a stated consensus +/-1; the profit change itself is never counted again.
-    ("Strong", "Neutral", {"results_vs_estimate": "beat"}, "Positive", 2),
-    ("Excellent", "Neutral", {"results_vs_estimate": "miss"}, "Neutral", 1),
+    # One guidance event counts once: raised / lowered and vs consensus together are capped at +/-2.
+    ("Average", "Neutral", {"guidance_change": "raised", "guidance_vs_consensus": "above",
+                            "guidance_consensus_quote": "q"}, "Positive", 2),
+    ("Excellent", "Optimistic", {"guidance_change": "lowered", "guidance_vs_consensus": "below",
+                                 "guidance_consensus_quote": "q"}, "Neutral", 1),
+    ("Average", "Neutral", {"guidance_change": "raised", "guidance_vs_consensus": "below",
+                            "guidance_consensus_quote": "q"}, "Neutral", 1),
+    # The profit change itself is never counted.
     ("Average", "Neutral", {"profit_yoy_pct": 380.0}, "Neutral", 0),
-    # Everything at once: 2 + 1 - 2 - 1 - 1 - 1 - 1 = -3.
+    # Everything at once: 2 + 1, guidance -2 (capped from -3), downgrade -1; the outlook and the miss are covered
+    # by the export words = 0.
     ("Excellent", "Optimistic", {**CAUTIOUS, "guidance_change": "lowered", "guidance_vs_consensus": "below",
                                  "guidance_consensus_quote": "q", "analyst_firm": "Acme Securities",
-                                 "analyst_action": "downgrade", "results_vs_estimate": "miss"}, "Negative", -3),
+                                 "analyst_action": "downgrade", "results_vs_estimate": "miss"}, "Neutral", 0),
     # Pending, an unknown word or a blank adds nothing; the other side still decides.
     ("Pending", "Bullish", {}, "Positive", 2),
     ("Euphoric", "Optimistic", {}, "Neutral", 1),
@@ -114,9 +128,15 @@ for cr, cm, facts, want, pts in CASES:
 d = fe.sentiment_for_row(row("Strong", "Optimistic"), view(**CAUTIOUS, results_vs_estimate="beat"))
 check(d["label"] == "Positive" and d["points"] == 2,
       "H1: one cautious quote no longer outvotes the quarter (the AI rule alone said Negative: -6 + 1 + 1)")
-check(d["drivers"] == ["Results Strong (+1)", "Management Optimistic (+1)", "Outlook cautious (-1)",
-                       "Beat consensus estimates (+1)"],
-      f"H1: the drivers name each part with its points ({d['drivers']})")
+check(d["drivers"] == ["Results Strong (+1)", "Management Optimistic (+1)"],
+      f"H1: the quote and the beat are covered by the export words, so only those two count ({d['drivers']})")
+d = fe.sentiment_for_row(row("Strong", "Optimistic"), view(guidance_change="lowered", guidance_vs_consensus="below",
+                                                          guidance_consensus_quote="q"))
+check(d["drivers"][-1] == "Guidance lowered + below consensus (-2, capped)" and d["points"] == 0,
+      f"H1: the capped guidance is one driver and says so ({d['drivers']})")
+d = fe.sentiment_for_row(row(None, "Optimistic"), view(results_vs_estimate="beat", guidance_change="raised"))
+check(d["drivers"] == ["Management Optimistic (+1)", "Guidance raised (+2)", "Beat consensus estimates (+1)"],
+      f"H1: with Curr Result missing, the beat fills that side ({d['drivers']})")
 d = fe.sentiment_for_row(row("Strong", "Optimistic"), view(as_of=OLD, guidance_change="lowered", **CAUTIOUS))
 check(d["label"] == "Positive" and d["points"] == 2 and d["flag"] == "STALE",
       "H1: a stale AI view adds no events (its guidance is not this quarter's); the export words still decide")

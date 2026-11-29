@@ -384,12 +384,17 @@ retries it.
 - **A stock the Stage Analysis export rates** starts from its words. Curr Result is Excellent +2, Strong +1,
   Average or Neutral 0, Weak -1, Poor -2 (Pending adds nothing). Curr Mgmt is Bullish +2, Optimistic +1,
   Neutral 0, Cautious -1, Bearish or Poor -2.
-- **Every signal the job reads is added at a small weight:** guidance raised or lowered (+/-2); management's quoted
-  outlook improving or cautious, guidance above or below a quoted consensus, a named firm's upgrade or downgrade, and
-  a beat or miss of a stated consensus (+/-1 each). The profit change is not counted again, because Curr Result
-  already rates the quarter. Under the job's own weights, one cautious quote (-6) or one downgrade (-3) outvoted a
-  quarter worth at most +2: on 2026-11-29, 6 of its 20 Negatives came from a single cautious quote on quarters with
-  profit up 25-49%. Now a clash between the export and the job lands on Neutral.
+- **The job's signals are added at small weights, never counting one thing twice:**
+  - guidance raised or lowered (+/-2) and guidance above or below a quoted consensus (+/-1), the two capped together
+    at +/-2, because they describe one guidance event;
+  - a named firm's upgrade or downgrade (+/-1);
+  - management's quoted outlook (+/-1) only when Curr Mgmt has no word, since Curr Mgmt is management's tone;
+  - a beat or miss of a stated consensus (+/-1) only when Curr Result has no word (blank or Pending), since Curr
+    Result rates the quarter. "Neutral" or "Average" is a word, so these do not step in then.
+  - The profit change is never counted. On 2026-11-29 the outlook agreed with Curr Mgmt on 24 of 47 stocks and a
+    beat or miss with Curr Result on 41 of 62, so counting both scored one fact twice.
+  Under the job's own weights, one cautious quote (-6) or one downgrade (-3) outvoted a quarter worth at most +2:
+  on 2026-11-29, 6 of its 20 Negatives came from a single cautious quote on quarters with profit up 25-49%.
 - **Cut-off:** +2 or more is Bullish, -2 or less Bearish, anything else Neutral.
 - **Prev Result / Prev Mgmt** appear in the hover as "improving" or "weakening", never counted.
 - **A stock with no export word** (an ETF, a stock not in the upload) keeps the AI rule below, unchanged.

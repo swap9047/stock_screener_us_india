@@ -5193,7 +5193,8 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
                           "Guidance above consensus": "Guide > est.", "Guidance below consensus": "Guide < est.",
                           "Outlook improving": "Outlook ↑", "Outlook cautious": "Outlook ↓",
                           "Beat consensus estimates": "Beat est.", "Missed consensus estimates": "Missed est."}
-                _sig = [d.rsplit(" (", 1)[0] for d in detail["drivers"]
+                # A combined guidance driver ("Guidance lowered + below consensus") shows its first part.
+                _sig = [d.rsplit(" (", 1)[0].split(" + ")[0] for d in detail["drivers"]
                         if not d.startswith(("Results ", "Management "))]
                 tag = " · ".join(_short.get(x, x.split(" by ")[0]) for x in _sig[:3])
             else:
