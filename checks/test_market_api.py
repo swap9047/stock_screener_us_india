@@ -254,10 +254,13 @@ import glossary as _gl  # noqa: E402
 import stage_analysis as _sa  # noqa: E402
 _stage_cat = [c for c in cat if c["group"] == "stage"]
 _defs = _gl.column_definitions(settings, _gl.ema_col_labels(settings))
+# Every Stage Analysis column, the six export columns of 2026-11-29 (Scans ... Prev Mgmt) included: the owner
+# asked for them in Claude chat too.
+_n = len(_sa.COLUMN_DEFS)
 check([c["field"] for c in _stage_cat] == [f for f, _ in _sa.COLUMN_DEFS] + ["stage_uploaded"]
-      and [c["label"] for c in _stage_cat][:8] == [lbl for _, lbl in _sa.COLUMN_DEFS]
-      and all(c["description"] == _defs[c["label"]] for c in _stage_cat[:8]) and "uploaded" in _stage_cat[8]["description"],
-      "the stage group carries the eight Stage Analysis columns (the dashboard's labels and glossary text) and the upload date")
+      and [c["label"] for c in _stage_cat][:_n] == [lbl for _, lbl in _sa.COLUMN_DEFS]
+      and all(c["description"] == _defs[c["label"]] for c in _stage_cat[:_n]) and "uploaded" in _stage_cat[_n]["description"],
+      f"the stage group carries all {_n} Stage Analysis columns (the dashboard's labels and glossary text) and the upload date")
 _stage_file = {"meta": {}, "tickers": {"ZED.NS": {"stage": "S2 Advancing", "stage_prev": "S1 Accumulation", "stage_conf": "Developing",
                                                    "stage_weeks": 8, "stage_mom": "Strong ↑", "cheat_entry": "No", "pead": "Mod",
                                                    "uploaded": "2026-10-25"}}}

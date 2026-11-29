@@ -162,7 +162,10 @@ check(rows[0]["stage"] == "S2 Advancing" and "expert_take" in rows[0],
 # --- filters, alerts, sorting -------------------------------------------------------
 metrics = sd.get_filterable_metrics(dict(sd.DEFAULT_SETTINGS))
 for key, label in sa.COLUMN_DEFS:
-    check(metrics.get(label) == key, f"{label!r} is filterable as {key}")
+    if key in sa.DISPLAY_ONLY_KEYS:
+        check(label not in metrics, f"{label!r} is display-only (a list of names has no filter that fits)")
+    else:
+        check(metrics.get(label) == key, f"{label!r} is filterable as {key}")
 check(set(sa.CATEGORICAL_FIELDS) <= set(filters.CATEGORICAL_METRICS)
       and all(filters.CATEGORICAL_METRICS[k] == v for k, v in sa.CATEGORICAL_FIELDS.items()),
       "every categorical Stage field has its dropdown")
@@ -206,10 +209,13 @@ app_tree = ast.parse((REPO / "app.py").read_text())
 fn = next(n for n in ast.walk(app_tree) if isinstance(n, ast.FunctionDef) and n.name == "build_column_defs")
 check(any(isinstance(n, ast.Starred) and getattr(n.value, "id", "") == "STAGE_COLUMN_DEFS" for n in ast.walk(fn)),
       "build_column_defs lists the Stage columns from the same list the filters use")
-check(sa.DEFAULT_VISIBLE_KEYS == ("stage", "stage_mom", "cheat_entry", "pead", "stage_vol")
+check(sa.DEFAULT_VISIBLE_KEYS == ("stage", "stage_mom", "cheat_entry", "pead", "stage_vol", "scans", "scan_count",
+                                  "curr_result", "curr_mgmt", "prev_result", "prev_mgmt")
       and sa.DEFAULT_HIDDEN_LABELS == {"Prev Stage", "Stage Conf", "Stage Weeks"}
-      and [k for k, _l in sa.COLUMN_DEFS[:5]] == list(sa.DEFAULT_VISIBLE_KEYS),
-      "stage, mom, CE, PEAD and Stage Vol show by default; the three parts of the Stage cell start hidden")
+      and [k for k, _l in sa.COLUMN_DEFS[:11]] == list(sa.DEFAULT_VISIBLE_KEYS)
+      and list(sa.EXPORT_COLUMN_KEYS) == [k for k, _l in sa.COLUMN_DEFS[5:11]],
+      "stage, mom, CE, PEAD, Stage Vol and the six export columns show by default (the six right after Stage Vol); "
+      "the three parts of the Stage cell start hidden")
 
 # a lightweight job (the alert gate) must still import filters without numpy
 imports = {n.module for n in ast.walk(ast.parse((REPO / "stage_analysis.py").read_text()))
