@@ -15,6 +15,9 @@ colour-coded. Fixtures use the real export's cell shapes with invented tickers.
       them; sorting Scans sorts by the count
   X4  colours: every word of both lists has one, best green to worst red; Scan Count bands grey / amber /
       green / dark green
+  X6  published (owner, 2026-11-29: "publish to claude chat as well"): the stage group carries the six, the
+      screener publish takes them from the upload, get_market_metrics / get_watchlist return them, a live
+      recompute keeps the stored ones
   X5  the rendered table: the columns follow Stage Vol in the asked order, Scans shows two names and "+N" with
       the whole list on hover, dashes for a ticker with no data, colours on the cells; a layout saved before
       them gets them once and a column hidden afterwards stays hidden
@@ -182,6 +185,67 @@ check("A, B +2" in cell and "4 scan(s) passed" in cell and "• D" in cell and n
       "X4: Scans shows two names and '+N' with every name in the hover; fewer than three show no '+'; none is a dash")
 check(all(len(glossary.column_definitions(dict(sd.DEFAULT_SETTINGS), glossary.ema_col_labels(dict(sd.DEFAULT_SETTINGS))).get(lbl, "")) > 20 for lbl in labels[i + 1:i + 7]),
       "X4: every new column has a glossary definition")
+
+# --- X6 published to Claude chat and the research library (owner, 2026-11-29) ------------------------------
+import market_api  # noqa: E402
+import market_lists  # noqa: E402
+import market_lookup  # noqa: E402
+import publish_market  # noqa: E402
+
+cat = market_api.catalog(dict(sd.DEFAULT_SETTINGS))
+stage_cat = [c for c in cat if c["group"] == "stage"]
+check([c["field"] for c in stage_cat][5:11] == list(sa.EXPORT_COLUMN_KEYS)
+      and [c["label"] for c in stage_cat][5:11] == ["Scans", "Scan Count", "Curr Result", "Curr Mgmt", "Prev Result", "Prev Mgmt"]
+      and all(c["description"] == glossary.column_definitions(dict(sd.DEFAULT_SETTINGS), glossary.ema_col_labels(dict(sd.DEFAULT_SETTINGS)))[c["label"]]
+              for c in stage_cat[5:11]),
+      "X6: the stage group carries the six, after Stage Vol, under the dashboard's labels and glossary text")
+check(market_lookup.STAGE_FIELDS[5:11] == sa.EXPORT_COLUMN_KEYS,
+      "X6: a live recompute keeps the stored six (market_lookup.STAGE_FIELDS follows the group)")
+snap = {"generated_at": "2026-11-29T05:00:00+00:00", "per_market": {"wl1": [
+    {"ticker": "ACME.NS", "company_name": "Acme", "last_close": 10.0, "scans": None, "curr_mgmt": None},
+    {"ticker": "ZED.NS", "company_name": "Zed", "last_close": 5.0},
+    {"ticker": "QUX", "company_name": "Qux", "last_close": 7.0}]}}
+recs = {r["ticker"]: r for r in publish_market.screener_records(snap, {}, {}, dict(sd.DEFAULT_SETTINGS), stage=back)}
+am, zm, qm = recs["ACME.NS"]["metrics"], recs["ZED.NS"]["metrics"], recs["QUX"]["metrics"]
+check(am["scans"] == acme["scans"] and am["scan_count"] == 4 and am["curr_mgmt"] == "Bullish" and am["prev_result"] == "Strong",
+      "X6: the screener publish takes the six from stage_analysis.json, not the snapshot (whose copy may be a week behind)")
+check(zm["scan_count"] == 0 and zm.get("scans") is None and qm.get("scan_count") is None,
+      "X6: a count of 0 is published as 0; a ticker the upload lacks publishes none (never 0)")
+check(json.loads(json.dumps(recs["ACME.NS"]))["metrics"]["scans"] == acme["scans"], "X6: the record (a list included) is plain JSON")
+sel = market_api.select_groups(recs["ACME.NS"], ["trend"])
+check(sel.get("stage", {}).get("scan_count") == 4 and sel["stage"].get("curr_result") == "Excellent",
+      "X6: asking for trend brings the stage group, the six included (what get_market_metrics returns)")
+sel_q = market_api.select_groups(recs["QUX"], ["stage"])
+check("scan_count" not in sel_q.get("stage", {}) and "scans" not in sel_q.get("stage", {}),
+      "X6: blanks are left out of a reply rather than sent as null")
+old = {"metrics": {"scans": ["Cyclone"], "scan_count": 1, "curr_mgmt": "Neutral"}}
+rec_live = {"metrics": {"scans": None, "scan_count": None, "curr_mgmt": None}}
+market_lookup.keep_previous(rec_live, old, False)
+check(rec_live["metrics"]["scans"] == ["Cyclone"] and rec_live["metrics"]["scan_count"] == 1 and rec_live["metrics"]["curr_mgmt"] == "Neutral",
+      "X6: a live recompute (which has no upload) keeps the stored values instead of blanking them")
+
+
+class _DB:
+    def watchlists(self):
+        return [{"name": "wl1", "label": "List 1", "kind": "watchlist", "benchmark": "SPY"}]
+
+    def watchlist_members(self, name):
+        return ["ACME.NS", "QUX", "ZED.NS"]
+
+    def rows(self, tickers):
+        return {t: recs[t] for t in tickers if t in recs}
+
+    def breadth_series(self):
+        return []
+
+
+tbl = market_lists.watchlist_table(_DB(), "List 1", groups=["stage"], sort_by="Scan Count", settings=dict(sd.DEFAULT_SETTINGS))
+check(tbl["found"] and [r["ticker"] for r in tbl["rows"]] == ["ACME.NS", "ZED.NS", "QUX"]
+      and tbl["rows"][0]["Scans"] == acme["scans"] and tbl["rows"][0]["Curr Mgmt"] == "Bullish"
+      and "Scan Count" in tbl["definitions"],
+      f"X6: get_watchlist shows the six by label and sorts by Scan Count, a stock without one last ({[r['ticker'] for r in tbl['rows']]})")
+tbl2 = market_lists.watchlist_table(_DB(), "List 1", groups=["stage"], sort_by="Scans", settings=dict(sd.DEFAULT_SETTINGS))
+check(tbl2["found"] and len(tbl2["rows"]) == 3, "X6: sorting by Scans (a list) does not raise")
 
 # --- X5 the rendered table ---------------------------------------------------------------------------------
 APP = tempfile.mkdtemp(prefix="stage_export_")

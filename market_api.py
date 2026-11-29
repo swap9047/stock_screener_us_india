@@ -94,6 +94,14 @@ METRIC_GROUPS = {
         ("cheat_entry", "CE", "", "Cheat Entry: Yes or No."),
         ("pead", "PEAD", "", "Post-earnings announcement drift: Strong, Mod, Weak or No."),
         ("stage_vol", "Stage Vol", "", "The indicator's volume word: Explosive, Rising, Stable, Declining or Drying Up."),
+        # The export's six columns of 2026-11-29 (owner: shown in the dashboard after Stage Vol AND published here).
+        # India rows only: a US row has no scans and no count (blank, never 0); the four words may be blank.
+        ("scans", "Scans", "", "The TradingView scans the stock passed in the export, as a list of names."),
+        ("scan_count", "Scan Count", "", "How many of those scans it passed (0 = none; blank = not scanned, e.g. a US stock)."),
+        ("curr_result", "Curr Result", "", "The latest quarter's results: Excellent, Strong, Average, Neutral, Weak, Poor or Pending."),
+        ("curr_mgmt", "Curr Mgmt", "", "Management's tone on the latest quarter: Bullish, Optimistic, Neutral, Cautious, Bearish or Poor."),
+        ("prev_result", "Prev Result", "", "The quarter before's results, on the same scale as Curr Result."),
+        ("prev_mgmt", "Prev Mgmt", "", "Management's tone the quarter before, on the same scale as Curr Mgmt."),
         ("stage_prev", "Prev Stage", "", "The stage before the current one."),
         ("stage_conf", "Stage Conf", "", "How well-formed the current stage is: New, Developing, Established, Mature."),
         ("stage_weeks", "Stage Weeks", "", "Weeks the current stage has lasted."),
