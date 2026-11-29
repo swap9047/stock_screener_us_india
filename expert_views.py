@@ -297,7 +297,7 @@ def expert_view_has_news(view):
 #   S3                          HOLD (topping: don't add)
 #   S4 + Maintain/Add / Bullish HOLD (an early turn), else CAUTION
 #
-# Sentiment, Trend, Tech Uptrend, CE and PEAD are shown with the reasons as
+# Sentiment, Conviction, Trend, Tech Uptrend, CE and PEAD are shown with the reasons as
 # context but never decide. The 10W distance is the LIVE close against the 10W
 # EMA (last_close vs ema10), so it follows the price on screen; TA Rules itself
 # is read on the last completed weekly close.

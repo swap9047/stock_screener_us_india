@@ -62,10 +62,10 @@ INSTRUCTIONS = (
     "news, a single company's results and guidance, which these tools do not have.")
 
 GROUP_HELP = ("price, returns, moving_averages, momentum (RSI, ADX), relative_strength (Mansfield RS vs Nifty 500 / "
-              "S&P 500), trend (Trend, Tech Uptrend, TA Rules, Expert Take, weekly VStop; always comes with stage), volume, range (52-week, "
+              "S&P 500), trend (Trend, Tech Uptrend, TA Rules, Expert Take, Conviction, weekly VStop; always comes with stage), volume, range (52-week, "
               "5-year high, breakouts), valuation (P/E TTM and forward, P/B, EV/EBITDA, P/Cashflow, market cap at the last close, shares outstanding), quality_growth "
               "(ROE, ROCE, cash conversion, latest quarter's growth), stage (Stage Analysis: Stage, Stage Mom, CE, "
-              "PEAD, Stage Vol, Scans and Scan Count, Curr / Prev Result, Curr / Prev Mgmt, previous stage, confidence, weeks in stage, "
+              "PEAD, Stage Vol, Scans, Scan Count and Strength Scans, Curr / Prev Result, Curr / Prev Mgmt, previous stage, confidence, weeks in stage, "
               "upload date; screener stocks only, weekly), explain (why each signal reads as it does, "
               "condition by condition), ai_views (the screener's own Expert Take and Sentiment write-ups, watchlist "
               "stocks only)")
