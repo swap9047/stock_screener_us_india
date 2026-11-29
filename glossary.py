@@ -153,7 +153,7 @@ def column_definitions(settings, labels):
             "when further above it (extended: wait for a pullback) or under it, and on Momentum Fading or "
             "Wait/Watch. S1: Accumulate on a Bullish Signal (base breakout), else Hold. S3: Hold (topping: don't "
             "add). S4: Hold on Maintain/Add or a Bullish Signal (an early turn), else Caution. Sentiment, Trend, "
-            "Tech Uptrend, CE and PEAD are shown as context, not counted. The nightly AI explains it and writes a "
+            "Tech Uptrend, Conviction, CE and PEAD are shown as context, not counted. The nightly AI explains it and writes a "
             f"trade plan, and reads the last {EXPERT_NEWS_WINDOW_DAYS} days of material news: a dated negative "
             "event (fraud, a regulator's action, a lost contract, dilution...) is shown as an FYI, marked ⚑, and "
             "never changes the verdict. "
