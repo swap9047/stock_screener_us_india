@@ -366,8 +366,12 @@ def decide_expert_verdict(row, sentiment=None):
         verdict, why = "CAUTION", "S4 decline"
     if d is not None and "10W" not in why:
         reasons.append(f"10W EMA distance: {d:+.1f}%")
-    context = [f"Stage Mom {mom or 'n/a'}", f"Sentiment {sentiment or 'Unknown'}",
-               f"CE {row.get('cheat_entry') or 'n/a'}", f"PEAD {row.get('pead') or 'n/a'}"]
+    context = [f"Stage Mom {mom or 'n/a'}", f"Sentiment {sentiment or 'Unknown'}"]
+    # Conviction (owner, 2026-11-29) beside Sentiment, as context only: stock_data.apply_view_fields_to_rows and
+    # publish_market attach it before the verdict; a row without it (a live lookup, the nightly prompt's row) omits it.
+    if row.get("conviction"):
+        context.append(f"Conviction {row['conviction']}")
+    context += [f"CE {row.get('cheat_entry') or 'n/a'}", f"PEAD {row.get('pead') or 'n/a'}"]
     return verdict, [why] + reasons + ["Context, not counted: " + " · ".join(context)]
 
 

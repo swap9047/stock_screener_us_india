@@ -12,6 +12,8 @@ owner's, in settings.json (`scan_groups`), set in Settings: no scan name is in t
   C4  wired in: rows, filters and alert rules, the publish to Claude chat
   C5  the rendered table: the column after Expert Take, coloured, with the parts on hover; a layout saved before
       it gets it once; the Settings dialog's Scan groups panel
+  C6  the hovers say why: Conviction's names Sentiment's own parts; Expert Take's context line names Conviction,
+      which never changes the verdict
 
 Offline: invented tickers and scan names, no data files, no network.
 """
@@ -304,6 +306,9 @@ acme = cell("ACME.NS", (i_et or 0) + 1)
 zed = cell("ZED.NS", (i_et or 0) + 1)
 check(">High<" in acme.replace("</summary>", "<") or "High</summary>" in acme, f"C5: ACME reads High ({acme[:160]})")
 check("6 strength scan(s) (+2)" in acme.replace("&#10;", "\n"), "C5: the hover lists the parts")
+check("↳ " in acme.replace("&#10;", "\n"), f"C6: the rendered hover names Sentiment's parts under its line ({acme[:300]})")
+et_acme = cell("ACME.NS", i_et or 0)
+check("· Conviction High ·" in et_acme, f"C6: the rendered Expert Take hover names Conviction ({et_acme[:300]})")
 check(color_of(acme) == "#1e8449" and color_of(zed) == "#c0392b", f"C5: High green, Low red ({color_of(acme)}, {color_of(zed)})")
 check(json.load(open("column_prefs.json")).get("conviction_added") is True, "C5: the placement is recorded")
 i_sc = next((i for i, h in enumerate(heads) if h.startswith("Scan Count")), None)
@@ -338,5 +343,51 @@ check("set_scan_group_" in app_src and '"scan_groups": normalize_scan_groups(sca
 
 os.chdir(REPO)
 shutil.rmtree(APP, ignore_errors=True)
+
+# --- C6: the hovers say why -----------------------------------------------------------------------------------------
+import expert_views as ev  # noqa: E402
+
+h = cv.conviction_hover({"conviction": "High", "sentiment": "Positive",
+                         "conviction_detail": {"points": 3, "reasons": ["Sentiment Positive (+1)",
+                                                                        "6 strength scan(s) (+2): Scan A"]},
+                         "sentiment_detail": {"basis": "export", "points": 3,
+                                              "drivers": ["Results Strong (+1)", "Management Optimistic (+1)",
+                                                          "Money-flow scan: Scan F (+1)"]}})
+check(h.split("\n") == ["Conviction High (+3):", "• Sentiment Positive (+1)",
+                        "   ↳ Results Strong (+1); Management Optimistic (+1); Money-flow scan: Scan F (+1) = +3",
+                        "• 6 strength scan(s) (+2): Scan A"], f"C6: export basis: Sentiment's parts and total under its line ({h!r})")
+h = cv.conviction_hover({"conviction": "Medium", "sentiment": "Neutral",
+                         "conviction_detail": {"points": 1, "reasons": ["4 strength scan(s) (+1): Scan A"]},
+                         "sentiment_detail": {"basis": "export", "points": 1, "drivers": ["Results Strong (+1)",
+                                                                                          "Management Neutral (+0)"]}})
+check(h.split("\n")[1:3] == ["• Sentiment Neutral (+0)", "   ↳ Results Strong (+1); Management Neutral (+0) = +1"],
+      f"C6: a Neutral Sentiment adds nothing but is listed, with why ({h!r})")
+h = cv.conviction_hover({"conviction": "High", "sentiment": "Positive",
+                         "conviction_detail": {"points": 2, "reasons": ["Sentiment Positive (+1)", "Weekly RS +4.0, 8.0% under the 52-week high (+1)"]},
+                         "sentiment_detail": {"basis": "ai", "drivers": ["Guidance raised (+15)"]}})
+check("   ↳ AI rule: Guidance raised (+15)" in h.split("\n"), f"C6: AI basis says so ({h!r})")
+h = cv.conviction_hover({"conviction": "Low", "sentiment": "Negative",
+                         "conviction_detail": {"points": -1, "reasons": ["Sentiment Negative (-1)", "0 strength scan(s) (+0)"]}})
+check(h.split("\n") == ["Conviction Low (-1):", "• Sentiment Negative (-1)", "• 0 strength scan(s) (+0)"],
+      f"C6: no Sentiment detail, no extra line ({h!r})")
+check(cv.conviction_hover({}) == "" and cv.conviction_hover(None) == "", "C6: no grade, no hover")
+
+_ok = True
+for stage in ev.STAGES:
+    for ta in ("Bullish Signal", "Maintain/Add", "Wait/Watch", "Momentum Fading", "Be Cautious", "Exit"):
+        for d in (1.0, 8.0, -6.0):
+            base = {"stage": stage, "ta_rules": ta, "stage_mom": "Strong ↑", "last_close": 100 * (1 + d / 100), "ema10": 100}
+            plain = ev.decide_expert_verdict(base, "Positive")
+            for grade in ("High", "Medium", "Low"):
+                v, rs = ev.decide_expert_verdict(dict(base, conviction=grade), "Positive")
+                ctx = rs[-1]
+                if v != plain[0] or f"Sentiment Positive · Conviction {grade} · CE" not in ctx:
+                    _ok = False
+                    check(False, f"C6: {stage} + {ta} + {grade}: verdict {v} vs {plain[0]}, context {ctx}")
+            if "Conviction" in plain[1][-1]:
+                _ok = False
+                check(False, f"C6: a row without Conviction names none ({plain[1][-1]})")
+check(_ok, "C6: Expert Take's context names Conviction after Sentiment; it never changes the verdict (every Stage x TA x 10W)")
+
 print("FAILURES:", fails)
 sys.exit(fails)

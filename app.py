@@ -161,7 +161,7 @@ from stage_analysis import (
     DEFAULT_HIDDEN_LABELS as STAGE_HIDDEN_LABELS,
 )
 from conviction import (
-    normalize_groups as normalize_scan_groups, SCAN_GROUP_KEYS, SCAN_GROUP_LABELS, grouped_scans,
+    normalize_groups as normalize_scan_groups, SCAN_GROUP_KEYS, SCAN_GROUP_LABELS, grouped_scans, conviction_hover,
 )
 from fundamentals_eval import (
     load_fundamentals, save_fundamentals, SENTIMENT_STALE_DAYS,
@@ -5330,11 +5330,9 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
         _scan_groups_now = settings.get("scan_groups")
         raw_df["scans"] = [scans_cell(r, _scan_groups_now) for r in filtered]
         # Conviction (conviction.py): the grade, with what made it on hover.
+        # The hover names Sentiment's own parts under its line (conviction_hover).
         raw_df["conviction"] = [
-            with_tooltip(r.get("conviction") or "—",
-                         f"Conviction {r.get('conviction')} ({(r.get('conviction_detail') or {}).get('points', 0):+d}):\n"
-                         + "\n".join("• " + x for x in (r.get("conviction_detail") or {}).get("reasons", [])),
-                         nowrap=True) if r.get("conviction") else "—"
+            with_tooltip(r["conviction"], conviction_hover(r), nowrap=True) if r.get("conviction") else "—"
             for r in filtered]
 
         # Column visibility/order is chosen ONCE via the shared sidebar

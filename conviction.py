@@ -125,3 +125,29 @@ def conviction_for_row(row, groups=None):
     label = "High" if points >= HIGH_AT else ("Low" if points <= LOW_AT else "Medium")
     return {"label": label, "points": points, "reasons": reasons, "basis": basis,
             "strength_scans": strength_scan_count(row, groups)}
+
+
+def conviction_hover(row):
+    """The Conviction cell's hover (owner, 2026-11-29): each part with its points, and under the Sentiment line WHY
+    Sentiment is what it is (its own drivers from `sentiment_detail`), so the grade can be read without the Sentiment
+    cell beside it. A Neutral or Unknown Sentiment adds nothing but is still listed, with its parts."""
+    row = row or {}
+    detail = row.get("conviction_detail") or {}
+    if not row.get("conviction"):
+        return ""
+    reasons = list(detail.get("reasons") or [])
+    sentiment = row.get("sentiment") or "Unknown"
+    if not any(r.startswith("Sentiment ") for r in reasons):
+        reasons.insert(0, f"Sentiment {sentiment} (+0)")
+    sdet = row.get("sentiment_detail") or {}
+    drivers = [str(d) for d in (sdet.get("drivers") or []) if d]
+    if sdet.get("basis") == "export":
+        why = "; ".join(drivers) + f" = {sdet.get('points', 0):+d}" if drivers else ""
+    else:
+        why = ("AI rule: " + "; ".join(drivers)) if drivers else ""
+    lines = [f"Conviction {row['conviction']} ({detail.get('points', 0):+d}):"]
+    for r in reasons:
+        lines.append("• " + r)
+        if why and r.startswith("Sentiment "):
+            lines.append("   ↳ " + why)
+    return "\n".join(lines)
