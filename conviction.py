@@ -5,7 +5,7 @@ Positive Sentiment and six strength scans, reads "Hold · High" -- a leader to a
 
 Points (owner's choices, 2026-11-29):
   Sentiment         Positive +1, Negative -1 (Sentiment already carries Curr Result + Curr Mgmt, analyst actions,
-                    material news and the money-flow / bearish scans)
+                    material news and the ownership buying / selling scans)
   Strength scans    for a stock the Stage export scanned (Scan Count present): 3-5 of its scans in the owner's
                     "strength" group +1, 6 or more +2. The "bearish" and "flow_buy" groups are counted in Sentiment
                     (fundamentals_eval.sentiment_for_row), which feeds this grade, so they are not counted again.

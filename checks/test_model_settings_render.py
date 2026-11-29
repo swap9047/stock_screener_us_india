@@ -329,6 +329,12 @@ if at:
     check(bool(_posts_seen) and _posts_seen[-1][0] == "https://usage.example/api/market" and _posts_seen[-1][1] == {"usage": "today"}
           and _posts_seen[-1][2] == {"Authorization": "Bearer tok-test"},
           "P9: the request goes to the configured address with the token as a Bearer header and asks for today")
+    _n = len(_posts_seen)
+    at.run()
+    check(not at.exception and len(_posts_seen) == _n and _key_tables(at),
+          "P9: while it stays ticked a rerun (any click) shows the table read a moment ago, with no new request")
+    at.button(key="ms_key_usage_reload").click().run()
+    check(len(_posts_seen) == _n + 1 and _key_tables(at), "P9: ...and the button reads again")
     _fake_get.status = 503
     at.sidebar.checkbox(key="ms_key_usage").set_value(False).run()
     at.sidebar.checkbox(key="ms_key_usage").set_value(True).run()

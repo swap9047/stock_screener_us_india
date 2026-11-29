@@ -1,14 +1,14 @@
-"""Conviction beside Expert Take, and the money-flow / bearish scans in Sentiment (owner, 2026-11-29).
+"""Conviction beside Expert Take, and the ownership / growth scans in Sentiment (owner, 2026-11-29).
 
 Conviction is High / Medium / Low and never changes Expert Take's verdict: Sentiment Positive +1 / Negative -1;
 for a stock the Stage export scanned, the owner's strength scans (3-5 +1, 6+ +2); for a stock with no scans, or
 before any strength scan is chosen, weekly RS and the 52-week high (RS > 0 within 10% +1, RS > 10 within 5% +2);
-+2 High, -1 Low. Sentiment gains +1 for any money-flow scan and -1 for any bearish scan. The scan groups are the
++2 High, -1 Low. Sentiment gains +1 for any ownership-buying scan and -1 for any ownership-selling scan. The scan groups are the
 owner's, in settings.json (`scan_groups`), set in Settings: no scan name is in the code (the repo is public).
 
   C1  the Conviction rule, case by case, against grades worked out by hand
   C2  the scan groups: tidied, case-insensitive, one group per scan; empty by default
-  C3  Sentiment's money-flow and bearish scans
+  C3  Sentiment's ownership buying / selling and growth scans
   C4  wired in: rows, filters and alert rules, the publish to Claude chat
   C5  the rendered table: the column after Expert Take, coloured, with the parts on hover; a layout saved before
       it gets it once; the Settings dialog's Scan groups panel
@@ -125,10 +125,10 @@ def srow(scans, cr="Strong", cm="Neutral"):
 
 
 d = fe.sentiment_for_row(srow(["Flow X", "Scan A"]), VIEW, scan_groups=GROUPS)
-check(d["label"] == "Positive" and d["points"] == 2 and d["drivers"][-1] == "Money-flow scan: Flow X (+1)",
-      f"C3: a money-flow scan adds +1 (Strong + Neutral +1 -> +2) ({d['drivers']})")
+check(d["label"] == "Positive" and d["points"] == 2 and d["drivers"][-1] == "Ownership buying scan: Flow X (+1)",
+      f"C3: an ownership-buying scan adds +1 (Strong + Neutral +1 -> +2) ({d['drivers']})")
 d = fe.sentiment_for_row(srow(["Bear Y"], "Strong", "Optimistic"), VIEW, scan_groups=GROUPS)
-check(d["label"] == "Neutral" and d["points"] == 1 and d["drivers"][-1] == "Bearish scan: Bear Y (-1)",
+check(d["label"] == "Neutral" and d["points"] == 1 and d["drivers"][-1] == "Ownership selling scan: Bear Y (-1)",
       "C3: a bearish scan takes 1 off (Strong + Optimistic +2 -> +1)")
 d = fe.sentiment_for_row(srow(["Flow X", "flow x", "Bear Y"]), VIEW, scan_groups={**GROUPS, "flow_buy": ["Flow X", "Flow W"]})
 check(d["points"] == 1, "C3: one each way at most, case-insensitive")
@@ -215,13 +215,18 @@ for k in ("DATA_REPO_TOKEN", "GITHUB_TOKEN", "DISCORD_WEBHOOK_URL", "GEMINI_API_
     os.environ[k] = ""
 os.environ["SKIP_GITHUB_PULL"] = "1"
 
-TICKERS = ["ACME.NS", "ZED.NS"]
+TICKERS = ["ACME.NS", "ZED.NS", "MID.NS"]
+# MID.NS (review, 2026-11-29): Medium (Sentiment Neutral, 3 strength scans) with a strength scan whose name has "High"
+# in it, which the hover lists; colouring matched against the whole cell painted it High.
+stage["tickers"]["MID.NS"] = {"stage": "S2 Advancing", "curr_result": "Average", "curr_mgmt": "Neutral",
+                              "scans": ["Scan High Q", "Scan A", "Scan B"], "scan_count": 3, "uploaded": "2026-11-29"}
+GROUPS_R = {**GROUPS, "strength": GROUPS["strength"] + ["Scan High Q"]}
 json.dump({"wl1": {"label": "List 1", "benchmark": "^CRSLDX"}}, open("markets.json", "w"))
 json.dump({"wl1": TICKERS}, open("watchlist.json", "w"))
 json.dump({"all_invested": ["wl1"], "all_watchlist": ["wl1"]}, open("watchlist_groups.json", "w"))
 json.dump({t: {"index": "Nifty 500", "benchmark": "^CRSLDX"} for t in TICKERS}, open("ticker_index.json", "w"))
 json.dump(stage, open("stage_analysis.json", "w"))
-json.dump({"scan_groups": GROUPS}, open("settings.json", "w"))
+json.dump({"scan_groups": GROUPS_R}, open("settings.json", "w"))
 
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
@@ -308,6 +313,9 @@ check(">High<" in acme.replace("</summary>", "<") or "High</summary>" in acme, f
 check("6 strength scan(s) (+2)" in acme.replace("&#10;", "\n"), "C5: the hover lists the parts")
 check("↳ " in acme.replace("&#10;", "\n"), f"C6: the rendered hover names Sentiment's parts under its line ({acme[:300]})")
 et_acme = cell("ACME.NS", i_et or 0)
+mid = cell("MID.NS", (i_et or 0) + 1)
+check("Medium</summary>" in mid and "Scan High Q" in mid and color_of(mid) == "#9a7d0a",
+      f"C6: a Medium cell whose hover names a 'High' scan is coloured Medium, by its label ({color_of(mid)})")
 check("· Conviction High ·" in et_acme, f"C6: the rendered Expert Take hover names Conviction ({et_acme[:300]})")
 check(color_of(acme) == "#1e8449" and color_of(zed) == "#c0392b", f"C5: High green, Low red ({color_of(acme)}, {color_of(zed)})")
 check(json.load(open("column_prefs.json")).get("conviction_added") is True, "C5: the placement is recorded")
@@ -352,9 +360,9 @@ h = cv.conviction_hover({"conviction": "High", "sentiment": "Positive",
                                                                         "6 strength scan(s) (+2): Scan A"]},
                          "sentiment_detail": {"basis": "export", "points": 3,
                                               "drivers": ["Results Strong (+1)", "Management Optimistic (+1)",
-                                                          "Money-flow scan: Scan F (+1)"]}})
+                                                          "Ownership buying scan: Scan F (+1)"]}})
 check(h.split("\n") == ["Conviction High (+3):", "• Sentiment Positive (+1)",
-                        "   ↳ Results Strong (+1); Management Optimistic (+1); Money-flow scan: Scan F (+1) = +3",
+                        "   ↳ Results Strong (+1); Management Optimistic (+1); Ownership buying scan: Scan F (+1) = +3",
                         "• 6 strength scan(s) (+2): Scan A"], f"C6: export basis: Sentiment's parts and total under its line ({h!r})")
 h = cv.conviction_hover({"conviction": "Medium", "sentiment": "Neutral",
                          "conviction_detail": {"points": 1, "reasons": ["4 strength scan(s) (+1): Scan A"]},

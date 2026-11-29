@@ -130,8 +130,10 @@ class handler(BaseHTTPRequestHandler):
         query = parse_qs(url.query)
         if not market_http.authorized(self.headers, query, url.path):
             return self._send({"error": "unauthorized"}, 401)
-        if "usage" in query:
-            body, status = usage_response((query["usage"] or [""])[0])
+        # Blank values kept for this one key: parse_qs drops "usage=" otherwise, and that means today.
+        usage = parse_qs(url.query, keep_blank_values=True).get("usage")
+        if usage is not None:
+            body, status = usage_response((usage or [""])[0])
             return self._send(body, status)
         queries = [q for q in query.get("q", []) if q.strip()]
         queries += [t for v in query.get("ticker", []) for t in v.split(",") if t.strip()]

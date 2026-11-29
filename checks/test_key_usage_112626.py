@@ -192,6 +192,42 @@ before = len(llm_util._USAGE)
 flushed()
 check(len(llm_util._USAGE) == llm_util.KEY_USAGE_PENDING_MAX and before == llm_util.KEY_USAGE_PENDING_MAX + 50,
       "U3: while nothing can be reached at most KEY_USAGE_PENDING_MAX entries are kept")
+# Review fixes (2026-11-29): never count a call twice, never let a backlog block every later flush.
+requests.post = fake_post
+def _one(status=None, exc=None):
+    reset(); llm_util.count_key_call("AIzaSyDUMMY0000", "gemma-9-test", 4)
+    if exc is not None:
+        requests.post = lambda *a, **k: (_ for _ in ()).throw(exc)
+    else:
+        requests.post, fake_post.status = fake_post, status
+    return flushed()
+ok, out = _one(exc=requests.exceptions.ReadTimeout("slow"))
+check(not ok and not llm_util._USAGE and "ReadTimeout" in out, "U4: a read timeout may have counted them: not resent")
+ok, out = _one(504)
+check(not ok and not llm_util._USAGE and "504" in out, "U4: ...nor after a 504")
+ok, out = _one(400)
+check(not ok and not llm_util._USAGE and "refused" in out, "U4: rows the server refused (a 4xx) are dropped, not retried for ever")
+for code in (401, 403, 429, 502):
+    ok, out = _one(code)
+    check(not ok and dict(llm_util._USAGE) == {(day, fp0, "gemma-9-test"): 4}, f"U4: a {code} keeps them for the next try")
+ok, out = _one(exc=requests.exceptions.ConnectionError("refused"))
+check(not ok and dict(llm_util._USAGE) == {(day, fp0, "gemma-9-test"): 4}, "U4: a connection that never opened keeps them")
+requests.post, fake_post.status = fake_post, 200
+reset(); posts.clear()
+for i in range(450):
+    llm_util._USAGE[(day, f"{i:08x}", "m")] = 1
+ok, out = flushed()
+sizes = [len(p[1]["key_usage"]) for p in posts]
+check(ok and sizes == [200, 200, 50] and not llm_util._USAGE and all(len(__import__("json").dumps(p[1])) < 64 * 1024 for p in posts),
+      f"U4: a backlog over one request's 500 rows goes in chunks of 200, each under 64 KB ({sizes})")
+reset(); posts.clear()
+for i in range(450):
+    llm_util._USAGE[(day, f"{i:08x}", "m")] = 1
+_codes = iter([200, 500, 200])
+requests.post = lambda url, json=None, timeout=None, headers=None: (posts.append((url, json, headers)), Resp(next(_codes)))[1]
+ok, out = flushed()
+check(not ok and len(llm_util._USAGE) == 200 and sorted(llm_util._USAGE)[0] == (day, f"{200:08x}", "m"),
+      f"U4: only the chunk that failed is kept ({len(llm_util._USAGE)})")
 requests.post = _real_post
 for k in ("MARKET_API_URL", "MARKET_API_TOKEN"):
     os.environ.pop(k, None)
@@ -276,6 +312,8 @@ check(code == 200 and body == {"day": "2026-11-20", "quota_tz": "America/Los_Ang
       f"U5: GET ?usage=<day> returns that quota day's rows: {body}")
 code, body = call("GET", "?usage=today")
 check(code == 200 and body["day"] == llm_util.quota_day() and body["rows"] == [], "U5: ?usage=today is today's Pacific quota day")
+code, body = call("GET", "?usage=")
+check(code == 200 and body.get("day") == llm_util.quota_day(), f"U5: a blank ?usage= is today too, not a market query ({code}, {body})")
 check(call("GET", "?usage=garbage")[0] == 400 and call("GET", "?usage=" + urllib.parse.quote("2026-11-26'; DROP TABLE x"))[0] == 400, "U5: a day that is not a date is refused")
 FakeDB.instances.clear()
 code, body = call("POST", body={"key_usage": [["2026-11-26", "aaaa1111", "gemma-9", 4], ["2026-11-26", "bbbb2222", "gemma-9", 1]]})

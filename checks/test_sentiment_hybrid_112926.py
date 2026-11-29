@@ -188,6 +188,25 @@ check(d["label"] == "Positive" and d["points"] == 2
       f"H1b: a big order lifts Average + Optimistic (+1) to Positive, quoted ({d['drivers']})")
 d = fe.sentiment_for_row(row("Strong", "Optimistic"), view(), {"news_risk": RISK}, TODAY)
 check(d["label"] == "Neutral" and d["points"] == 1, "H1b: a plant fire takes Strong + Optimistic (+2) to Neutral (+1)")
+# The write-up never sees its own news (2026-11-29 review): the job's prompt takes Sentiment without the events this
+# job recorded on an earlier night, and the verdict's context line a Conviction worked out from that label.
+import expert_views as _ev  # noqa: E402
+_d = fe.sentiment_for_row(row("Average", "Optimistic"), view(), {"news_upside": UP}, TODAY)
+_r = dict(row("Average", "Optimistic"), sentiment=_d["label"], sentiment_detail=_d, conviction="High",
+          strength_scans=4, scan_count=5, stage="S2 Advancing", ta_rules="Maintain/Add")
+_s = _ev._row_sentiment(_r, view())
+_w = _ev._row_for_write_up(_r, _s)
+_ctx = _ev.decide_expert_verdict(_w, _s)[1][-1]
+check(_d["label"] == "Positive" and _s == "Neutral" and _w["conviction"] == "Medium" and _r["conviction"] == "High"
+      and "Sentiment Neutral · Conviction Medium" in _ctx,
+      f"N6: the write-up's prompt reads Sentiment without the job's own news (+2 Positive -> +1 Neutral), and Conviction "
+      f"from that (4 strength scans: High -> Medium); the row itself is untouched ({_s}, {_w['conviction']}, {_ctx})")
+_rd = fe.sentiment_for_row(row("Strong", "Bullish"), view(), {"news_upside": UP}, TODAY)
+check(_ev._row_sentiment(dict(row("Strong", "Bullish"), sentiment=_rd["label"], sentiment_detail=_rd), view()) == "Positive",
+      "N6: ...a label that holds without the news is unchanged (+4 -> +3, Positive)")
+check(_ev._row_sentiment({"sentiment": "Negative", "sentiment_detail": {"basis": "ai", "drivers": []}}, view()) == "Negative"
+      and _ev._row_sentiment({}, {}) == "Unknown" and _ev._row_for_write_up({"stage": "S1"}, "Positive") == {"stage": "S1"},
+      "N6: the AI basis counts no news and is kept; nothing attached reads Unknown; a row with no Conviction is left alone")
 d = fe.sentiment_for_row(row("Average", "Optimistic"), view(), {"news_upside": UP, "news_risk": RISK}, TODAY)
 check(d["points"] == 1 and len(d["news"]) == 2, "H1b: one event each way cancels")
 d = fe.sentiment_for_row(row("Average", "Optimistic"), view(), {"news_upside": {**UP, "date": "2026-11-10"}}, TODAY)
