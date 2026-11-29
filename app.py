@@ -1094,8 +1094,8 @@ def build_ai_review_payload(
             sentiment, flag = _sd["label"], _sd["flag"]
             out.append("\n### Sentiment")
             out.append(f"Sentiment: {sentiment}" + (f" ({flag})" if flag else "")
-                       + (" -- from the Stage export's results and management words, adjusted by guidance and analyst "
-                          "actions" if _sd["basis"] == "export" else ""))
+                       + (" -- from the Stage export's results and management words plus the AI's guidance, outlook, "
+                          "consensus, analyst and beat/miss signals" if _sd["basis"] == "export" else ""))
             note = sentiment_flag_note(flag, v.get("as_of", "unknown"))
             if note:
                 out.append(note)
@@ -5153,7 +5153,7 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
             model_used = v.get("model_used", "⚪ Unknown")
 
             # The row's own label (stock_data.apply_view_fields_to_rows -> sentiment_for_row, 2026-11-29): the Stage
-            # export's Curr Result + Curr Mgmt plus the AI view's hard events, or the guarded AI value when the
+            # export's Curr Result + Curr Mgmt plus the AI view's signals at small weights, or the guarded AI value when the
             # export has no word for the stock. Computed here only for a row that somehow lacks it.
             detail = r.get("sentiment_detail") or sentiment_for_row(r, v)
             sentiment, flag = detail["label"], detail["flag"]
@@ -5187,17 +5187,20 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
             # hovering. Not for a stale or data-less view: that guidance is
             # no longer current, and the label already says so.
             if from_export:
-                # On the export basis only guidance and a named analyst action count, so the tag names just those;
-                # the result and management words have columns of their own beside this one.
-                tag = " · ".join(d.rsplit(" (", 1)[0].replace("Guidance raised", "Guidance ↑")
-                                 .replace("Guidance lowered", "Guidance ↓").split(" by ")[0]
-                                 for d in detail["drivers"] if d.startswith(("Guidance", "Upgrade", "Downgrade")))
+                # The AI signals that counted, in short form (at most three); the result and management words
+                # have columns of their own beside this one.
+                _short = {"Guidance raised": "Guidance ↑", "Guidance lowered": "Guidance ↓",
+                          "Guidance above consensus": "Guide > est.", "Guidance below consensus": "Guide < est.",
+                          "Outlook improving": "Outlook ↑", "Outlook cautious": "Outlook ↓",
+                          "Beat consensus estimates": "Beat est.", "Missed consensus estimates": "Missed est."}
+                _sig = [d.rsplit(" (", 1)[0] for d in detail["drivers"]
+                        if not d.startswith(("Results ", "Management "))]
+                tag = " · ".join(_short.get(x, x.split(" by ")[0]) for x in _sig[:3])
             else:
                 tag = "" if flag in ("STALE", "STALE_QUARTER", "NO_DATA") else evidence_tag(v)
             outlook_line = ""
             if v.get("outlook_tone") and v.get("outlook_quote"):
-                outlook_line = (f"Outlook{' (not counted: Curr Mgmt is the tone)' if from_export else ''}: "
-                                f"{v['outlook_tone']} — {v['outlook_quote']}\n\n")
+                outlook_line = f"Outlook: {v['outlook_tone']} — {v['outlook_quote']}\n\n"
             # What decided the label, and on the AI basis the model's own call when it differs -- the code decides
             # from the extracted facts, so the reasoning text can argue for another label.
             decided_line = ""

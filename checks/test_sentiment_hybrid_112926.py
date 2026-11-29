@@ -2,10 +2,12 @@
 
 The AI rule let one quoted "cautious" line (-6) or one downgrade (-3) outvote a quarter worth at most +2: on
 2026-11-29, 11 of its 20 Negatives were stocks the export rated Strong or Excellent with Optimistic or Bullish
-management. The owner's rule: Curr Result (Excellent +2, Strong +1, Average / Neutral 0, Weak -1, Poor -2) plus
-Curr Mgmt (Bullish +2, Optimistic +1, Neutral 0, Cautious -1, Bearish / Poor -2) plus guidance raised / lowered
-+/-2 and a named firm's upgrade / downgrade +/-1; +2 or more Positive, -2 or less Negative, else Neutral. A stock
-with no export word keeps the AI rule. Prev Result / Prev Mgmt are shown, never counted.
+management. The owner's rule ("option C"): Curr Result (Excellent +2, Strong +1, Average / Neutral 0, Weak -1,
+Poor -2) plus Curr Mgmt (Bullish +2, Optimistic +1, Neutral 0, Cautious -1, Bearish / Poor -2) plus every AI
+signal at a small weight -- guidance raised / lowered +/-2; quoted outlook, guidance vs a quoted consensus, a named
+firm's upgrade / downgrade and a beat / miss +/-1 each (profit change not counted again); +2 or more Positive, -2 or
+less Negative, else Neutral. A stock with no export word keeps the AI rule. Prev Result / Prev Mgmt are shown,
+never counted.
 
   H1  the rule, case by case, against expected labels worked out by hand (not by the code under test)
   H2  apply_view_fields_to_rows attaches the label and its detail after the Stage fields
@@ -47,13 +49,17 @@ OLD = (datetime.now(timezone.utc) - timedelta(days=9)).strftime("%Y-%m-%d %H:%M"
 
 
 def view(**kw):
-    """A fresh AI view the guard accepts, with whatever facts the case needs."""
+    """A fresh AI view the guard accepts, with whatever facts the case needs. No signal by default (a steady
+    outlook); each case adds its own."""
     base = {"sentiment": "Negative", "as_of": NOW, "earnings_summary": "Q2 revenue +20% YoY, PAT +30% YoY",
             "future_guidance": "N/A", "analyst_coverage": "N/A", "eps_value": "1.23", "profit_yoy_pct": 30.0,
-            "outlook_tone": "cautious", "outlook_quote": "Management: near-term margin pressure.",
+            "outlook_tone": "steady", "outlook_quote": "Management: demand is steady.",
             "sentiment_drivers": ["Outlook cautious", "PAT +30% YoY"]}
     base.update(kw)
     return base
+
+
+CAUTIOUS = {"outlook_tone": "cautious", "outlook_quote": "Management: near-term margin pressure."}
 
 
 def row(cr=None, cm=None, pr=None, pm=None):
@@ -79,6 +85,22 @@ CASES = [
     # An algorithmic rating site is not an analyst (NON_ANALYST_SOURCES), nor is an unnamed one.
     ("Strong", "Neutral", {"analyst_firm": "Zacks Research", "analyst_action": "upgrade"}, "Neutral", 1),
     ("Strong", "Neutral", {"analyst_firm": "N/A", "analyst_action": "upgrade"}, "Neutral", 1),
+    # The outlook counts +/-1, and only with management's quote (as in score_sentiment).
+    ("Strong", "Optimistic", CAUTIOUS, "Neutral", 1),
+    ("Excellent", "Optimistic", CAUTIOUS, "Positive", 2),
+    ("Strong", "Neutral", {"outlook_tone": "improving", "outlook_quote": "Management: demand is strong."}, "Positive", 2),
+    ("Strong", "Neutral", {"outlook_tone": "improving", "outlook_quote": ""}, "Neutral", 1),
+    # Guidance vs consensus counts +/-1, only with the quoted comparison.
+    ("Strong", "Optimistic", {"guidance_vs_consensus": "below", "guidance_consensus_quote": "guided below the $5 est."}, "Neutral", 1),
+    ("Strong", "Optimistic", {"guidance_vs_consensus": "below"}, "Positive", 2),
+    # A beat or miss of a stated consensus +/-1; the profit change itself is never counted again.
+    ("Strong", "Neutral", {"results_vs_estimate": "beat"}, "Positive", 2),
+    ("Excellent", "Neutral", {"results_vs_estimate": "miss"}, "Neutral", 1),
+    ("Average", "Neutral", {"profit_yoy_pct": 380.0}, "Neutral", 0),
+    # Everything at once: 2 + 1 - 2 - 1 - 1 - 1 - 1 = -3.
+    ("Excellent", "Optimistic", {**CAUTIOUS, "guidance_change": "lowered", "guidance_vs_consensus": "below",
+                                 "guidance_consensus_quote": "q", "analyst_firm": "Acme Securities",
+                                 "analyst_action": "downgrade", "results_vs_estimate": "miss"}, "Negative", -3),
     # Pending, an unknown word or a blank adds nothing; the other side still decides.
     ("Pending", "Bullish", {}, "Positive", 2),
     ("Euphoric", "Optimistic", {}, "Neutral", 1),
@@ -89,12 +111,13 @@ for cr, cm, facts, want, pts in CASES:
     check(d["basis"] == "export" and d["label"] == want and d["points"] == pts,
           f"H1: {cr} + {cm} + {facts or 'no events'} -> {want} ({pts:+d}); got {d['label']} ({d['points']})")
 
-d = fe.sentiment_for_row(row("Excellent", "Optimistic"), view())
-check(d["label"] == "Positive" and not any("Outlook" in x for x in d["drivers"]),
-      "H1: the AI view's one-quote 'cautious' outlook no longer counts on the export basis")
-check(d["drivers"] == ["Results Excellent (+2)", "Management Optimistic (+1)"],
+d = fe.sentiment_for_row(row("Strong", "Optimistic"), view(**CAUTIOUS, results_vs_estimate="beat"))
+check(d["label"] == "Positive" and d["points"] == 2,
+      "H1: one cautious quote no longer outvotes the quarter (the AI rule alone said Negative: -6 + 1 + 1)")
+check(d["drivers"] == ["Results Strong (+1)", "Management Optimistic (+1)", "Outlook cautious (-1)",
+                       "Beat consensus estimates (+1)"],
       f"H1: the drivers name each part with its points ({d['drivers']})")
-d = fe.sentiment_for_row(row("Strong", "Optimistic"), view(as_of=OLD, guidance_change="lowered"))
+d = fe.sentiment_for_row(row("Strong", "Optimistic"), view(as_of=OLD, guidance_change="lowered", **CAUTIOUS))
 check(d["label"] == "Positive" and d["points"] == 2 and d["flag"] == "STALE",
       "H1: a stale AI view adds no events (its guidance is not this quarter's); the export words still decide")
 d = fe.sentiment_for_row(row("Strong", "Optimistic"), {})
@@ -253,7 +276,7 @@ hover = acme.replace("&#10;", "\n")
 check("🐂 Bullish" in acme and "#00C853" in acme, "H5: the export-rated stock shows Bullish in green (its AI view said Negative)")
 check("Decided by: Results Excellent (+2); Management Optimistic (+1) = +3" in hover,
       "H5: the hover says what decided it, with the total")
-check("Outlook (not counted" in hover, "H5: the AI's outlook quote is still shown, marked as not counted")
+check("Outlook: steady" in hover, "H5: the AI's outlook quote is still shown")
 check("Vs last quarter (shown, not counted): Results improving" in hover, "H5: the hover shows the trend")
 check("🐻 Bearish" in zed, "H5: Weak + Bearish shows Bearish")
 q_hover = qux.replace("&#10;", "\n")
