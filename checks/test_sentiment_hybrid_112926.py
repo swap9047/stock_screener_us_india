@@ -196,6 +196,12 @@ for bad in ({**UP, "quote": ""}, {**UP, "category": "routine order"}, {**UP, "ma
             {**UP, "date": "2026-12-05"}):
     d = fe.sentiment_for_row(row("Average", "Optimistic"), view(), {"news_upside": bad}, TODAY)
     check(d["points"] == 1, f"H1b: an unquoted, unlisted, unflagged or future-dated event does not count ({bad})")
+for cat in ev.NEWS_RISK_CATEGORIES:
+    d = fe.sentiment_for_row(row("Strong", "Optimistic"), view(), {"news_risk": {**RISK, "category": cat}}, TODAY)
+    want = 1 if cat in ("plant or operations disruption", "accident, fire or safety incident",
+                        "fraud or accounting irregularities", "debt default or credit-rating downgrade",
+                        "lost major contract or customer") else 2
+    check(d["points"] == want, f"H1b: a '{cat}' risk {'counts -1' if want == 1 else 'stays the Expert Take flag only'}")
 check(fe.sentiment_for_row(row(), view(sentiment="Negative"), {"news_upside": UP}, TODAY)["label"] == "Negative",
       "H1b: on the AI basis (no export words) the AI rule is unchanged")
 

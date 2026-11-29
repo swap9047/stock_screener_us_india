@@ -808,6 +808,16 @@ SENTIMENT_MGMT_POINTS = {"Bullish": 2, "Optimistic": 1, "Neutral": 0, "Cautious"
 SENTIMENT_GUIDANCE_POINTS = 2   # guidance raised / lowered
 SENTIMENT_SIGNAL_POINTS = 1     # outlook, guidance vs consensus, named-firm action, beat / miss
 SENTIMENT_NEWS_POINTS = 1       # a material news event (Expert Take's news step), while under 14 days old
+# The negative events Sentiment counts: big shocks only (owner, 2026-11-29). Expert Take's risk list was built for an
+# FYI flag, and on the day this went live it flagged 43 of the 106 export-rated stocks -- 16 for promoter selling or
+# pledging, 15 for regulatory or legal action -- changing 13 labels. Those stay the Expert Take flag only.
+SENTIMENT_NEWS_RISK_CATEGORIES = (
+    "plant or operations disruption",
+    "accident, fire or safety incident",
+    "fraud or accounting irregularities",
+    "debt default or credit-rating downgrade",
+    "lost major contract or customer",
+)
 SENTIMENT_CUTOFF = 2            # total >= +2 Positive, <= -2 Negative, else Neutral
 # AI views the guard has set aside: their facts are not this quarter's.
 _UNUSABLE_FLAGS = ("STALE", "STALE_QUARTER", "NO_DATA")
@@ -867,14 +877,15 @@ def _news_events(expert_view, today=None):
     """[(points, text, quote)] for the material news events Expert Take's news step recorded and that are still
     active (expert_views.news_upside_active / news_risk_active: dated within EXPERT_NEWS_WINDOW_DAYS, quoted, in a
     listed category). Owner, 2026-11-29: a very large order, a plant shutdown or an accident is a surprise neither
-    export column rates, so it always counts, +/-SENTIMENT_NEWS_POINTS each."""
+    export column rates, so it always counts, +/-SENTIMENT_NEWS_POINTS each -- a negative one only when it is a big
+    shock (SENTIMENT_NEWS_RISK_CATEGORIES); the rest of the risk list stays Expert Take's FYI flag."""
     from expert_views import news_risk_active, news_upside_active
     v = expert_view or {}
     out = []
     up, risk = v.get("news_upside"), v.get("news_risk")
     if news_upside_active(up, today):
         out.append((SENTIMENT_NEWS_POINTS, f"News: {up['category']}, {up['date']}", up.get("quote")))
-    if news_risk_active(risk, today):
+    if news_risk_active(risk, today) and risk.get("category") in SENTIMENT_NEWS_RISK_CATEGORIES:
         out.append((-SENTIMENT_NEWS_POINTS, f"News: {risk['category']}, {risk['date']}", risk.get("quote")))
     return out
 
