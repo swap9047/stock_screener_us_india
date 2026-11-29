@@ -426,7 +426,7 @@ start empty. A change applies at once.
   on 2026-11-29, 6 of its 20 Negatives came from a single cautious quote on quarters with profit up 25-49%.
 - **Cut-off:** +2 or more is Bullish, -2 or less Bearish, anything else Neutral.
 - **Scans:** only those about who owns or trades the shares (owner, 2026-11-29). One in your **Ownership buying**
-  group (institutional influx, insider buying) adds +1 and one in **Ownership selling** (insider selling) takes 1
+  group (institutional or FII/DII buying, insider buying) adds +1 and one in **Ownership selling** (insider selling) takes 1
   off, each at most once (Settings, Scan groups; see Conviction above). A scan in **Growth** adds +1 only when
   Curr Result is blank or Pending, filling the gap (otherwise Curr Result already rates the quarter).
   Price-and-volume screens belong in Strength (Conviction); two-way or price-based screens stay out.
