@@ -393,9 +393,11 @@ retries it.
     Result rates the quarter. "Neutral" or "Average" is a word, so these do not step in then.
   - a material news event from the last 14 days, always (+/-1 each): Expert Take's news search records one
     positive event (a very large order, a capacity addition, a key approval, a transformative deal, a credit
-    upgrade or major debt reduction) and one negative one (a plant shutdown, an accident or fire, regulatory
-    action, fraud, a lost major contract and the rest of its list), each dated and quoted. Neither export column
-    rates such a surprise. The hover quotes it and the tag reads "News ↑" or "News ↓".
+    upgrade or major debt reduction) and one negative one, each dated and quoted. A negative one counts only when
+    it is a big shock: a plant shutdown or disruption, an accident or fire, fraud, a debt default or credit
+    downgrade, a lost major contract. Promoter selling or pledging, regulatory notices, dilution and management
+    exits stay Expert Take's flag only (counted, they docked 43 of 106 stocks on the first day). Neither export
+    column rates such a surprise. The hover quotes it and the tag reads "News ↑" or "News ↓".
   - The profit change is never counted. On 2026-11-29 the outlook agreed with Curr Mgmt on 24 of 47 stocks and a
     beat or miss with Curr Result on 41 of 62, so counting both scored one fact twice.
   Under the job's own weights, one cautious quote (-6) or one downgrade (-3) outvoted a quarter worth at most +2:
