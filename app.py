@@ -5747,6 +5747,10 @@ if st.session_state.refresh_token == 0 and not using_snapshot:
                 "Showing last-known data — click **Refresh Data** to recompute."
             )
     else:
+        # No snapshot at all (a fresh container whose bootstrap had none to download). as_of must still be set:
+        # the sidebar caption below reads it, and leaving it unset raised NameError and stopped the page right
+        # after this warning, so the Refresh Data button the warning points at was the only thing left working.
+        as_of = None
         per_market = {}
         using_snapshot = True
         snapshot_warning = "No data snapshot found. Click **Refresh Data** to load the latest prices."
@@ -5821,7 +5825,7 @@ except Exception:
     short_history_now = {}
 
 source_label = "daily snapshot" if using_snapshot else "live fetch"
-st.sidebar.caption(f"Data as of: {as_of} ({source_label})")
+st.sidebar.caption(f"Data as of: {as_of} ({source_label})" if as_of else "Data as of: no data yet")
 # Age of the snapshot, spelled out. The caption above has always shown the
 # timestamp, but a date three days old reads much like a fresh one at a glance
 # -- which is how a frozen container went unnoticed for three days. An explicit
