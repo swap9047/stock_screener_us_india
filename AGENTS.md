@@ -59,7 +59,7 @@ uses), else dropped. A job flushes at exit (`atexit`, registered by its first co
 has a count only. The dashboard's **Settings · Models → 🔑 Calls per key today** shows the table (`llm_util.key_usage_table`, the
 same as the transcription app's). `checks/test_key_usage_112626.py` and P9 of `checks/test_model_settings_render.py`.
 
-**There is no test framework, but there are checks.** `python3 checks/run_all.py` runs 3420
+**There is no test framework, but there are checks.** `python3 checks/run_all.py` runs 3427
 offline regression checks in ~1.5 min on 4 cores (no secrets, no network, no data files; the suites run in parallel,
 `CHECKS_JOBS` workers, default the CPU count, `CHECKS_JOBS=1` serial, output in sorted order), and
 `.github/workflows/checks.yml` runs them on every push. Anything needing real prices, the
