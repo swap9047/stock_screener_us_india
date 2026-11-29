@@ -4,9 +4,9 @@ The AI rule let one quoted "cautious" line (-6) or one downgrade (-3) outvote a 
 2026-11-29, 11 of its 20 Negatives were stocks the export rated Strong or Excellent with Optimistic or Bullish
 management. The owner's rule ("option C"): Curr Result (Excellent +2, Strong +1, Average / Neutral 0, Weak -1,
 Poor -2) plus Curr Mgmt (Bullish +2, Optimistic +1, Neutral 0, Cautious -1, Bearish / Poor -2) plus the AI
-signals at small weights, never counting one thing twice -- guidance raised / lowered +/-2 and vs a quoted consensus
-+/-1, capped together at +/-2; a named firm's upgrade / downgrade +/-1; the quoted outlook +/-1 only when Curr Mgmt
-has no word, a beat / miss +/-1 only when Curr Result has none; the profit change never; +2 or more Positive, -2
+signals at small weights, never counting one thing twice -- a named firm's upgrade / downgrade +/-1 always; only when
+Curr Mgmt has no word, guidance raised / lowered +/-2 and vs a quoted consensus +/-1 (capped together at +/-2) and
+the quoted outlook +/-1; a beat / miss +/-1 only when Curr Result has none; the profit change never; +2 or more Positive, -2
 or less Negative, else Neutral. A stock with no export word keeps the AI rule. Prev Result / Prev Mgmt are shown,
 never counted.
 
@@ -79,8 +79,11 @@ CASES = [
     ("Weak", "Neutral", {}, "Neutral", -1),
     ("Poor", "Bearish", {}, "Negative", -4),
     ("Neutral", "Poor", {}, "Negative", -2),
-    ("Strong", "Optimistic", {"guidance_change": "lowered"}, "Neutral", 0),
-    ("Average", "Neutral", {"guidance_change": "raised"}, "Positive", 2),
+    # Guidance is part of what Curr Mgmt rates: it counts only when Curr Mgmt has no word ("Neutral" is a word).
+    ("Strong", "Optimistic", {"guidance_change": "lowered"}, "Positive", 2),
+    ("Average", "Neutral", {"guidance_change": "raised"}, "Neutral", 0),
+    ("Strong", None, {"guidance_change": "lowered"}, "Neutral", -1),
+    ("Average", None, {"guidance_change": "raised"}, "Positive", 2),
     ("Excellent", "Neutral", {"analyst_firm": "Acme Securities", "analyst_action": "downgrade"}, "Neutral", 1),
     ("Strong", "Neutral", {"analyst_firm": "Acme Securities", "analyst_action": "upgrade"}, "Positive", 2),
     # An algorithmic rating site is not an analyst (NON_ANALYST_SOURCES), nor is an unnamed one.
@@ -99,26 +102,30 @@ CASES = [
     (None, "Cautious", {"results_vs_estimate": "miss"}, "Negative", -2),
     ("Average", "Optimistic", {"results_vs_estimate": "miss"}, "Neutral", 1),
     # Guidance vs consensus counts +/-1, only with the quoted comparison.
-    ("Strong", "Optimistic", {"guidance_vs_consensus": "below", "guidance_consensus_quote": "guided below the $5 est."}, "Neutral", 1),
-    ("Strong", "Optimistic", {"guidance_vs_consensus": "below"}, "Positive", 2),
+    ("Strong", None, {"guidance_vs_consensus": "below", "guidance_consensus_quote": "guided below the $5 est."}, "Neutral", 0),
+    ("Strong", None, {"guidance_vs_consensus": "below"}, "Neutral", 1),
+    ("Strong", "Optimistic", {"guidance_vs_consensus": "below", "guidance_consensus_quote": "q"}, "Positive", 2),
     # One guidance event counts once: raised / lowered and vs consensus together are capped at +/-2.
-    ("Average", "Neutral", {"guidance_change": "raised", "guidance_vs_consensus": "above",
-                            "guidance_consensus_quote": "q"}, "Positive", 2),
+    ("Average", None, {"guidance_change": "raised", "guidance_vs_consensus": "above",
+                       "guidance_consensus_quote": "q"}, "Positive", 2),
+    ("Excellent", None, {"guidance_change": "lowered", "guidance_vs_consensus": "below",
+                         "guidance_consensus_quote": "q"}, "Neutral", 0),
+    ("Average", None, {"guidance_change": "raised", "guidance_vs_consensus": "below",
+                       "guidance_consensus_quote": "q"}, "Neutral", 1),
     ("Excellent", "Optimistic", {"guidance_change": "lowered", "guidance_vs_consensus": "below",
-                                 "guidance_consensus_quote": "q"}, "Neutral", 1),
-    ("Average", "Neutral", {"guidance_change": "raised", "guidance_vs_consensus": "below",
-                            "guidance_consensus_quote": "q"}, "Neutral", 1),
+                                 "guidance_consensus_quote": "q"}, "Positive", 3),
     # The profit change itself is never counted.
     ("Average", "Neutral", {"profit_yoy_pct": 380.0}, "Neutral", 0),
-    # Everything at once: 2 + 1, guidance -2 (capped from -3), downgrade -1; the outlook and the miss are covered
-    # by the export words = 0.
+    # Everything at once: 2 + 1, downgrade -1; the guidance, the outlook and the miss are covered by the export
+    # words = +2.
     ("Excellent", "Optimistic", {**CAUTIOUS, "guidance_change": "lowered", "guidance_vs_consensus": "below",
                                  "guidance_consensus_quote": "q", "analyst_firm": "Acme Securities",
-                                 "analyst_action": "downgrade", "results_vs_estimate": "miss"}, "Neutral", 0),
+                                 "analyst_action": "downgrade", "results_vs_estimate": "miss"}, "Positive", 2),
     # Pending, an unknown word or a blank adds nothing; the other side still decides.
     ("Pending", "Bullish", {}, "Positive", 2),
     ("Euphoric", "Optimistic", {}, "Neutral", 1),
-    (None, "Cautious", {"guidance_change": "lowered"}, "Negative", -3),
+    (None, "Cautious", {"guidance_change": "lowered"}, "Neutral", -1),
+    ("Weak", None, {"guidance_change": "lowered", **CAUTIOUS}, "Negative", -4),
 ]
 for cr, cm, facts, want, pts in CASES:
     d = fe.sentiment_for_row(row(cr, cm), view(**facts))
@@ -130,13 +137,18 @@ check(d["label"] == "Positive" and d["points"] == 2,
       "H1: one cautious quote no longer outvotes the quarter (the AI rule alone said Negative: -6 + 1 + 1)")
 check(d["drivers"] == ["Results Strong (+1)", "Management Optimistic (+1)"],
       f"H1: the quote and the beat are covered by the export words, so only those two count ({d['drivers']})")
-d = fe.sentiment_for_row(row("Strong", "Optimistic"), view(guidance_change="lowered", guidance_vs_consensus="below",
-                                                          guidance_consensus_quote="q"))
-check(d["drivers"][-1] == "Guidance lowered + below consensus (-2, capped)" and d["points"] == 0,
+d = fe.sentiment_for_row(row("Strong", None), view(guidance_change="lowered", guidance_vs_consensus="below",
+                                                    guidance_consensus_quote="q"))
+check(d["drivers"][-1] == "Guidance lowered + below consensus (-2, capped)" and d["points"] == -1,
       f"H1: the capped guidance is one driver and says so ({d['drivers']})")
 d = fe.sentiment_for_row(row(None, "Optimistic"), view(results_vs_estimate="beat", guidance_change="raised"))
-check(d["drivers"] == ["Management Optimistic (+1)", "Guidance raised (+2)", "Beat consensus estimates (+1)"],
-      f"H1: with Curr Result missing, the beat fills that side ({d['drivers']})")
+check(d["drivers"] == ["Management Optimistic (+1)", "Beat consensus estimates (+1)"],
+      f"H1: with Curr Result missing the beat fills that side; Curr Mgmt covers the guidance ({d['drivers']})")
+d = fe.sentiment_for_row(row("Strong", None), view(guidance_change="raised", analyst_firm="Acme Securities",
+                                                    analyst_action="downgrade", **CAUTIOUS))
+check(d["drivers"] == ["Results Strong (+1)", "Guidance raised (+2)", "Outlook cautious (-1)",
+                       "Downgrade by Acme Securities (-1)"] and d["label"] == "Neutral",
+      f"H1: with Curr Mgmt missing, the guidance and the outlook fill that side; the downgrade always counts ({d['drivers']})")
 d = fe.sentiment_for_row(row("Strong", "Optimistic"), view(as_of=OLD, guidance_change="lowered", **CAUTIOUS))
 check(d["label"] == "Positive" and d["points"] == 2 and d["flag"] == "STALE",
       "H1: a stale AI view adds no events (its guidance is not this quarter's); the export words still decide")

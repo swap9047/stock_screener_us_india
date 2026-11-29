@@ -385,10 +385,10 @@ retries it.
   Average or Neutral 0, Weak -1, Poor -2 (Pending adds nothing). Curr Mgmt is Bullish +2, Optimistic +1,
   Neutral 0, Cautious -1, Bearish or Poor -2.
 - **The job's signals are added at small weights, never counting one thing twice:**
-  - guidance raised or lowered (+/-2) and guidance above or below a quoted consensus (+/-1), the two capped together
-    at +/-2, because they describe one guidance event;
-  - a named firm's upgrade or downgrade (+/-1);
-  - management's quoted outlook (+/-1) only when Curr Mgmt has no word, since Curr Mgmt is management's tone;
+  - a named firm's upgrade or downgrade (+/-1), always: a third party, not the company or the export;
+  - only when Curr Mgmt has no word, since Curr Mgmt rates what management says and guides: guidance raised or
+    lowered (+/-2) and guidance above or below a quoted consensus (+/-1), the two capped together at +/-2 because
+    they describe one guidance event, and management's quoted outlook (+/-1);
   - a beat or miss of a stated consensus (+/-1) only when Curr Result has no word (blank or Pending), since Curr
     Result rates the quarter. "Neutral" or "Average" is a word, so these do not step in then.
   - The profit change is never counted. On 2026-11-29 the outlook agreed with Curr Mgmt on 24 of 47 stocks and a

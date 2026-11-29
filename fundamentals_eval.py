@@ -797,8 +797,9 @@ def _validate_sentiment(view):
 # Optimistic or Bullish management, 6 of them on a single cautious quote. The owner's rule ("option C"): start from the
 # export's Curr Result and Curr Mgmt (stage_analysis.py) and add the signals the AI rule reads, each at a small weight,
 # so a clash between the two lands on Neutral instead of flipping the label -- without counting anything twice: the
-# outlook tone only fills a missing Curr Mgmt, a beat / miss only a missing Curr Result, the two guidance signals
-# together are capped at +/-2, and the profit change is left out (Curr Result rates the quarter). A stock the export has no word for (an
+# outlook tone and the guidance only fill a missing Curr Mgmt (the two guidance signals then capped together at +/-2),
+# a beat / miss only a missing Curr Result, and the profit change is left out (Curr Result rates the quarter). A
+# named firm's upgrade / downgrade is the one AI signal that always counts. A stock the export has no word for (an
 # ETF, a stock not in the upload) keeps the AI rule unchanged. Prev Result / Prev Mgmt are shown as a trend, never
 # counted. Owner's choices, all of them: the combination, the weights below, the AI rule as the fallback, the job
 # kept, the previous quarter shown only, the +/-2 cut-off.
@@ -891,8 +892,10 @@ def sentiment_for_row(row, view):
     # export has no word for it (blank, Pending, unrecognised; "Neutral" is a word). On 2026-11-29 the outlook
     # agreed with Curr Mgmt on 24 of 47 stocks and a beat / miss with Curr Result on 41 of 62, so counting both
     # gave a stock an extra point for being described twice.
+    # Guidance too (owner, the same day): what management guides is part of what Curr Mgmt rates, so guidance
+    # raised / lowered and vs consensus count only when Curr Mgmt has no word, like the outlook.
     signals = [x for x in signals
-               if not (x[2] == "outlook" and m is not None) and not (x[2] == "quarter" and r is not None)]
+               if not (x[2] in ("outlook", "guidance") and m is not None) and not (x[2] == "quarter" and r is not None)]
     # One guidance event counts once: raised / lowered (+/-2) and vs consensus (+/-1) together are capped at
     # +/-SENTIMENT_GUIDANCE_POINTS (owner's cap), so "lowered and below consensus" is -2, not -3.
     guidance = [x for x in signals if x[2] == "guidance"]
