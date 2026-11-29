@@ -402,7 +402,8 @@ json.dump({"order": old_order, "stage_columns_added": True, "stage_vol_added": T
 at = render()
 if run(at, "old layout render"):
     saved = json.load(open("column_prefs.json"))
-    order = saved["order"]
+    # Conviction (2026-11-29) is placed by its own migration (after Expert Take, else at the end); set it aside.
+    order = [k for k in saved["order"] if k != "conviction"]
     sv = order.index("stage_vol")
     rest = [k for k in order if k in old_order]
     check(order[sv + 1:sv + 7] == list(sa.EXPORT_COLUMN_KEYS) and order[-1] == "pct_change_1d" and rest == old_order,

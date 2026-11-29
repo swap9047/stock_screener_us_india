@@ -81,6 +81,7 @@ METRIC_GROUPS = {
         ("tech_uptrend", "Tech Uptrend", "", "1 when the close is above an upward weekly VStop (up for 3+ weeks) and the slow WEMA, on reasonable volume."),
         ("ta_rules", "TA Rules", "", "The weekly EMA flowchart on the last completed week: Maintain/Add, Momentum Fading, Be Cautious, Exit, Bullish Signal or Wait/Watch."),
         ("expert_take", "Expert Take", "", "Accumulate, Hold or Caution, decided in code from Stage Analysis and the TA Rules flowchart (S2 within 3% of the 10W EMA is the buy zone); Pending without a Stage."),
+        ("conviction", "Conviction", "", "High, Medium or Low: how strongly Sentiment and the strength scans (or, without scans, weekly RS near the 52-week high) back the stock. Shown beside Expert Take; never changes its verdict."),
         ("vstop_weekly", "VStop-W", "price", "Weekly volatility stop (ATR stop-and-reverse)."),
         ("vstop_weekly_direction", "VStop Dir", "", "Up or Down."),
         ("vstop_weekly_weeks_since_change", "VStop Weeks Ago", "", "Weeks since the weekly VStop last flipped."),

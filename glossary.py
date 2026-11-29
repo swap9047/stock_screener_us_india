@@ -188,6 +188,15 @@ def column_definitions(settings, labels):
             "'Unknown' (AI rule only) means the view is stale, predates a confirmed earnings report, or had no hard "
             "evidence to stand on -- not that sentiment is neutral."
         ),
+        "Conviction": (
+            "How strongly the business and the market's own screens back the stock: High, Medium or Low. "
+            "Sentiment Positive +1, Negative -1. For a stock the Stage export scanned, the scans you put in the "
+            "Strength / breakout group (Settings, Scan groups): 3-5 of them +1, 6 or more +2. For a stock with no "
+            "scans (US stocks), or before any strength scans are chosen: weekly RS above 0 within 10% of the "
+            "52-week high +1, RS above 10 within 5% of it +2. +2 or more is High, -1 or less Low, else Medium. "
+            "It sits beside Expert Take and never changes its verdict: Expert Take says when (the chart), "
+            "Conviction says how much (e.g. 'Hold · High' is a leader to add on a pullback). Hover for the parts."
+        ),
         "Stage": (
             "Stage Analysis: the current market stage -- S1 Accumulation (sideways, often at the bottom of "
             "a downtrend), S2 Advancing (higher highs and higher lows), S3 Distribution (momentum slows, sideways "

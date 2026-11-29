@@ -189,7 +189,8 @@ if run(at, "old layout render"):
     saved = json.load(open("column_prefs.json"))
     # The fundamentals loop adds its own columns after Sentiment too; the Stage ones go
     # in directly behind Sentiment, ahead of them, and nothing else moves.
-    order = saved["order"]
+    # Conviction (2026-11-29) is placed by its own migration, right after Expert Take; set it aside here.
+    order = [k for k in saved["order"] if k != "conviction"]
     at_s = order.index("fundamentals")
     check(order[at_s + 1:at_s + 5] == ["stage", "stage_mom", "cheat_entry", "pead"]
           and [k for k in order if k not in ("stage", "stage_mom", "cheat_entry", "pead")][:4] == old_order[:4]

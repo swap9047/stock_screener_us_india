@@ -50,6 +50,7 @@ import market_lookup
 import stock_data
 from stage_analysis import apply_stage_to_rows, load_stage_analysis
 from fundamentals_eval import sentiment_for_row
+from conviction import conviction_for_row
 
 # Below this many rows a snapshot is treated as broken, and screener rows missing from it are kept
 # rather than deleted from the database.
@@ -133,8 +134,11 @@ def screener_records(snapshot, expert_views, fundamentals, settings=None, stage=
                 # Sentiment reads the export's Curr Result / Curr Mgmt (2026-11-29) and the verdict is Stage-led
                 # (2026-10-31): recompute both with the upload just attached, not the snapshot's, which was
                 # decided with the copy the last refresh had. Sentiment first: the verdict's reasons show it.
-                detail = sentiment_for_row(row, fundamentals.get(t) or {}, expert_views.get(t))
+                detail = sentiment_for_row(row, fundamentals.get(t) or {}, expert_views.get(t),
+                                           scan_groups=(settings or {}).get("scan_groups"))
                 row["sentiment"] = detail["label"]
+                # Conviction reads that Sentiment and the upload's scans (conviction.py, 2026-11-29).
+                row["conviction"] = conviction_for_row(row, (settings or {}).get("scan_groups"))["label"]
                 row["expert_take"] = expert_take_for_row(row, expert_views.get(t))["verdict"].title()
             detail = detail or row.get("sentiment_detail")
             fundamental = dict(fundamentals.get(t) or {})
