@@ -389,8 +389,12 @@ Conviction says *how much*: "Hold · High" is a leader Expert Take holds because
   10% of the 52-week high +1; RS above 10 and within 5% of it +2.
 - +2 or more is High, -1 or less Low, anything else Medium. Hover the cell for the parts.
 
-**Scan groups** (Settings, item 35): three picks over the scans seen in your uploads -- Strength / breakout
-(Conviction), Ownership buying (+1 to Sentiment) and Ownership selling (-1 from Sentiment). A scan can be in one group
+**Scan groups** (Settings, items 35a-d): four picks over the scans seen in your uploads -- Strength / breakout
+(Conviction), Ownership buying (+1 to Sentiment), Ownership selling (-1 from Sentiment) and Growth (+1 to
+Sentiment, only when Curr Result is blank or Pending). Every scan should sit in one of them or be left out on
+purpose (two-way or price-based screens). The **Scans** cell's hover lists the names under those headings, then
+"Not counted"; **Strength Scans** (after Scan Count) is the number Conviction uses and carries the colours; Scan
+Count is the export's plain total. A scan can be in one group
 only; growth scans and scans that can mean buying or selling are best left out. The code holds no scan names, so all three
 start empty. A change applies at once.
 
@@ -423,8 +427,9 @@ start empty. A change applies at once.
 - **Cut-off:** +2 or more is Bullish, -2 or less Bearish, anything else Neutral.
 - **Scans:** only those about who owns or trades the shares (owner, 2026-11-29). One in your **Ownership buying**
   group (institutional influx, insider buying) adds +1 and one in **Ownership selling** (insider selling) takes 1
-  off, each at most once (Settings, Scan groups; see Conviction above). Price-and-volume "smart money" screens
-  belong in Strength (Conviction); growth scans and two-way or price-based screens stay out.
+  off, each at most once (Settings, Scan groups; see Conviction above). A scan in **Growth** adds +1 only when
+  Curr Result is blank or Pending, filling the gap (otherwise Curr Result already rates the quarter).
+  Price-and-volume screens belong in Strength (Conviction); two-way or price-based screens stay out.
 - **Prev Result / Prev Mgmt** appear in the hover as "improving" or "weakening", never counted.
 - **A stock with no export word** (an ETF, a stock not in the upload) keeps the AI rule below, unchanged.
 - **An AI view the guard sets aside** (stale, unconfirmed quarter, no data) adds no events; the export words

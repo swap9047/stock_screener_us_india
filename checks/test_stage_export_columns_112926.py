@@ -118,8 +118,10 @@ shutil.rmtree(tmp, ignore_errors=True)
 sa.STAGE_ANALYSIS_FILE = "stage_analysis.json"
 
 # --- X3 registry -------------------------------------------------------------------------------------------
-keys = [k for k, _l in sa.COLUMN_DEFS]
-labels = [lbl for _k, lbl in sa.COLUMN_DEFS]
+# Strength Scans (2026-11-29) sits right after Scan Count but is not an export column -- it is derived from the
+# owner's scan groups (checks/test_conviction_112926.py covers it) -- so the export's six are checked without it.
+keys = [k for k, _l in sa.COLUMN_DEFS if k not in sa.DERIVED_KEYS]
+labels = [lbl for k, lbl in sa.COLUMN_DEFS if k not in sa.DERIVED_KEYS]
 i = keys.index("stage_vol")
 check(keys[i + 1:i + 7] == ["scans", "scan_count", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt"]
       and labels[i + 1:i + 7] == ["Scans", "Scan Count", "Curr Result", "Curr Mgmt", "Prev Result", "Prev Mgmt"]
@@ -153,7 +155,8 @@ def grab(names):
     """Exec the named module-level assignments / functions of app.py into a namespace (app.py is a script)."""
     import html as _html
     import pandas as _pd
-    ns = {"html": _html, "pd": _pd, "st": None}
+    from conviction import normalize_groups, grouped_scans
+    ns = {"html": _html, "pd": _pd, "st": None, "normalize_scan_groups": normalize_groups, "grouped_scans": grouped_scans}
     for n in tree.body:
         nm = n.name if isinstance(n, ast.FunctionDef) else next(
             (t.id for t in getattr(n, "targets", []) if isinstance(t, ast.Name)), None)
@@ -193,13 +196,13 @@ import market_lookup  # noqa: E402
 import publish_market  # noqa: E402
 
 cat = market_api.catalog(dict(sd.DEFAULT_SETTINGS))
-stage_cat = [c for c in cat if c["group"] == "stage"]
+stage_cat = [c for c in cat if c["group"] == "stage" and c["field"] not in sa.DERIVED_KEYS]
 check([c["field"] for c in stage_cat][5:11] == list(sa.EXPORT_COLUMN_KEYS)
       and [c["label"] for c in stage_cat][5:11] == ["Scans", "Scan Count", "Curr Result", "Curr Mgmt", "Prev Result", "Prev Mgmt"]
       and all(c["description"] == glossary.column_definitions(dict(sd.DEFAULT_SETTINGS), glossary.ema_col_labels(dict(sd.DEFAULT_SETTINGS)))[c["label"]]
               for c in stage_cat[5:11]),
       "X6: the stage group carries the six, after Stage Vol, under the dashboard's labels and glossary text")
-check(market_lookup.STAGE_FIELDS[5:11] == sa.EXPORT_COLUMN_KEYS,
+check(tuple(f for f in market_lookup.STAGE_FIELDS if f not in sa.DERIVED_KEYS)[5:11] == sa.EXPORT_COLUMN_KEYS,
       "X6: a live recompute keeps the stored six (market_lookup.STAGE_FIELDS follows the group)")
 snap = {"generated_at": "2026-11-29T05:00:00+00:00", "per_market": {"wl1": [
     {"ticker": "ACME.NS", "company_name": "Acme", "last_close": 10.0, "scans": None, "curr_mgmt": None},
@@ -357,6 +360,10 @@ at = render()
 if run(at, "fresh render"):
     html = first_table(at)
     cols = headers(html)
+    # Strength Scans (derived, its own suite) sits after Scan Count: set it aside so the export's six are checked.
+    _ss = next((n for n, h in enumerate(cols) if h.startswith("Strength Scans")), None)
+    _drop = (lambda xs: xs[:_ss] + xs[_ss + 1:]) if _ss is not None else (lambda xs: xs)
+    cols = _drop(cols)
     idx = lambda label: next(n for n, h in enumerate(cols) if h == label or h.startswith(label + " "))
     sv = idx("Stage Vol")
     follow = [re.sub(r"\s+.*$", "", c) if c.startswith(("Scans", "Scan Count")) else c for c in cols[sv + 1:sv + 7]]
@@ -364,7 +371,7 @@ if run(at, "fresh render"):
            for c in cols[sv + 1:sv + 7]]
     check(got == ["Scans", "Scan Count", "Curr Result", "Curr Mgmt", "Prev Result", "Prev Mgmt"],
           f"X5: the six columns follow Stage Vol in the asked order ({got})")
-    acme_c, zed_c, qux_c = row_cells(html, "ACME"), row_cells(html, "ZED"), row_cells(html, "QUX")
+    acme_c, zed_c, qux_c = (_drop(row_cells(html, t)) for t in ("ACME", "ZED", "QUX"))
     six = lambda cells: [shown(c) for c in cells[sv + 1:sv + 7]]
     check(six(acme_c) == ["Scan A, Scan B +2", "4", "Excellent", "Bullish", "Strong", "Optimistic"],
           f"X5: ACME's cells ({six(acme_c)})")
@@ -386,12 +393,13 @@ if run(at, "fresh render"):
     def color_of(cell):
         return css.get(re.search(r'id="(T_\w+_row\d+_col\d+)"', cell).group(1))
 
+    # Scan Count is plain since 2026-11-29 (the colour bands moved to Strength Scans, checked in its own suite).
     check([color_of(c) for c in acme_c[sv + 3:sv + 7]] == ["#1e8449", "#1e8449", "#138d75", "#138d75"]
-          and color_of(acme_c[sv + 2]) == "#138d75",
-          f"X5: ACME: Excellent / Bullish dark green, Strong / Optimistic green, 4 scans green ({[color_of(c) for c in acme_c[sv + 2:sv + 7]]})")
+          and color_of(acme_c[sv + 2]) is None,
+          f"X5: ACME: Excellent / Bullish dark green, Strong / Optimistic green; Scan Count plain ({[color_of(c) for c in acme_c[sv + 2:sv + 7]]})")
     check([color_of(c) for c in zed_c[sv + 3:sv + 7]] == ["#c0392b", "#c0392b", "#7f8c8d", "#d35400"]
-          and color_of(zed_c[sv + 2]) == "#7f8c8d",
-          f"X5: ZED: Poor / Bearish red, Pending grey, Cautious orange, 0 scans grey ({[color_of(c) for c in zed_c[sv + 2:sv + 7]]})")
+          and color_of(zed_c[sv + 2]) is None,
+          f"X5: ZED: Poor / Bearish red, Pending grey, Cautious orange; Scan Count plain ({[color_of(c) for c in zed_c[sv + 2:sv + 7]]})")
     check(all(color_of(c) is None for c in qux_c[sv + 1:sv + 7]), "X5: dashes are not coloured")
     prefs = json.load(open("column_prefs.json"))
     check(prefs.get("stage_export_columns_added") is True, "X5: a fresh install records that the six columns are placed")
@@ -402,8 +410,8 @@ json.dump({"order": old_order, "stage_columns_added": True, "stage_vol_added": T
 at = render()
 if run(at, "old layout render"):
     saved = json.load(open("column_prefs.json"))
-    # Conviction (2026-11-29) is placed by its own migration (after Expert Take, else at the end); set it aside.
-    order = [k for k in saved["order"] if k != "conviction"]
+    # Conviction and Strength Scans (2026-11-29) are placed by their own migrations; set them aside.
+    order = [k for k in saved["order"] if k not in ("conviction", "strength_scans")]
     sv = order.index("stage_vol")
     rest = [k for k in order if k in old_order]
     check(order[sv + 1:sv + 7] == list(sa.EXPORT_COLUMN_KEYS) and order[-1] == "pct_change_1d" and rest == old_order,

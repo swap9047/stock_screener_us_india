@@ -241,7 +241,7 @@ DEFAULT_SETTINGS = {
     # Which of the Stage export's scans count, and how (owner, 2026-11-29; conviction.py): "strength" scans feed
     # Conviction, "flow_buy" (+1) and "bearish" (-1) scans feed Sentiment. Lists of scan names, set in Settings --
     # empty by default because this repo is public and the names come from the uploaded export.
-    "scan_groups": {"strength": [], "flow_buy": [], "bearish": []},
+    "scan_groups": {"strength": [], "flow_buy": [], "bearish": [], "growth": []},
 
     "note_dropdown_options": "",
 
@@ -3057,6 +3057,7 @@ def apply_view_fields_to_rows(rows, fundamentals=None, expert_views=None, intere
         conv = conviction_for_row(row, scan_groups)
         row["conviction"] = conv["label"]
         row["conviction_detail"] = conv
+        row["strength_scans"] = conv["strength_scans"]
         row["expert_take"] = expert_take_for_row(row, view)["verdict"].title()
         row["expert_news_backed"] = "Yes" if expert_view_has_news(view) else "No"
     return rows

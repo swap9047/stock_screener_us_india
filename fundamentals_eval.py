@@ -890,9 +890,10 @@ def _news_events(expert_view, today=None):
     return out
 
 
-def _scan_signals(row, scan_groups):
+def _scan_signals(row, scan_groups, result_known=True):
     """[(points, text)] for the row's money-flow and bearish scans (owner, 2026-11-29): any scan in the owner's
-    flow_buy group +1, any in the bearish group -1, each at most once. The groups are the owner's (settings.json
+    flow_buy group +1, any in the bearish group -1, each at most once; any in the growth group +1 only when Curr
+    Result has no word (`result_known` False). The groups are the owner's (settings.json
     `scan_groups`, edited in Settings; conviction.py) -- no scan name is in this code. Growth scans are left out
     (Curr Result rates the quarter) and strength scans too (they feed Conviction)."""
     from conviction import scans_in_group
@@ -903,6 +904,11 @@ def _scan_signals(row, scan_groups):
     bearish = scans_in_group(row, scan_groups, "bearish")
     if bearish:
         out.append((-1, f"Bearish scan: {', '.join(bearish)}"))
+    # Growth scans rate the quarter, which Curr Result already does: they fill in only when it has no word
+    # (blank, Pending, unrecognised), like the beat / miss (owner, 2026-11-29).
+    growth = scans_in_group(row, scan_groups, "growth") if not result_known else []
+    if growth:
+        out.append((1, f"Growth scan (no Curr Result): {', '.join(growth)}"))
     return out
 
 
@@ -956,7 +962,7 @@ def sentiment_for_row(row, view, expert_view=None, today=None, scan_groups=None)
     parts += [(p, t) for p, t, _k in others]
     news = _news_events(expert_view, today)
     parts += [(p, t) for p, t, _q in news]
-    parts += _scan_signals(row, scan_groups)
+    parts += _scan_signals(row, scan_groups, result_known=r is not None)
     total = sum(p for p, _ in parts)
     label = "Positive" if total >= SENTIMENT_CUTOFF else ("Negative" if total <= -SENTIMENT_CUTOFF else "Neutral")
     drivers = [f"{text[:-len(' (capped)')]} ({p:+d}, capped)" if text.endswith(" (capped)") else f"{text} ({p:+d})"

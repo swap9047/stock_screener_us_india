@@ -138,7 +138,8 @@ def screener_records(snapshot, expert_views, fundamentals, settings=None, stage=
                                            scan_groups=(settings or {}).get("scan_groups"))
                 row["sentiment"] = detail["label"]
                 # Conviction reads that Sentiment and the upload's scans (conviction.py, 2026-11-29).
-                row["conviction"] = conviction_for_row(row, (settings or {}).get("scan_groups"))["label"]
+                _conv = conviction_for_row(row, (settings or {}).get("scan_groups"))
+                row["conviction"], row["strength_scans"] = _conv["label"], _conv["strength_scans"]
                 row["expert_take"] = expert_take_for_row(row, expert_views.get(t))["verdict"].title()
             detail = detail or row.get("sentiment_detail")
             fundamental = dict(fundamentals.get(t) or {})

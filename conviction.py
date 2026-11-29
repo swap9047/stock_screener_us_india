@@ -15,19 +15,24 @@ Points (owner's choices, 2026-11-29):
                     and sat 8.5% under their 52-week high; those with none, -3 and 25%).
   Grade             +2 or more High, -1 or less Low, else Medium.
 
-The scan GROUPS are the owner's, kept in settings.json (`scan_groups`: strength / flow_buy / bearish, each a list of
-scan names) and edited in Settings. No scan name is written here: this repo is public, and the names come from the
+The scan GROUPS are the owner's, kept in settings.json (`scan_groups`: strength / flow_buy / bearish / growth, each a
+list of scan names) and edited in Settings. flow_buy (+1), bearish (-1) and growth (+1, only when Curr Result has no
+word) count in Sentiment (fundamentals_eval._scan_signals). No scan name is written here: this repo is public, and the names come from the
 uploaded export. Until a strength group is set, every stock uses the price proxy.
 
 Stdlib only, and its own module: an edit in stock_data.py marks the stored snapshot stale (its code fingerprint).
 """
 
-SCAN_GROUP_KEYS = ("strength", "flow_buy", "bearish")
+SCAN_GROUP_KEYS = ("strength", "flow_buy", "bearish", "growth")
 # The owner's use (2026-11-29): Sentiment counts only scans about who owns or trades the shares -- institutional
 # buying and insider buying (+1), insider selling (-1); price-and-volume "smart money" screens go to Strength.
 SCAN_GROUP_LABELS = {"strength": "Strength / breakout (Conviction)",
                      "flow_buy": "Ownership buying: institutions, insiders (Sentiment +1)",
-                     "bearish": "Ownership selling: insiders (Sentiment -1)"}
+                     "bearish": "Ownership selling: insiders (Sentiment -1)",
+                     "growth": "Growth: fills a missing Curr Result (Sentiment +1)"}
+# The Scans cell's hover lists the names under these headings, in this order (plus "Not counted").
+SCAN_GROUP_SHORT = {"strength": "Strength", "flow_buy": "Ownership buying", "bearish": "Ownership selling",
+                    "growth": "Growth"}
 CONVICTION_VALUES = ["High", "Medium", "Low"]          # best-first, as every categorical is declared
 STRENGTH_ONE, STRENGTH_TWO = 3, 6                       # strength scans for +1 / +2
 PROXY_ONE = (0.0, 10.0)                                 # (weekly RS above, within % of the 52-week high) for +1
@@ -36,9 +41,9 @@ HIGH_AT, LOW_AT = 2, -1
 
 
 def normalize_groups(groups):
-    """{key: [name, ...]} for the three groups, from whatever settings.json holds (missing, None, junk -> empty).
+    """{key: [name, ...]} for the four groups, from whatever settings.json holds (missing, None, junk -> empty).
     Names are compared case-insensitively and trimmed; a name listed in two groups counts in the first only
-    (strength, then flow_buy, then bearish), so one scan never counts twice."""
+    (strength, flow_buy, bearish, growth), so one scan never counts twice."""
     out, seen = {k: [] for k in SCAN_GROUP_KEYS}, set()
     groups = groups if isinstance(groups, dict) else {}
     for key in SCAN_GROUP_KEYS:
@@ -55,6 +60,32 @@ def scans_in_group(row, groups, key):
     """The row's scans that are in group `key`, in the order the export wrote them."""
     wanted = {n.lower() for n in normalize_groups(groups)[key]}
     return [s for s in ((row or {}).get("scans") or []) if isinstance(s, str) and s.strip().lower() in wanted]
+
+
+def strength_scan_count(row, groups):
+    """How many of the row's scans are strength scans -- the Strength Scans column and what Conviction counts --
+    or None when the stock was not scanned or no strength scan is chosen yet (so a blank never reads as 0)."""
+    groups = normalize_groups(groups)
+    if (row or {}).get("scan_count") is None or not groups["strength"]:
+        return None
+    return len(scans_in_group(row, groups, "strength"))
+
+
+def grouped_scans(row, groups):
+    """[(heading, [names])] for the Scans cell's hover: each group in SCAN_GROUP_KEYS order, then "Not counted";
+    empty headings left out."""
+    groups = normalize_groups(groups)
+    names = [s for s in ((row or {}).get("scans") or []) if isinstance(s, str)]
+    out, used = [], set()
+    for key in SCAN_GROUP_KEYS:
+        mine = scans_in_group(row, groups, key)
+        used.update(s.lower() for s in mine)
+        if mine:
+            out.append((SCAN_GROUP_SHORT[key], mine))
+    rest = [s for s in names if s.lower() not in used]
+    if rest:
+        out.append(("Not counted", rest))
+    return out
 
 
 def _num(x):
@@ -92,4 +123,5 @@ def conviction_for_row(row, groups=None):
             points += p
             reasons.append(f"Weekly RS {rs:+.1f}, {dist:.1f}% under the 52-week high ({p:+d})")
     label = "High" if points >= HIGH_AT else ("Low" if points <= LOW_AT else "Medium")
-    return {"label": label, "points": points, "reasons": reasons, "basis": basis}
+    return {"label": label, "points": points, "reasons": reasons, "basis": basis,
+            "strength_scans": strength_scan_count(row, groups)}

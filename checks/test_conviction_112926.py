@@ -100,10 +100,11 @@ check(cv.CONVICTION_VALUES == ["High", "Medium", "Low"], "C1: the grades, best f
 # --- C2 the groups ------------------------------------------------------------------------------------------
 n = cv.normalize_groups({"strength": [" Scan A ", "scan a", "", "Scan B"], "flow_buy": ["SCAN B", "Flow X"],
                          "bearish": "junk", "other": ["Q"]})
-check(n == {"strength": ["Scan A", "Scan B"], "flow_buy": ["Flow X"], "bearish": []},
+check(n == {"strength": ["Scan A", "Scan B"], "flow_buy": ["Flow X"], "bearish": [], "growth": []},
       f"C2: groups are trimmed, de-duplicated case-insensitively, one group per scan, junk ignored ({n})")
-check(cv.normalize_groups(None) == {"strength": [], "flow_buy": [], "bearish": []}, "C2: nothing set is three empty groups")
-check(sd.DEFAULT_SETTINGS["scan_groups"] == {"strength": [], "flow_buy": [], "bearish": []},
+check(cv.normalize_groups(None) == {"strength": [], "flow_buy": [], "bearish": [], "growth": []},
+      "C2: nothing set is four empty groups")
+check(sd.DEFAULT_SETTINGS["scan_groups"] == {"strength": [], "flow_buy": [], "bearish": [], "growth": []},
       "C2: the default groups are empty (no scan name in the public code)")
 check("scan_groups" not in sd.calc_settings(dict(sd.DEFAULT_SETTINGS)),
       "C2: the groups are not a calculation setting (editing them never marks the snapshot out of date)")
@@ -138,6 +139,19 @@ d = fe.sentiment_for_row({"scans": ["Flow X"], "scan_count": 1}, {**VIEW, "senti
 check(d["basis"] == "ai" and d["label"] == fe._validate_sentiment({**VIEW, "sentiment": "Negative"})[0],
       "C3: no export words keeps the AI rule unchanged")
 
+# Growth scans fill a missing Curr Result only (owner, 2026-11-29).
+GG = {**GROUPS, "growth": ["Growth Z"]}
+d = fe.sentiment_for_row(srow(["Growth Z"], "Pending", "Optimistic"), VIEW, scan_groups=GG)
+check(d["points"] == 2 and d["drivers"][-1] == "Growth scan (no Curr Result): Growth Z (+1)",
+      f"C3: a growth scan fills a Pending Curr Result (+1) ({d['drivers']})")
+d = fe.sentiment_for_row(srow(["Growth Z"], None, "Optimistic"), VIEW, scan_groups=GG)
+check(d["points"] == 2, "C3: ...and a blank one")
+d = fe.sentiment_for_row(srow(["Growth Z"], "Strong", "Optimistic"), VIEW, scan_groups=GG)
+check(d["points"] == 2 and not any("Growth" in x for x in d["drivers"]),
+      "C3: with a Curr Result word the growth scan does not count (it would count the quarter twice)")
+d = fe.sentiment_for_row(srow(["Growth Z"], "Average", "Neutral"), VIEW, scan_groups=GG)
+check(d["points"] == 0, "C3: 'Average' is a word too")
+
 # --- C4 wired in --------------------------------------------------------------------------------------------
 stage = {"meta": {}, "tickers": {
     "ACME.NS": {"stage": "S2 Advancing", "curr_result": "Excellent", "curr_mgmt": "Optimistic",
@@ -151,7 +165,19 @@ by = {r["ticker"]: r for r in rows}
 check(by["ACME.NS"]["conviction"] == "High" and by["ZED.NS"]["conviction"] == "Low" and by["QUX"]["conviction"] == "High",
       f"C4: rows carry the grade ({[(r['ticker'], r['conviction']) for r in rows]})")
 check(by["ACME.NS"]["conviction_detail"]["points"] == 3, "C4: ...and its parts")
+check((by["ACME.NS"]["strength_scans"], by["ZED.NS"]["strength_scans"], by["QUX"]["strength_scans"]) == (6, 0, None),
+      "C4: Strength Scans is the count of strength scans (0 when scanned with none, blank when not scanned)")
+rows_ng = [{"ticker": "ACME.NS", "last_close": 10.0}]
+sd.apply_view_fields_to_rows(rows_ng, {}, {}, set(), stage, scan_groups={})
+check(rows_ng[0]["strength_scans"] is None, "C4: ...and blank before any strength scan is chosen")
+check(cv.grouped_scans({"scans": ["Scan A", "Flow X", "Growth Z", "Other", "Bear Y"]}, GG)
+      == [("Strength", ["Scan A"]), ("Ownership buying", ["Flow X"]), ("Ownership selling", ["Bear Y"]),
+          ("Growth", ["Growth Z"]), ("Not counted", ["Other"])],
+      "C4: the Scans hover groups names in the Settings groups' order, then the rest as Not counted")
+
 metrics = sd.get_filterable_metrics(dict(sd.DEFAULT_SETTINGS))
+check(metrics.get("Strength Scans") == "strength_scans" and "strength_scans" not in filters.CATEGORICAL_METRICS,
+      "C4: Strength Scans is a numeric filter and alert metric")
 check(metrics.get("Conviction") == "conviction" and filters.CATEGORICAL_METRICS["conviction"] == cv.CONVICTION_VALUES,
       "C4: Conviction is a dropdown filter and alert metric, best first")
 cond = {"metric_a": "conviction", "operator": "in", "compare_type": "value", "value": ["High"]}
@@ -280,14 +306,24 @@ check(">High<" in acme.replace("</summary>", "<") or "High</summary>" in acme, f
 check("6 strength scan(s) (+2)" in acme.replace("&#10;", "\n"), "C5: the hover lists the parts")
 check(color_of(acme) == "#1e8449" and color_of(zed) == "#c0392b", f"C5: High green, Low red ({color_of(acme)}, {color_of(zed)})")
 check(json.load(open("column_prefs.json")).get("conviction_added") is True, "C5: the placement is recorded")
+i_sc = next((i for i, h in enumerate(heads) if h.startswith("Scan Count")), None)
+check(i_sc is not None and heads[i_sc + 1].startswith("Strength Scans"), "C5: Strength Scans follows Scan Count")
+ss_a, ss_z = cell("ACME.NS", (i_sc or 0) + 1), cell("ZED.NS", (i_sc or 0) + 1)
+check(">6<" in ss_a and color_of(ss_a) == "#1e8449" and ">0<" in ss_z and color_of(ss_z) == "#7f8c8d"
+      and color_of(cell("ACME.NS", i_sc)) is None,
+      f"C5: Strength Scans carries the bands (6 dark green, 0 grey); Scan Count is plain ({color_of(ss_a)}, {color_of(ss_z)})")
+sc_cell = cell("ACME.NS", i_sc - 1).replace("&#10;", "\n") if i_sc else ""
+check("Strength: Scan A, Scan B" in sc_cell, f"C5: the Scans hover is grouped ({sc_cell[:200]})")
 
-old_order = ["company_name", "expert_take", "trend", "pct_change_1d"]
+old_order = ["company_name", "expert_take", "trend", "scans", "scan_count", "pct_change_1d"]
 json.dump({"order": old_order, "stage_columns_added": True, "stage_vol_added": True,
            "stage_export_columns_added": True}, open("column_prefs.json", "w"))
 at = render()
 order = json.load(open("column_prefs.json"))["order"]
 check(order[:3] == ["company_name", "expert_take", "conviction"] and order.count("conviction") == 1,
       f"C5: a layout saved before it gets Conviction once, right after Expert Take ({order[:6]})")
+check(order[order.index("scan_count") + 1] == "strength_scans" and order.count("strength_scans") == 1,
+      f"C5: ...and Strength Scans once, right after Scan Count ({order})")
 picker = next(m for m in at.sidebar.multiselect if m.label == "Columns to show")
 picker.set_value([v for v in picker.value if v != "Conviction"])
 at.run()
@@ -296,6 +332,7 @@ check("conviction" not in json.load(open("column_prefs.json"))["order"], "C5: hi
 
 app_src = open(os.path.join(APP, "app.py")).read()
 check("set_scan_group_" in app_src and '"scan_groups": normalize_scan_groups(scan_group_picks)' in app_src
+      and "35{'abcd'[_i]}" in app_src
       and "A scan can be in one group only" in app_src,
       "C5: the Settings dialog has the Scan groups panel, saves it, and refuses a scan in two groups")
 

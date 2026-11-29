@@ -99,6 +99,7 @@ METRIC_GROUPS = {
         # India rows only: a US row has no scans and no count (blank, never 0); the four words may be blank.
         ("scans", "Scans", "", "The screening scans the stock passed in the export, as a list of names."),
         ("scan_count", "Scan Count", "", "How many of those scans it passed (0 = none; blank = not scanned, e.g. a US stock)."),
+        ("strength_scans", "Strength Scans", "", "How many of its scans are relative-strength, breakout or volume screens -- what Conviction counts (blank when not scanned)."),
         ("curr_result", "Curr Result", "", "The latest quarter's results: Excellent, Strong, Average, Neutral, Weak, Poor or Pending."),
         ("curr_mgmt", "Curr Mgmt", "", "Management's tone on the latest quarter: Bullish, Optimistic, Neutral, Cautious, Bearish or Poor."),
         ("prev_result", "Prev Result", "", "The quarter before's results, on the same scale as Curr Result."),

@@ -161,7 +161,7 @@ from stage_analysis import (
     DEFAULT_HIDDEN_LABELS as STAGE_HIDDEN_LABELS,
 )
 from conviction import (
-    normalize_groups as normalize_scan_groups, SCAN_GROUP_KEYS, SCAN_GROUP_LABELS,
+    normalize_groups as normalize_scan_groups, SCAN_GROUP_KEYS, SCAN_GROUP_LABELS, grouped_scans,
 )
 from fundamentals_eval import (
     load_fundamentals, save_fundamentals, SENTIMENT_STALE_DAYS,
@@ -708,14 +708,20 @@ def scan_count_style(value):
     return ""
 
 
-def scans_cell(row):
+def scans_cell(row, groups=None):
     """The Scans cell: the first two scan names and "+N" for the rest, the whole list on hover (and in the
-    click-to-open body for touch). A ticker the upload gives no scans shows a dash."""
+    click-to-open body for touch), grouped the way Settings' Scan groups count them (conviction.grouped_scans:
+    Strength, Ownership buying / selling, Growth, then Not counted) once any group is set. A ticker the upload
+    gives no scans shows a dash."""
     names = row.get("scans") or []
     if not names:
         return "—"
     shown = ", ".join(names[:2]) + (f" +{len(names) - 2}" if len(names) > 2 else "")
-    tip = f"{len(names)} scan(s) passed:\n" + "\n".join(f"• {n}" for n in names)
+    if any(normalize_scan_groups(groups).values()):
+        tip = f"{len(names)} scan(s) passed:" + "".join(
+            f"\n{heading}: {', '.join(found)}" for heading, found in grouped_scans(row, groups))
+    else:
+        tip = f"{len(names)} scan(s) passed:\n" + "\n".join(f"• {n}" for n in names)
     return with_tooltip(shown, tip, nowrap=True)
 
 
@@ -801,7 +807,9 @@ def style_row(row, ema_labels):
             color = RESULT_COLORS.get(val)
             if color:
                 styles[i] = f"color:{color};font-weight:600"
-        elif col == "Scan Count":
+        elif col == "Strength Scans":
+            # The colour bands moved here from Scan Count (2026-11-29): this is the count Conviction uses; Scan
+            # Count is the export's plain total, growth and ownership scans included.
             styles[i] = scan_count_style(val)
         elif col in ("CE", "PEAD") and val in ("Yes", "Strong"):
             styles[i] = "color:#1e8449;font-weight:700"
@@ -1219,7 +1227,7 @@ REL_PCT_COLS = ["1D Ret vs Index", "1W Ret vs Index", "1M Ret vs Index", "6M Ret
 # no sense either.
 DIST_PCT_COLS = ["26WH Distance", "52WH Distance", "Overhead Supply", "5Y High Distance"]
 # A count of trading days, not a price or a ratio -- whole numbers only.
-COUNT_COLS = ["Breakout Window", "52W High Age", "Stage Weeks", "Scan Count"]
+COUNT_COLS = ["Breakout Window", "52W High Age", "Stage Weeks", "Scan Count", "Strength Scans"]
 # Stored as a raw ratio (e.g. 0.85), unlike PCT_COLS' ROE %/ROCE % which are
 # pre-multiplied by 100 at computation time (stock_data.py) -- formatted here
 # with Python's native "%" presentation type so the display multiplies by
@@ -1705,9 +1713,10 @@ def settings_dialog():
     st.caption("Pick which of the Stage export's scans count. **Strength / breakout** scans -- relative strength, "
                "breakouts, price-and-volume screens -- raise Conviction (3-5 of them +1, 6 or more +2); until you pick "
                "any, Conviction uses weekly RS and the 52-week high instead. **Ownership buying** (institutions or "
-               "insiders buying) adds +1 to Sentiment and **Ownership selling** (insiders selling) takes 1 off. Growth "
-               "scans (Curr Result already rates the quarter) and scans that can mean buying or selling are best left "
-               "out. A scan can be in one group only. Applies at once; no refresh needed.")
+               "insiders buying) adds +1 to Sentiment and **Ownership selling** (insiders selling) takes 1 off. "
+               "**Growth** scans add +1 to Sentiment only when Curr Result is blank or Pending (otherwise Curr Result "
+               "already rates the quarter). Scans that can mean buying or selling are best left out. A scan can be in "
+               "one group only. Applies at once; no refresh needed.")
     _saved_groups = normalize_scan_groups(settings.get("scan_groups"))
     _seen_scans = sorted({s for _v in (load_stage_analysis().get("tickers") or {}).values()
                           for s in ((_v or {}).get("scans") or []) if isinstance(s, str) and s.strip()}
@@ -1715,7 +1724,7 @@ def settings_dialog():
     if not _seen_scans:
         st.info("No scans in the uploaded Stage Analysis yet -- upload an export that has the Scans column first.")
     scan_group_picks = {
-        _k: st.multiselect(f"35{'abc'[_i]}. {SCAN_GROUP_LABELS[_k]}", _seen_scans, default=_saved_groups[_k],
+        _k: st.multiselect(f"35{'abcd'[_i]}. {SCAN_GROUP_LABELS[_k]}", _seen_scans, default=_saved_groups[_k],
                            key=f"set_scan_group_{_k}")
         for _i, _k in enumerate(SCAN_GROUP_KEYS)}
 
@@ -3360,6 +3369,17 @@ def render_shared_column_picker(labels, active_market=None, active_market_label=
                     at += 1
             _prefs_now["order"] = order
             _prefs_now["stage_export_columns_added"] = True
+            atomic_write_json(COLUMN_PREFS_FILE, _prefs_now)
+
+        # Strength Scans (2026-11-29): placed once, right after Scan Count (else after Scans, else at the end), and
+        # recorded, so a layout saved before it gets it and hiding it afterwards sticks.
+        if not _prefs_now.get("strength_scans_added"):
+            order = st.session_state[SHARED_ORDER_KEY]
+            if "strength_scans" in label_by_key and "strength_scans" not in order:
+                _anchor = next((k for k in ("scan_count", "scans") if k in order), None)
+                order.insert(order.index(_anchor) + 1 if _anchor else len(order), "strength_scans")
+            _prefs_now["order"] = order
+            _prefs_now["strength_scans_added"] = True
             atomic_write_json(COLUMN_PREFS_FILE, _prefs_now)
 
         # Conviction (2026-11-29): placed once, right after Expert Take (else at the end), and recorded, so a
@@ -5307,7 +5327,8 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
         for _stage_key in ("stage_mom", "cheat_entry", "pead", "stage_vol", "stage_prev", "stage_conf",
                            "curr_result", "curr_mgmt", "prev_result", "prev_mgmt"):
             raw_df[_stage_key] = [r.get(_stage_key) or "—" for r in filtered]
-        raw_df["scans"] = [scans_cell(r) for r in filtered]
+        _scan_groups_now = settings.get("scan_groups")
+        raw_df["scans"] = [scans_cell(r, _scan_groups_now) for r in filtered]
         # Conviction (conviction.py): the grade, with what made it on hover.
         raw_df["conviction"] = [
             with_tooltip(r.get("conviction") or "—",
