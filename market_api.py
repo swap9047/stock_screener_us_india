@@ -162,7 +162,7 @@ METRIC_GROUPS = {
         ("tech_uptrend_why", "Tech Uptrend: why", "", "Each requirement of Tech Uptrend, passed or failed, with the numbers."),
         ("ta_rules_why", "TA Rules: why", "", "The path taken through the weekly EMA flowchart on the last completed week, with the numbers each step was decided on."),
         ("volume_trend_why", "Vol Trend: why", "", "The 10-day vs 100-day median volume ratio against the Exploding and Declining thresholds."),
-        ("expert_take_why", "Expert Take: why", "", "What decided the Expert Take verdict (Stage, TA Rules, the 10W EMA distance; Stage Mom in S1), and any news FYI, and a news event that lowered it, if any."),
+        ("expert_take_why", "Expert Take: why", "", "What decided the Expert Take verdict (Stage, TA Rules, the 10W EMA distance; Stage Mom in S1), the context it did not count (Sentiment, Conviction, CE, PEAD), and any news FYI (news never changes the verdict)."),
     ]),
 }
 # Catalog fields whose glossary entry (glossary.column_definitions, keyed by column label) is under
