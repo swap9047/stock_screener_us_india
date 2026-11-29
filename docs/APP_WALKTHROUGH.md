@@ -390,7 +390,7 @@ Conviction says *how much*: "Hold · High" is a leader Expert Take holds because
 - +2 or more is High, -1 or less Low, anything else Medium. Hover the cell for the parts.
 
 **Scan groups** (Settings, item 35): three picks over the scans seen in your uploads -- Strength / breakout
-(Conviction), Money flow buying (+1 to Sentiment) and Bearish (-1 from Sentiment). A scan can be in one group
+(Conviction), Ownership buying (+1 to Sentiment) and Ownership selling (-1 from Sentiment). A scan can be in one group
 only; growth scans and scans that can mean buying or selling are best left out. The code holds no scan names, so all three
 start empty. A change applies at once.
 
@@ -421,8 +421,10 @@ start empty. A change applies at once.
   Under the job's own weights, one cautious quote (-6) or one downgrade (-3) outvoted a quarter worth at most +2:
   on 2026-11-29, 6 of its 20 Negatives came from a single cautious quote on quarters with profit up 25-49%.
 - **Cut-off:** +2 or more is Bullish, -2 or less Bearish, anything else Neutral.
-- **Scans:** one in your Money flow (buying) group adds +1 and one in your Bearish group takes 1 off, each at
-  most once (Settings, Scan groups; see Conviction above).
+- **Scans:** only those about who owns or trades the shares (owner, 2026-11-29). One in your **Ownership buying**
+  group (institutional influx, insider buying) adds +1 and one in **Ownership selling** (insider selling) takes 1
+  off, each at most once (Settings, Scan groups; see Conviction above). Price-and-volume "smart money" screens
+  belong in Strength (Conviction); growth scans and two-way or price-based screens stay out.
 - **Prev Result / Prev Mgmt** appear in the hover as "improving" or "weakening", never counted.
 - **A stock with no export word** (an ETF, a stock not in the upload) keeps the AI rule below, unchanged.
 - **An AI view the guard sets aside** (stale, unconfirmed quarter, no data) adds no events; the export words

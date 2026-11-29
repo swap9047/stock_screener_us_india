@@ -23,7 +23,11 @@ Stdlib only, and its own module: an edit in stock_data.py marks the stored snaps
 """
 
 SCAN_GROUP_KEYS = ("strength", "flow_buy", "bearish")
-SCAN_GROUP_LABELS = {"strength": "Strength / breakout", "flow_buy": "Money flow (buying)", "bearish": "Bearish"}
+# The owner's use (2026-11-29): Sentiment counts only scans about who owns or trades the shares -- institutional
+# buying and insider buying (+1), insider selling (-1); price-and-volume "smart money" screens go to Strength.
+SCAN_GROUP_LABELS = {"strength": "Strength / breakout (Conviction)",
+                     "flow_buy": "Ownership buying: institutions, insiders (Sentiment +1)",
+                     "bearish": "Ownership selling: insiders (Sentiment -1)"}
 CONVICTION_VALUES = ["High", "Medium", "Low"]          # best-first, as every categorical is declared
 STRENGTH_ONE, STRENGTH_TWO = 3, 6                       # strength scans for +1 / +2
 PROXY_ONE = (0.0, 10.0)                                 # (weekly RS above, within % of the 52-week high) for +1

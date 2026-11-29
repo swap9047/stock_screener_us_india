@@ -1702,11 +1702,12 @@ def settings_dialog():
     # Scan groups (owner, 2026-11-29; conviction.py): which of the export's scans count, and how. The names come
     # from the uploads, never from the code (this repo is public), so every group starts empty.
     st.markdown("**Scan groups** (Conviction and Sentiment)")
-    st.caption("Pick which of the Stage export's scans count. **Strength / breakout** scans raise Conviction "
-               "(3-5 of them +1, 6 or more +2); until you pick any, Conviction uses weekly RS and the 52-week high "
-               "instead. **Money flow (buying)** adds +1 to Sentiment and **Bearish** takes 1 off it. Growth scans "
-               "and scans that can mean buying or selling are best left out: Curr Result already rates the quarter. "
-               "A scan can be in one group only. Applies at once; no refresh needed.")
+    st.caption("Pick which of the Stage export's scans count. **Strength / breakout** scans -- relative strength, "
+               "breakouts, price-and-volume screens -- raise Conviction (3-5 of them +1, 6 or more +2); until you pick "
+               "any, Conviction uses weekly RS and the 52-week high instead. **Ownership buying** (institutions or "
+               "insiders buying) adds +1 to Sentiment and **Ownership selling** (insiders selling) takes 1 off. Growth "
+               "scans (Curr Result already rates the quarter) and scans that can mean buying or selling are best left "
+               "out. A scan can be in one group only. Applies at once; no refresh needed.")
     _saved_groups = normalize_scan_groups(settings.get("scan_groups"))
     _seen_scans = sorted({s for _v in (load_stage_analysis().get("tickers") or {}).values()
                           for s in ((_v or {}).get("scans") or []) if isinstance(s, str) and s.strip()}
