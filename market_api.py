@@ -172,7 +172,7 @@ GLOSSARY_LABELS = {"last_close": "Last"}
 # The screener's AI write-ups, from expert_views.json and fundamentals.json. Published for the
 # screener's own tickers only (the library-only ones have no write-up).
 AI_EXPERT_FIELDS = ("headline", "technical_summary", "catalyst_summary", "actionable_take", "verdict", "as_of")
-AI_SENTIMENT_FIELDS = ("sentiment", "sentiment_drivers", "sentiment_basis", "sentiment_trend", "reasoning", "earnings_summary", "future_guidance",
+AI_SENTIMENT_FIELDS = ("sentiment", "sentiment_drivers", "sentiment_basis", "sentiment_trend", "reasoning_note", "ai_rule_sentiment", "reasoning", "earnings_summary", "future_guidance",
                        "outlook_tone", "outlook_quote", "guidance_change", "analyst_action", "analyst_firm",
                        "profit_yoy_pct", "revenue_yoy_pct", "results_vs_estimate", "earnings_report_date", "as_of")
 AI_GROUP = "ai_views"
@@ -201,7 +201,10 @@ def catalog(settings=None):
     out.append({"field": AI_GROUP, "group": AI_GROUP, "label": "Expert Take and Sentiment write-ups", "unit": "",
                 "description": "The screener's nightly AI write-ups: Expert Take (headline, technical and catalyst "
                                "summaries, trade plan) and Sentiment (earnings, guidance, outlook, analyst actions). "
-                               "Screener tickers only.", "ord": len(out)})
+                               "Sentiment's label is sentiment, decided as sentiment_basis and sentiment_drivers say; "
+                               "its reasoning is the AI rule's own case, and when that rule reached another label "
+                               "(ai_rule_sentiment) reasoning_note says so -- report the label, not the reasoning's "
+                               "verdict. Screener tickers only.", "ord": len(out)})
     return out
 
 

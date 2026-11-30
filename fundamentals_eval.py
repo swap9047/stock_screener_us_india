@@ -935,7 +935,7 @@ def sentiment_for_row(row, view, expert_view=None, today=None, scan_groups=None)
     if r is None and m is None:
         drivers = list((view or {}).get("sentiment_drivers") or []) if flag not in _UNUSABLE_FLAGS else []
         return {"label": ai_label, "basis": "ai", "drivers": drivers, "trend": trend, "points": None, "flag": flag,
-                "news": []}
+                "news": [], "ai_label": ai_label}
     parts = []
     if r is not None:
         parts.append((r, f"Results {result}"))
@@ -969,7 +969,23 @@ def sentiment_for_row(row, view, expert_view=None, today=None, scan_groups=None)
     drivers = [f"{text[:-len(' (capped)')]} ({p:+d}, capped)" if text.endswith(" (capped)") else f"{text} ({p:+d})"
                for p, text in parts]
     return {"label": label, "basis": "export", "drivers": drivers, "trend": trend, "points": total, "flag": flag,
-            "news": [{"text": t, "points": p, "quote": q} for p, t, q in news]}
+            "news": [{"text": t, "points": p, "quote": q} for p, t, q in news], "ai_label": ai_label}
+
+
+def reasoning_note(detail):
+    """The words to put before the AI view's reasoning when that reasoning argues for another label (owner, 2026-11-29):
+    the write-up is the AI rule's own case (score_sentiment, e.g. "Negative because guidance came in below consensus"),
+    while on the export basis the label is Curr Result + Curr Mgmt plus the small signals -- shown together, the hover and
+    Claude chat read as a contradiction. None when the two agree, on the AI basis (the reasoning IS the rule there), or
+    when the guard set the view aside (sentiment_flag_note says so already)."""
+    d = detail or {}
+    own = d.get("ai_label")
+    if d.get("basis") != "export" or own not in ("Positive", "Negative", "Neutral") or own == d.get("label"):
+        return None
+    if d.get("flag") in _UNUSABLE_FLAGS:
+        return None
+    return (f"AI write-up -- its own call was {own}, under the AI-only rule; not used for this label, which the "
+            f"results and management words decide (see Decided by)")
 
 def build_sentiment_prompt(company_name, ticker, news_text, threshold=PROFIT_YOY_THRESHOLD_PCT,
                            alone_up=PROFIT_ALONE_UP_PCT, alone_down=PROFIT_ALONE_DOWN_PCT):

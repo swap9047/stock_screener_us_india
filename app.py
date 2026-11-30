@@ -166,7 +166,7 @@ from conviction import (
 from fundamentals_eval import (
     load_fundamentals, save_fundamentals, SENTIMENT_STALE_DAYS,
     analyze_single_ticker_sentiment, _is_valid_view as _is_valid_sentiment_view,
-    evidence_tag, sentiment_for_row,
+    evidence_tag, sentiment_for_row, reasoning_note,
 )
 from custom_columns import (
     load_custom_columns, save_custom_columns, validate_formula, column_key, custom_column_name_error,
@@ -1128,6 +1128,8 @@ def build_ai_review_payload(
             for lbl, fld in (("Earnings", "earnings_summary"), ("Guidance", "future_guidance"),
                              ("Management outlook", "outlook_quote"),
                              ("Analyst Coverage", "analyst_coverage"), ("Reasoning", "reasoning")):
+                if fld == "reasoning" and reasoning_note(_sd):
+                    lbl = f"Reasoning ({reasoning_note(_sd)})"
                 if v.get(fld):
                     val = f"{v['outlook_tone']} — {v[fld]}" if fld == "outlook_quote" and v.get("outlook_tone") else v[fld]
                     out.append(f"- {lbl}: {val}")
@@ -5320,9 +5322,13 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
                 _ctx.append(f"{v['results_vs_estimate']} vs estimates")
             if _ctx:
                 decided_line += f"Reported quarter: {' · '.join(_ctx)}\n\n"
+            # On the export basis the reasoning is the AI rule's own case and can argue for another label
+            # (fundamentals_eval.reasoning_note): say so, or the hover reads as a contradiction.
+            _rnote = reasoning_note(detail)
+            reasoning_head = f"Reasoning ({_rnote})" if _rnote else "Reasoning"
             tooltip_esc = html.escape(
                 f"{decided_line}Earnings: {earnings}\n\nGuidance: {guidance}\n\n{outlook_line}"
-                f"Analyst Coverage: {analyst}\n\nReasoning: {reasoning}\n\n"
+                f"Analyst Coverage: {analyst}\n\n{reasoning_head}: {reasoning}\n\n"
                 f"As of: {as_of}  |  Source: {news_source}  |  Model: {model_used}"
             )
             title_attr = tooltip_esc.replace("\n", "&#10;")

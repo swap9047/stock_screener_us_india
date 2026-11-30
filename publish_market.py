@@ -49,7 +49,7 @@ import market_api
 import market_lookup
 import stock_data
 from stage_analysis import apply_stage_to_rows, load_stage_analysis
-from fundamentals_eval import sentiment_for_row
+from fundamentals_eval import reasoning_note, sentiment_for_row
 from conviction import conviction_for_row
 
 # Below this many rows a snapshot is treated as broken, and screener rows missing from it are kept
@@ -152,6 +152,12 @@ def screener_records(snapshot, expert_views, fundamentals, settings=None, stage=
                     fundamental["sentiment_basis"] = detail.get("basis")
                     if detail.get("trend"):
                         fundamental["sentiment_trend"] = list(detail["trend"])
+                    # The reasoning is the AI rule's own case; when it argues for another label, say so beside it
+                    # (reasoning_note), so Claude chat reads the two as different rules, not a contradiction.
+                    note = reasoning_note(detail)
+                    if note:
+                        fundamental["ai_rule_sentiment"] = detail.get("ai_label")
+                        fundamental["reasoning_note"] = note
             records[t] = market_api.public_record(row, "screener", expert_views.get(t), fundamental, as_of=as_of,
                                                   settings=settings)
     return list(records.values())

@@ -207,6 +207,17 @@ check(_ev._row_sentiment(dict(row("Strong", "Bullish"), sentiment=_rd["label"], 
 check(_ev._row_sentiment({"sentiment": "Negative", "sentiment_detail": {"basis": "ai", "drivers": []}}, view()) == "Negative"
       and _ev._row_sentiment({}, {}) == "Unknown" and _ev._row_for_write_up({"stage": "S1"}, "Positive") == {"stage": "S1"},
       "N6: the AI basis counts no news and is kept; nothing attached reads Unknown; a row with no Conviction is left alone")
+# The reasoning note (2026-11-29): only when the export decided and the AI write-up's own (guarded) call differs.
+_n = fe.sentiment_for_row(row("Excellent", "Optimistic"), view(sentiment="Negative"))
+check(_n["label"] == "Positive" and _n["ai_label"] == "Negative" and "its own call was Negative" in fe.reasoning_note(_n),
+      f"N7: Positive from the export with a write-up that argued Negative gets the note ({fe.reasoning_note(_n)})")
+check(fe.reasoning_note(fe.sentiment_for_row(row("Excellent", "Optimistic"), view(sentiment="Positive"))) is None,
+      "N7: ...none when the two agree")
+check(fe.reasoning_note(fe.sentiment_for_row(row(), view(sentiment="Negative"))) is None,
+      "N7: ...none on the AI basis (the reasoning is the rule there)")
+check(fe.reasoning_note(fe.sentiment_for_row(row("Strong", "Bullish"), view(sentiment="Negative", as_of="2026-01-01 00:00"))) is None
+      and fe.reasoning_note(None) is None,
+      "N7: ...none for a view the guard set aside (its own note says so), or no detail at all")
 d = fe.sentiment_for_row(row("Average", "Optimistic"), view(), {"news_upside": UP, "news_risk": RISK}, TODAY)
 check(d["points"] == 1 and len(d["news"]) == 2, "H1b: one event each way cancels")
 d = fe.sentiment_for_row(row("Average", "Optimistic"), view(), {"news_upside": {**UP, "date": "2026-11-10"}}, TODAY)
@@ -280,6 +291,12 @@ q_s = recs["QUX"]["ai"]["sentiment"]
 check(q_s["sentiment"] == "Positive" and q_s["sentiment_basis"] == "ai" and q_s["sentiment_drivers"] == fund["QUX"]["sentiment_drivers"],
       "H3: on the AI basis the AI view's own drivers are published")
 check(snap["per_market"]["wl1"][0]["sentiment"] == "Negative", "H3: the snapshot rows are left untouched")
+check(a_s.get("ai_rule_sentiment") == "Negative" and "its own call was Negative" in str(a_s.get("reasoning_note"))
+      and a_s.get("reasoning") == fund["ACME.NS"].get("reasoning"),
+      f"H3: when the AI write-up argued for another label, Claude chat gets that label and a note beside the reasoning "
+      f"({a_s.get('ai_rule_sentiment')}, {a_s.get('reasoning_note')})")
+check("reasoning_note" not in q_s and "ai_rule_sentiment" not in q_s,
+      "H3: ...and on the AI basis, where the reasoning is the rule, no note")
 
 # --- H4 filters ---------------------------------------------------------------------------------------------
 cond = {"metric_a": "sentiment", "operator": "in", "compare_type": "value", "value": ["Positive"]}
@@ -380,9 +397,12 @@ check("Decided by: Results Excellent (+2); Management Optimistic (+1) = +3" in h
 check("Outlook: steady" in hover, "H5: the AI's outlook quote is still shown")
 check("Vs last quarter (shown, not counted): Results improving" in hover, "H5: the hover shows the trend")
 check("🐻 Bearish" in zed, "H5: Weak + Bearish shows Bearish")
+check("Reasoning (AI write-up -- its own call was Negative, under the AI-only rule; not used for this label" in hover,
+      "H5: the reasoning that argued for Negative is marked as the AI rule's own call, not this label's")
 q_hover = qux.replace("&#10;", "\n")
 check("🐂 Bullish" in qux and "Decided by: Outlook cautious; PAT +30% YoY" in q_hover and " = +" not in q_hover,
       "H5: the stock with no export words keeps the AI rule's label and its own drivers, with no export total")
+check("\nReasoning: " in q_hover and "its own call" not in q_hover, "H5: ...with its reasoning unmarked")
 
 os.chdir(REPO)
 shutil.rmtree(APP, ignore_errors=True)
