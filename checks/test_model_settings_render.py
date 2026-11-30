@@ -18,6 +18,7 @@ repo (as test_market_read_render.py), over synthetic prices.
   P8  the "Skip Gemini 3.8 Flash calls" switch is the panel's first control; ticking it saves it in
       settings.json (inside ai_models, the chains untouched) and notes the skip on the two market read
       steps only; unticking takes it out again (owner, 2026-11-07).
+  P10 the sidebar line saying how many Gemini keys this app holds: 2, a joined secret, 1, none (owner, 2026-11-30).
 """
 
 import json
@@ -348,6 +349,31 @@ if at:
     check(not at.exception and any("MARKET_API_URL" in c.value and "MARKET_API_TOKEN" in c.value for c in at.sidebar.caption),
           "P9: without MARKET_API_URL and MARKET_API_TOKEN the panel says what to add")
 _requests.get = _real_get
+
+# --- P10: how many Gemini keys this app holds, under Settings · Models (2026-11-30) -------------------------------
+def _key_line(a):
+    return [c.value for c in a.sidebar.caption if c.value.startswith(("🔑", "⚠️ No Gemini key"))]
+
+
+at = render(open_panel=False)
+if at:
+    check(_key_line(at) == ["🔑 2 Gemini keys in rotation"], f"P10: the sidebar says how many Gemini keys this app holds ({_key_line(at)})")
+os.environ["GEMINI_API_KEYS"] = "AIzaSyDUMMY0002, AIzaSyDUMMY0003,AIzaSyDUMMY0000"
+at = render(open_panel=False)
+if at:
+    check(_key_line(at) == ["🔑 4 Gemini keys in rotation"],
+          f"P10: a joined GEMINI_API_KEYS counts each key, one also set on its own once ({_key_line(at)})")
+for k in ("GEMINI_API_KEYS", "GEMINI_API_KEY_BACKUP"):
+    os.environ.pop(k, None)
+at = render(open_panel=False)
+if at:
+    check(len(_key_line(at)) == 1 and _key_line(at)[0].startswith("🔑 1 Gemini key"), f"P10: one key says so ({_key_line(at)})")
+os.environ.pop("GEMINI_API_KEY", None)
+at = render(open_panel=False)
+if at:
+    check(len(_key_line(at)) == 1 and "No Gemini key" in _key_line(at)[0] and "GEMINI_API_KEYS" in _key_line(at)[0]
+          and not any("AIza" in c.value for c in at.sidebar.caption),
+          f"P10: no key is a warning naming the secret to add, and no key value is ever shown ({_key_line(at)})")
 
 print("FAILURES:", fails)
 sys.exit(fails)
