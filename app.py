@@ -3476,6 +3476,7 @@ def render_shared_column_picker(labels, active_market=None, active_market_label=
         render_ticker_notes_manager()
     with _Contained("Settings · Models", st.sidebar):
         render_model_settings()
+        render_key_count()
 
     order = st.session_state.get(SHARED_ORDER_KEY)
     if order is None:   # the column panel itself failed before seeding it
@@ -4193,6 +4194,21 @@ def _render_key_usage():
     st.caption(f"Quota day {body.get('day')} (Pacific: it resets at midnight there, 3 AM Eastern). Every request sent to Google "
                "counts, failures and retries included, as it does against a daily limit. Added every few minutes and when a job "
                "ends, so the latest calls may not show yet.")
+
+
+def render_key_count():
+    """One line under Settings · Models: how many Gemini keys THIS app holds (owner, 2026-11-30, as the transcription app's
+    sidebar says). The keys come from the dashboard's own Streamlit secrets (a joined GEMINI_API_KEYS counts each key), so a
+    misnamed secret shows here instead of only as failed Re-analyze buttons. The Calls per key table can list 8 keys while
+    this app holds none: its rows come from the shared table, which the jobs and the transcription app fill. Never a key."""
+    n = len(llm_util.gemini_api_keys(st.secrets))
+    if n > 1:
+        st.sidebar.caption(f"🔑 {n} Gemini keys in rotation")
+    elif n == 1:
+        st.sidebar.caption("🔑 1 Gemini key (put more in GEMINI_API_KEYS, comma-separated, to share the load)")
+    else:
+        st.sidebar.caption("⚠️ No Gemini key in this app's secrets: Re-analyze can't run here. Add GEMINI_API_KEYS "
+                           "(the keys, comma-separated) to the app's Streamlit secrets.")
 
 
 def render_model_settings():

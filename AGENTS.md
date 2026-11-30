@@ -56,7 +56,7 @@ INCREMENTS the stored count, as `market_writer`, which `kg.MARKET_TABLES` lets w
 token-checked and validated row by row, on the existing route so no third function is bundled) when `MARKET_API_URL` and
 `MARKET_API_TOKEN` are set (the dashboard: **add both to the screener app's Streamlit secrets**, the values the transcription app
 uses), else dropped. A job flushes at exit (`atexit`, registered by its first count), the dashboard at most every 5 minutes. Sends go in chunks of 200 (`KEY_USAGE_CHUNK`; the function takes 500 a request); the stored counts are INCREMENTED, so a read timeout or a 504 is never resent (it may have counted), a connection failure, 5xx, 401/403 or 429 is kept for the next flush, any other 4xx dropped (2026-11-29 review). The panel reads the table at most once a minute while ticked. The log line
-has a count only. The dashboard's **Settings · Models → 🔑 Calls per key today** shows the table (`llm_util.key_usage_table`, the
+has a count only. The sidebar line under Settings · Models says how many Gemini keys the DASHBOARD itself holds (`render_key_count`, "🔑 8 Gemini keys in rotation", a warning when it holds none; 2026-11-30): the table below can list keys this app does not hold, since its rows come from the shared table. The dashboard's **Settings · Models → 🔑 Calls per key today** shows the table (`llm_util.key_usage_table`, the
 same as the transcription app's). `checks/test_key_usage_112626.py` and P9 of `checks/test_model_settings_render.py`.
 
 **There is no test framework, but there are checks.** `python3 checks/run_all.py` runs 3435
