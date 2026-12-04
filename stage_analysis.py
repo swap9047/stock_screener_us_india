@@ -63,6 +63,18 @@ STAGE_NAMES = {"1": "Accumulation", "2": "Advancing", "3": "Distribution", "4": 
 # reads the same on every column. Stages run in the order a stock is worth holding:
 # advancing, then basing, then topping, then declining.
 STAGE_VALUES = ["S2 Advancing", "S1 Accumulation", "S3 Distribution", "S4 Decline", "Unknown"]
+# The Filters panel's Stage choices (owner, 2026-12-04): the stock's CURRENT stage as S1..S4, whatever the label's
+# wording ("S2 Advancing" -> "S2"). A row with no Stage, or "Unknown", has no code, so it shows only while the filter is
+# empty.
+STAGE_CODES = ["S1", "S2", "S3", "S4"]
+
+
+def stage_code(stage):
+    """"S1".."S4" for a Stage label such as "S2 Advancing", else None (blank, "Unknown", anything unrecognised)."""
+    head = str(stage or "").strip()[:2].upper()
+    return head if head in STAGE_CODES else None
+
+
 STAGE_CONF_VALUES = ["Mature", "Established", "Developing", "New"]
 STAGE_MOM_VALUES = ["Strong ↑", "Recovering ↑", "Weakening ↓", "Weak ↓"]
 CE_VALUES = ["Yes", "No"]
