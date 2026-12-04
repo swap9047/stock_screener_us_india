@@ -180,5 +180,28 @@ check(qf.describe_all([e, J(a, "AND"), J(b, "OR"), c]) == "Stage (S1-S4) is S2 A
       f"Q: describe_all ({qf.describe_all([e, J(a, 'AND'), J(b, 'OR'), c])!r})")
 check(qf.describe_all([]) == "" and qf.describe_all([a]) == "RSI-D > 60", "Q: describe_all: none and one")
 
+# --- S: Save as scan -----------------------------------------------------------------------------------
+SCHED = {"type": "none", "days": list(alerts.DEFAULT_DAYS), "time_et": "21:00"}
+specs = [e, J(a, "AND"), J(b, "OR")]
+rule, err = qf.scan_rule(specs, "  Scan A ", "wl1", ["Other"], SCHED)
+check(err is None and rule["name"] == "Scan A" and rule["scope"] == "wl1" and rule["enabled"] is True
+      and rule["schedule"] == SCHED and rule["notify_mode"] == "incremental" and rule["color"] is None
+      and len(rule["id"]) == 8 and rule["conditions"] == qf.to_conditions(specs),
+      f"S: scan_rule builds a Scan-only rule with the converted conditions ({err})")
+check(rule["schedule"] is not SCHED and rule["conditions"] is not qf.to_conditions(specs), "S: the schedule is copied, not shared")
+for label, args in (("no filters", ([], "Scan A", "wl1", [], SCHED)), ("blank name", (specs, "   ", "wl1", [], SCHED)),
+                    ("empty name", (specs, "", "wl1", [], SCHED)), ("duplicate", (specs, "scan a", "wl1", ["Scan A"], SCHED)),
+                    ("duplicate with spaces", (specs, " Scan A ", "wl1", ["scan a"], SCHED))):
+    r2, e2 = qf.scan_rule(*args)
+    check(r2 is None and isinstance(e2, str) and e2, f"S: {label} is refused with a message ({e2!r})")
+back = alerts.normalize_rule(dict(rule))
+check(back["conditions"] == rule["conditions"] and back["schedule"]["type"] == "none" and back["enabled"] is True,
+      "S: a saved scan loads back through the alert schema unchanged, still Scan only")
+rows_ok = all(qf.passes_all(r, specs) == filters.passes_filter_chain(r, rule["conditions"]) for r in ROW_POOL)
+check(rows_ok, "S: the saved scan selects exactly what the panel did (group + Stage)")
+st_only, _ = qf.scan_rule([e], "Scan B", "ALL", [], SCHED)
+check({r["ticker"] for r in ROW_POOL if filters.passes_filter_chain(r, st_only["conditions"])}
+      == {r["ticker"] for r in ROW_POOL if str(r.get("stage") or "").startswith("S2")}, "S: a Stage-only scan matches S2 rows and not a blank Stage")
+
 print("FAILURES:", fails)
 sys.exit(fails)

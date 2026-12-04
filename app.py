@@ -2668,6 +2668,28 @@ def _qf_add_click(market, kind, metric, label):
         ss.pop(k, None)
 
 
+def _qf_save_scan_click(market, scope):
+    """The Filters panel's "Save as scan" button (a callback, like Add): the current filters become an Alert Rule
+    set to Scan only, so they can be used from "Filter by Saved Scans / Alerts" on any tab and edited on the Alert
+    Rules tab. The outcome is queued for the panel to show once; the filters themselves stay as they are."""
+    ss = st.session_state
+    from alerts import DEFAULT_DAYS
+    rules = load_rules()
+    specs = quick_filters.clean_specs(ss.get(f"qf_specs_{market}"))
+    rule, err = quick_filters.scan_rule(
+        specs, ss.get(f"qf_scanname_{market}"), scope, [r.get("name") for r in rules],
+        {"type": "none", "days": list(DEFAULT_DAYS), "time_et": "21:00"},
+    )
+    if err:
+        ss[f"qf_scanmsg_{market}"] = ("warning", err)
+        return
+    rules.append(rule)
+    save_rules(rules)
+    ss[f"qf_scanname_{market}"] = ""   # set, not popped: a popped text box keeps showing what was typed in the browser
+    ss[f"qf_scanmsg_{market}"] = ("success", f'Saved scan "{rule["name"]}". It is in Filter by Saved Scans / Alerts, '
+                                             "and on the Alert Rules tab.")
+
+
 def render_custom_filter_builder(market, filterable_metrics, definitions=None):
     st.markdown(
         "**Custom filters** — compare any metric to another metric or a fixed value, "
@@ -4910,6 +4932,17 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
                 st.warning(st.session_state[f"qf_err_{market}"])
         else:
             st.session_state.pop(f"qf_err_{market}", None)
+        if qf_specs:
+            qs_name, qs_btn = st.columns([4, 1.6], vertical_alignment="center")
+            qs_name.text_input("Scan name", key=f"qf_scanname_{market}", label_visibility="collapsed",
+                               placeholder="Name this scan to keep these filters")
+            qs_btn.button("💾 Save as scan", key=f"qf_savescan_{market}", on_click=_qf_save_scan_click,
+                          args=(market, "ALL" if is_combined else market),
+                          help="Keeps these filters as a scan (an alert rule that never sends): pick it under "
+                               "Filter by Saved Scans / Alerts on any tab.")
+            _scan_msg = st.session_state.pop(f"qf_scanmsg_{market}", None)
+            if _scan_msg:
+                getattr(st, _scan_msg[0])(_scan_msg[1])
         if qf_specs and st.button("Clear all filters", key=f"qf_clear_{market}"):
             for _spec in qf_specs:
                 st.session_state.pop(f"qf_join_{market}_{_spec['id']}", None)

@@ -370,6 +370,61 @@ check(sum(1 for ln in lines if any(isinstance(k, str) and k.startswith("qf_rm_wl
       and any(any(isinstance(k, str) and k.startswith("qf_join_wl1_") for k in ln) for ln in lines)
       and any({"qf_col_wl1"} <= ln for ln in lines), "F4: one line per listed filter, then the add line")
 
+# --- F5: Save as scan ---------------------------------------------------------------------------------------
+RULES_PATH = os.path.join(APP, "alerts_config.json")
+
+
+def saved_rules():
+    return json.load(open(RULES_PATH)) if os.path.exists(RULES_PATH) else []
+
+
+def click(at, key):
+    next(b for b in at.button if b.key == key).click()
+    at.run()
+    return at
+
+
+def name_box(at):
+    return next((w for w in at.text_input if w.key == "qf_scanname_wl1"), None)
+
+
+at = fresh(); at.run()
+check(name_box(at) is None and not any(b.key == "qf_savescan_wl1" for b in at.button), "F5: no Save as scan until there is a filter")
+at = add_filter(at, "Conviction", "qf_val_wl1_Conviction", ["High"])
+at = add_filter(at, "Stage (S1-S4)", "qf_val_wl1_Stage (S1-S4)", ["S4"])
+seg(at, spec_ids(at)[1]).set_value("OR").run()
+check(name_box(at) is not None and any(b.key == "qf_savescan_wl1" for b in at.button), "F5: a name box and Save as scan appear with the filters")
+at = click(at, "qf_savescan_wl1")
+check(saved_rules() == [] and any("name" in w.value.lower() for w in list(at.warning) + list(at.error)),
+      f"F5: a blank name saves nothing and says why ({[w.value for w in at.warning]})")
+check(active(at) == 2 and shown(at) == {"ACME.NS", "ZED.NS"}, "F5: ...and the filters are untouched")
+name_box(at).set_value("Scan A").run()
+at = click(at, "qf_savescan_wl1")
+rules = saved_rules()
+check(len(rules) == 1 and rules[0]["name"] == "Scan A" and rules[0]["scope"] == "wl1" and rules[0]["schedule"]["type"] == "none"
+      and rules[0]["enabled"] is True and rules[0]["conditions"][0]["type"] == "any",
+      f"F5: Save as scan writes a Scan-only rule for this tab ({[r.get('name') for r in rules]})")
+check(any("Scan A" in m.value for m in list(at.success)), f"F5: it says the scan was saved ({[m.value for m in at.success]})")
+check(active(at) == 2 and filters_label(at) == "Filters", "F5: the filters stay in place and the box title is unchanged")
+scan_pick = next((m for m in at.multiselect if m.key == "f_scans_wl1"), None)
+check(scan_pick is not None and any(o.startswith("Scan A [") for o in scan_pick.options), "F5: the scan is offered in Filter by Saved Scans / Alerts")
+# the saved scan alone selects what the panel did
+at = click(at, "qf_clear_wl1")
+check(shown(at) == set(TICKERS), "F5: cleared, every stock shows")
+scan_pick = next(m for m in at.multiselect if m.key == "f_scans_wl1")
+scan_pick.set_value([next(o for o in scan_pick.options if o.startswith("Scan A ["))]).run()
+check(shown(at) == {"ACME.NS", "ZED.NS"}, f"F5: the scan filters exactly like the panel did ({sorted(shown(at))})")
+# a duplicate name is refused
+at = fresh(); at.run()
+at = add_filter(at, "Conviction", "qf_val_wl1_Conviction", ["Low"])
+name_box(at).set_value("scan a").run()
+at = click(at, "qf_savescan_wl1")
+check(len(saved_rules()) == 1 and any("already" in w.value.lower() for w in list(at.warning) + list(at.error)),
+      "F5: a name already in use is refused and nothing is overwritten")
+name_box(at).set_value("Scan Low").run()
+at = click(at, "qf_savescan_wl1")
+check([r["name"] for r in saved_rules()] == ["Scan A", "Scan Low"], "F5: a second, differently named scan is added beside the first")
+
 os.chdir(REPO)
 print("FAILURES:", fails)
 sys.exit(fails)
