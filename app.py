@@ -136,7 +136,7 @@ from weekly_wrapup import (
 )
 from filters import (load_custom_filters, get_market_filters, save_market_filters, apply_filters, describe_filter,
                      describe_chain, describe_chain_with_values, passes_filter_chain, CATEGORICAL_METRICS,
-                     TEXT_METRICS, parse_number_text)
+                     TEXT_METRICS, parse_number_text, flatten_conditions)
 import watchlist_moves
 from github_sync import (get_github_config, get_data_repo_config, bootstrap_data_files, start_refresh_after_stage_upload,
                          push_all_config, trigger_github_workflow, pull_generated_files, SYNCABLE_FILES, WORKFLOW_GENERATED_FILES,
@@ -1162,12 +1162,12 @@ def _rule_references(rule_id, rules):
     refs = [f"rule \"{r.get('name') or '(unnamed)'}\"" for r in rules
             if r.get("id") != rule_id
             and any(c.get("type") == "rule" and c.get("rule_id") == rule_id
-                    for c in (r.get("conditions") or []) if isinstance(c, dict))]
+                    for c in flatten_conditions(r.get("conditions") or []))]
     try:
         registry = load_markets_registry()
         for mkt, conds in load_custom_filters().items():
-            if any(isinstance(c, dict) and c.get("type") == "rule" and c.get("rule_id") == rule_id
-                   for c in conds or []):
+            if any(c.get("type") == "rule" and c.get("rule_id") == rule_id
+                   for c in flatten_conditions(conds or [])):
                 refs.append(f"the {registry.get(mkt, {}).get('label', mkt)} custom filter")
     except Exception:   # a filters file that cannot be read only loses this hint
         pass
@@ -2612,8 +2612,12 @@ def render_condition_list(conditions, key_prefix, metric_labels, filterable_metr
         if c_dn.button("▼", key=f"{key_prefix}_dn_{i}", disabled=(i == len(conditions) - 1),
                        help="Move down"):
             swap = (i, i + 1)
-        if c_ed.button("✏️", key=f"{key_prefix}_ed_{i}", help="Edit this condition",
-                       disabled=editing_idx is not None):
+        # An OR group or a Stage item (saved from the Filters panel) has no form in the single-condition builder:
+        # remove and re-save it from the panel (owner, 2026-12-04).
+        _composite = cond.get("type") in ("any", "stage")
+        if c_ed.button("✏️", key=f"{key_prefix}_ed_{i}",
+                       help="Remove and re-add to change this one" if _composite else "Edit this condition",
+                       disabled=editing_idx is not None or _composite):
             reset_builder_keys(f"{key_prefix}_edit")
             st.session_state[editing_key] = i
             st.rerun()
@@ -7232,7 +7236,7 @@ with tab_alerts, _Contained("The Alert Rules tab"):
             search can find a rule by what it TESTS and not just what it was
             named -- most of these names don't mention their metrics."""
             bits = [r.get("name") or "", str(r.get("scope") or "")]
-            for c in r.get("conditions", []):
+            for c in flatten_conditions(r.get("conditions", [])):
                 for mk in (c.get("metric_a"), c.get("metric_b")):
                     if mk:
                         bits.append(metric_labels_alert.get(mk, mk))

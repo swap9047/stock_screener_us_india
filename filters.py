@@ -48,6 +48,7 @@ import os
 import re
 
 from stage_analysis import CATEGORICAL_FIELDS as STAGE_CATEGORICAL_METRICS
+from stage_analysis import stage_code
 from ticker_notes import FLAG_CHOICES
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -144,11 +145,41 @@ VALUE_RENAMES = {
 def migrate_condition_keys(conditions):
     """Rewrite renamed metric keys (METRIC_RENAMES) in a condition list, in
     place. Returns the same list."""
-    for cond in conditions or []:
+    for cond in flatten_conditions(conditions):
         for field in ("metric_a", "metric_b"):
             if cond.get(field) in METRIC_RENAMES:
                 cond[field] = METRIC_RENAMES[cond[field]]
     return conditions
+
+
+def flatten_conditions(conditions):
+    """Every LEAF item of a chain -- a metric comparison, a {"type": "rule"} reference or a {"type": "stage"}
+    item -- descending into {"type": "any"} groups (owner, 2026-12-04). The same objects, not copies, so a caller
+    may edit them in place. Non-dict members are skipped: the files are hand-editable and nothing above the
+    engine has a try."""
+    out = []
+    for cond in conditions if isinstance(conditions, list) else []:
+        if not isinstance(cond, dict):
+            continue
+        if cond.get("type") == "any":
+            out.extend(flatten_conditions(cond.get("conditions")))
+        else:
+            out.append(cond)
+    return out
+
+
+def leaf_metrics(cond):
+    """The metric keys one LEAF item reads: metric_a (and metric_b for a metric comparison), "stage" for a Stage
+    item, none for a rule reference. Callers that list a rule's columns or audit its metrics use this over
+    flatten_conditions, so a group's inner metrics are never missed."""
+    if cond.get("type") == "stage":
+        return ["stage"]
+    if cond.get("type") == "rule":
+        return []
+    out = [cond.get("metric_a")]
+    if cond.get("compare_type") == "metric":
+        out.append(cond.get("metric_b"))
+    return out
 
 
 # Metrics whose row value is TEXT, so they can't be a scaled Metric B (see
@@ -440,25 +471,44 @@ def _passes_rule_cond(row, cond, rule_truth):
     return bool(rule_truth.get(cond.get("rule_id"), {}).get(ticker, False))
 
 
+def _passes_item(row, cond, rule_truth):
+    """One chain item against one row. Besides a metric comparison and a rule reference, two composite items
+    (owner, 2026-12-04): {"type": "any", "conditions": [...]} is true if ANY inner item is (so the Filters panel
+    can write (A OR B) AND (C OR D), which a left-to-right chain cannot), and {"type": "stage", "values":
+    ["S2"]} is true when the row's current Stage is one of those codes (the stored label is the whole
+    "S2 - S2 (...)", so no plain metric condition can say it). A malformed item is False, never an exception:
+    nothing above this has a try, and the nightly alert job runs it."""
+    if not isinstance(cond, dict):
+        return False
+    kind = cond.get("type")
+    if kind == "rule":
+        return _passes_rule_cond(row, cond, rule_truth)
+    if kind == "any":
+        members = cond.get("conditions")
+        if not isinstance(members, list):
+            return False
+        return any(_passes_item(row, m, rule_truth) for m in members)
+    if kind == "stage":
+        values = cond.get("values")
+        code = stage_code(row.get("stage"))
+        return isinstance(values, list) and code is not None and code in values
+    return passes_filter(row, cond)
+
+
 def passes_filter_chain(row, conditions, rule_truth=None):
     """Evaluates a list of conditions left-to-right, combining each with the
     running result via its own "logic" field. Empty list => True (no
-    restriction). Conditions may be metric comparisons (passes_filter) or
-    rule references ({"type": "rule", "rule_id": ...}), which resolve against
+    restriction). Items may be metric comparisons (passes_filter), rule
+    references ({"type": "rule", "rule_id": ...}), which resolve against
     `rule_truth` -- a {ticker: {rule_id: bool}} map computed once over the
-    whole ruleset (see alerts.compute_rule_truth)."""
+    whole ruleset (see alerts.compute_rule_truth) -- or the composite "any" /
+    "stage" items (see _passes_item)."""
     if not conditions:
         return True
-    if conditions[0].get("type") == "rule":
-        result = _passes_rule_cond(row, conditions[0], rule_truth)
-    else:
-        result = passes_filter(row, conditions[0])
+    result = _passes_item(row, conditions[0], rule_truth)
     for cond in conditions[1:]:
-        if cond.get("type") == "rule":
-            this_result = _passes_rule_cond(row, cond, rule_truth)
-        else:
-            this_result = passes_filter(row, cond)
-        if cond.get("logic", "AND") == "OR":
+        this_result = _passes_item(row, cond, rule_truth)
+        if isinstance(cond, dict) and cond.get("logic", "AND") == "OR":
             result = result or this_result
         else:
             result = result and this_result
@@ -514,6 +564,14 @@ def describe_filter(filt, metric_labels, rule_by_id=None):
         rule = (rule_by_id or {}).get(filt.get("rule_id"))
         name = (rule or {}).get("name") or filt.get("rule_id")
         return f'Alert "{name}" matches'
+    if filt.get("type") == "any":
+        members = filt.get("conditions")
+        inner = [describe_filter(m, metric_labels, rule_by_id)
+                 for m in (members if isinstance(members, list) else []) if isinstance(m, dict)]
+        return "(" + " OR ".join(inner) + ")"
+    if filt.get("type") == "stage":
+        values = filt.get("values")
+        return "Stage is " + " / ".join(str(v) for v in (values if isinstance(values, list) else []))
     metric_a = filt.get("metric_a")
     label_a = metric_labels.get(metric_a, metric_a) if metric_a else "(no metric)"
     operator_symbol = filt.get("operator") or "(no operator)"
@@ -530,6 +588,34 @@ def describe_chain(conditions, metric_labels, rule_by_id=None):
     return "".join(parts)
 
 
+def _item_with_values(row, cond, metric_labels, rule_by_id):
+    """One item of describe_chain_with_values: a group shows each inner item with its values, in parentheses."""
+    if cond.get("type") in ("rule", "stage"):
+        return describe_filter(cond, metric_labels, rule_by_id)
+    if cond.get("type") == "any":
+        members = cond.get("conditions")
+        inner = [_item_with_values(row, m, metric_labels, rule_by_id)
+                 for m in (members if isinstance(members, list) else []) if isinstance(m, dict)]
+        return "(" + " OR ".join(inner) + ")"
+    # .get(), same reason as describe_filter above -- this path is reached
+    # from the alert preview and the AI-review payload, neither of which
+    # has a try above it.
+    metric_a = cond.get("metric_a")
+    label_a = metric_labels.get(metric_a, metric_a) if metric_a else "(no metric)"
+    val_a = _get_metric_val(row, metric_a) if metric_a else None
+    val_a_str = f"{val_a:.1f}" if isinstance(val_a, float) else str(val_a)
+    expr_b = _metric_b_expr(cond, metric_labels)
+    if cond.get("operator") == "in":
+        # expr_b is already the full bracketed value list -- no separate
+        # "resolved" value to show alongside it (unlike a metric_b,
+        # which has both a label and a live number).
+        return f"{label_a}[{val_a_str}] in {expr_b}"
+    resolved_b = _resolve_metric_b(row, cond)
+    resolved_b_str = f"{resolved_b:.1f}" if isinstance(resolved_b, float) else str(resolved_b)
+    operator_symbol = cond.get("operator") or "(no operator)"
+    return f"{label_a}[{val_a_str}] {operator_symbol} {expr_b}[{resolved_b_str}]"
+
+
 def describe_chain_with_values(row, conditions, metric_labels, rule_by_id=None):
     """Like describe_chain, but appends the row's actual current metric
     values to each condition, e.g. '10 WEMA[42.3] > 40 WEMA[39.1]' -- used in
@@ -537,26 +623,5 @@ def describe_chain_with_values(row, conditions, metric_labels, rule_by_id=None):
     parts = []
     for i, cond in enumerate(conditions):
         prefix = "" if i == 0 else f" {cond.get('logic', 'AND')} "
-        if cond.get("type") == "rule":
-            parts.append(f"{prefix}{describe_filter(cond, metric_labels, rule_by_id)}")
-            continue
-        # .get(), same reason as describe_filter above -- this path is reached
-        # from the alert preview and the AI-review payload, neither of which
-        # has a try above it.
-        metric_a = cond.get("metric_a")
-        label_a = metric_labels.get(metric_a, metric_a) if metric_a else "(no metric)"
-        val_a = _get_metric_val(row, metric_a) if metric_a else None
-        val_a_str = f"{val_a:.1f}" if isinstance(val_a, float) else str(val_a)
-        expr_b = _metric_b_expr(cond, metric_labels)
-        if cond.get("operator") == "in":
-            # expr_b is already the full bracketed value list -- no separate
-            # "resolved" value to show alongside it (unlike a metric_b,
-            # which has both a label and a live number).
-            desc = f"{label_a}[{val_a_str}] in {expr_b}"
-        else:
-            resolved_b = _resolve_metric_b(row, cond)
-            resolved_b_str = f"{resolved_b:.1f}" if isinstance(resolved_b, float) else str(resolved_b)
-            operator_symbol = cond.get("operator") or "(no operator)"
-            desc = f"{label_a}[{val_a_str}] {operator_symbol} {expr_b}[{resolved_b_str}]"
-        parts.append(f"{prefix}{desc}")
+        parts.append(f"{prefix}{_item_with_values(row, cond, metric_labels, rule_by_id)}")
     return "".join(parts)

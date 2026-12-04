@@ -44,7 +44,7 @@ from alerts import (
     compute_rule_truth,
     escape_markdown,
 )
-from filters import describe_chain
+from filters import describe_chain, flatten_conditions
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 WRAPUP_STATE_FILE = os.path.join(SCRIPT_DIR, "weekly_wrapup_state.json")
@@ -146,7 +146,7 @@ def wrapup_columns(rule, rules_by_id):
         return "metric", metrics
 
     refs, seen = [], set()
-    for cond in rule.get("conditions", []):
+    for cond in flatten_conditions(rule.get("conditions", [])):
         rid = cond.get("rule_id")
         if cond.get("type") == "rule" and rid and rid not in seen:
             seen.add(rid)
