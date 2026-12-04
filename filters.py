@@ -475,8 +475,9 @@ def _passes_item(row, cond, rule_truth):
     """One chain item against one row. Besides a metric comparison and a rule reference, two composite items
     (owner, 2026-12-04): {"type": "any", "conditions": [...]} is true if ANY inner item is (so the Filters panel
     can write (A OR B) AND (C OR D), which a left-to-right chain cannot), and {"type": "stage", "values":
-    ["S2"]} is true when the row's current Stage is one of those codes (the stored label is the whole
-    "S2 - S2 (...)", so no plain metric condition can say it). A malformed item is False, never an exception:
+    ["S2"]} is true when the row's current Stage is one of those codes. The stored value is a label ("S2
+    Advancing"), so a plain `stage in [...]` condition could say it too, but this item keeps to the code and does
+    not depend on the label's wording; a blank or Unknown Stage never matches. A malformed item is False, never an exception:
     nothing above this has a try, and the nightly alert job runs it."""
     if not isinstance(cond, dict):
         return False

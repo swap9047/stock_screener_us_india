@@ -42,8 +42,8 @@ to keep a set of filters as a scan that the "Filter by Saved Scans / Alerts" pic
    alert job.
 3. **Limit to one OR group** so no engine change is needed. Rejected by the owner.
 
-Stage (S1-S4) cannot be a plain metric condition (the stored value is the whole label, e.g. "S2 - S2 (...)"), so
-a second small composite item is added: `{"type": "stage", "values": ["S2"]}`, evaluated with
+Stage (S1-S4) could be written as a plain `stage in [...]` condition (the stored value is a label such as
+"S2 Advancing"), but that depends on the label's exact wording, so a second small composite item is added: `{"type": "stage", "values": ["S2"]}`, evaluated with
 `stage_analysis.stage_code`. This avoids a new column (and the catalog, glossary and publish changes one brings).
 
 ## Design

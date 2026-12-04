@@ -199,18 +199,23 @@ def describe_all(specs):
     return " AND ".join(parts)
 
 
+def _name_key(name):
+    """A name as compared for duplicates: case and runs of spaces ignored, so "My  scan" and "my scan" are one."""
+    return " ".join(str(name or "").split()).lower()
+
+
 def scan_rule(specs, name, scope, existing_names, schedule):
     """(rule, error): the panel's filters as an Alert Rule that is a SCAN -- ``schedule`` is the caller's
     "Scan only" schedule (alerts' own shape, passed in so this module stays stdlib-only), so it never pings
     Discord, yet it shows in every tab's "Filter by Saved Scans / Alerts" and on the Alert Rules tab. A name is
-    required and may not repeat one already in use (case-insensitive, spaces ignored): a silent overwrite would
+    required and may not repeat one already in use (case and runs of spaces ignored): a silent overwrite would
     replace a scan the owner may already filter by or alert on."""
     name = (name or "").strip()
     if not specs:
         return None, "Add at least one filter first."
     if not name:
         return None, "Name the scan first."
-    if name.lower() in {str(n or "").strip().lower() for n in (existing_names or [])}:
+    if _name_key(name) in {_name_key(n) for n in (existing_names or [])}:
         return None, f'A rule named "{name}" already exists -- pick another name.'
     return {
         "id": new_id(), "name": name, "scope": scope, "conditions": to_conditions(specs), "enabled": True,

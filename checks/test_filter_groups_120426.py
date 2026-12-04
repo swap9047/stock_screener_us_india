@@ -203,5 +203,8 @@ st_only, _ = qf.scan_rule([e], "Scan B", "ALL", [], SCHED)
 check({r["ticker"] for r in ROW_POOL if filters.passes_filter_chain(r, st_only["conditions"])}
       == {r["ticker"] for r in ROW_POOL if str(r.get("stage") or "").startswith("S2")}, "S: a Stage-only scan matches S2 rows and not a blank Stage")
 
+r3, e3 = qf.scan_rule(specs, "My  scan", "wl1", ["My scan"], SCHED)
+check(r3 is None and e3, "S: a name that differs only in inner spaces or case is a duplicate too (owner-visible: two scans that look the same)")
+
 print("FAILURES:", fails)
 sys.exit(fails)

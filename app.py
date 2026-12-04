@@ -2659,13 +2659,29 @@ def _qf_add_click(market, kind, metric, label):
     else:
         new, err = quick_filters.make_num(label, metric, ss.get(value_keys[2]), ss.get(value_keys[3]))
     if err:
-        ss[f"qf_err_{market}"] = err
+        ss[f"qf_err_{market}"] = (label, err)   # with its column: the message belongs to that pick only
         return
     ss.pop(f"qf_err_{market}", None)
     ss[f"qf_specs_{market}"] = quick_filters.normalize_joins(quick_filters.clean_specs(ss.get(f"qf_specs_{market}")) + [new])
     ss[f"qf_col_{market}"] = QF_PLACEHOLDER
     for k in value_keys:
         ss.pop(k, None)
+
+
+def _qf_remove_click(market, spec_id):
+    """Remove one filter. A callback, not a branch of the script: a st.rerun() part-way through the panel makes
+    Streamlit treat every keyed widget drawn after it as stale, which cleared the Ticker search box below."""
+    ss = st.session_state
+    specs = quick_filters.clean_specs(ss.get(f"qf_specs_{market}"))
+    ss[f"qf_specs_{market}"] = quick_filters.normalize_joins([s for s in specs if s.get("id") != spec_id])
+    ss.pop(f"qf_join_{market}_{spec_id}", None)
+
+
+def _qf_clear_click(market):
+    ss = st.session_state
+    for spec in quick_filters.clean_specs(ss.get(f"qf_specs_{market}")):
+        ss.pop(f"qf_join_{market}_{spec['id']}", None)
+    ss[f"qf_specs_{market}"] = []
 
 
 def _qf_save_scan_click(market, scope):
@@ -4889,10 +4905,8 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
                 )
                 qspec["join"] = qjoin or "AND"
             qr_txt.markdown(quick_filters.describe(qspec))
-            if qr_rm.button("🗑", key=f"qf_rm_{market}_{qspec['id']}", help="Remove this filter"):
-                st.session_state[qf_key] = quick_filters.normalize_joins(qf_specs[:qi] + qf_specs[qi + 1:])
-                st.session_state.pop(f"qf_join_{market}_{qspec['id']}", None)
-                st.rerun()
+            qr_rm.button("🗑", key=f"qf_rm_{market}_{qspec['id']}", help="Remove this filter",
+                         on_click=_qf_remove_click, args=(market, qspec["id"]))
         st.session_state[qf_key] = qf_specs
 
         # One line: column | operator (or Above / Below, or "is any of") | value | Add. Labels are collapsed;
@@ -4928,8 +4942,9 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
                     help="e.g. 45, -5, 1,000,000, 5%, 10L, 2Cr.",
                 )
             qa_add.button("＋ Add", key=f"qf_add_{market}", on_click=_qf_add_click, args=qf_args)
-            if st.session_state.get(f"qf_err_{market}"):
-                st.warning(st.session_state[f"qf_err_{market}"])
+            _qf_err = st.session_state.get(f"qf_err_{market}")
+            if _qf_err and _qf_err[0] == qf_pick:
+                st.warning(_qf_err[1])
         else:
             st.session_state.pop(f"qf_err_{market}", None)
         if qf_specs:
@@ -4943,13 +4958,13 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
             _scan_msg = st.session_state.pop(f"qf_scanmsg_{market}", None)
             if _scan_msg:
                 getattr(st, _scan_msg[0])(_scan_msg[1])
-        if qf_specs and st.button("Clear all filters", key=f"qf_clear_{market}"):
-            for _spec in qf_specs:
-                st.session_state.pop(f"qf_join_{market}_{_spec['id']}", None)
-            st.session_state[qf_key] = []
-            st.rerun()
+        if qf_specs:
+            st.button("Clear all filters", key=f"qf_clear_{market}", on_click=_qf_clear_click, args=(market,))
+    # An st.empty() slot, so the line occupies a place whether or not it has text: a caption that came and went
+    # moved the Advanced filters expander below it, and an unkeyed expander whose place changes is rebuilt.
+    qf_summary = st.empty()
     if qf_specs:
-        st.caption(f"{len(qf_specs)} filter{'s' if len(qf_specs) != 1 else ''} active: "
+        qf_summary.caption(f"{len(qf_specs)} filter{'s' if len(qf_specs) != 1 else ''} active: "
                    f"{quick_filters.describe_all(qf_specs)}")
 
     search = st.text_input("Ticker search", "", key=f"search_{market}").strip().upper()

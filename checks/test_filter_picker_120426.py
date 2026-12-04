@@ -425,6 +425,54 @@ name_box(at).set_value("Scan Low").run()
 at = click(at, "qf_savescan_wl1")
 check([r["name"] for r in saved_rules()] == ["Scan A", "Scan Low"], "F5: a second, differently named scan is added beside the first")
 
+# --- F6: review fixes ------------------------------------------------------------------------------------------
+def search_box(at):
+    return next((w for w in at.text_input if w.key == "search_wl1"), None)
+
+
+at = fresh(); at.run()
+search_box(at).set_value("ACME").run()
+at = add_filter(at, "Conviction", "qf_val_wl1_Conviction", ["High"])
+check(search_box(at).value == "ACME" and shown(at) == {"ACME.NS"}, "F6: the ticker search survives adding a filter")
+at = add_filter(at, "Stage (S1-S4)", "qf_val_wl1_Stage (S1-S4)", ["S2"])
+click(at, f"qf_rm_wl1_{spec_ids(at)[0]}")
+check(search_box(at).value == "ACME" and active(at) == 1, f"F6: removing a filter keeps the typed ticker search ({search_box(at).value!r})")
+click(at, "qf_clear_wl1")
+check(search_box(at).value == "ACME" and active(at) == 0 and shown(at) == {"ACME.NS"},
+      f"F6: Clear all filters keeps it too ({search_box(at).value!r})")
+
+at = fresh(); at.run()
+at = add_filter(at, "RSI-D", "qf_num_wl1_RSI-D", "abc", op=">")
+check(any("not a number" in w.value for w in at.warning), "F6: a bad number is warned about")
+sel(at, "qf_col_wl1").set_value("Last Close").run()
+check(not any("not a number" in w.value for w in at.warning), "F6: the warning does not follow to another column")
+
+
+def advanced_index(at):
+    """Where the Advanced filters expander sits among its siblings: a caption that comes and goes above it moves
+    it, and an unkeyed expander whose place changes is rebuilt (an open one closes)."""
+    def walk(node):
+        kids = getattr(node, "children", None)
+        if not isinstance(kids, dict):
+            return None
+        for k, c in kids.items():
+            if getattr(c, "label", "").startswith("Advanced filters (saved") and any(
+                    getattr(x, "label", "") == "Filters" for x in kids.values()):
+                return list(kids).index(k) - [i for i, x in enumerate(kids.values()) if getattr(x, "label", "") == "Filters"][0]
+        for c in kids.values():
+            r = walk(c)
+            if r is not None:
+                return r
+        return None
+    return walk(at.main)
+
+
+at = fresh(); at.run()
+before = advanced_index(at)
+at = add_filter(at, "Conviction", "qf_val_wl1_Conviction", ["High"])
+after = advanced_index(at)
+check(before is not None and before == after, f"F6: the Advanced filters box keeps its place when a filter is added ({before} -> {after})")
+
 os.chdir(REPO)
 print("FAILURES:", fails)
 sys.exit(fails)
