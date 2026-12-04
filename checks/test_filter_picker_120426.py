@@ -87,7 +87,9 @@ check(P(st_) and P(st_, {**ROW, "stage": "S4 Decline"}) and not P(st_, {**ROW, "
 check(qf.passes_all(ROW, []) and qf.passes_all(ROW, [t, st_]) and not qf.passes_all(ROW, [t, qf.make_cat("Conviction", "conviction", ["Low"])[0]]),
       "F2: specs combine by AND, none means every row")
 check(not qf.passes(ROW, {"kind": "bogus"}) and not qf.passes(ROW, {}), "F2: a malformed spec fails, never raises")
-check(qf.clean_specs([t, "x", {"kind": "bogus"}, None, {"kind": "num"}]) == [t, {"kind": "num"}], "F2: session data of the wrong shape is dropped")
+_cl = qf.clean_specs([t, "x", {"kind": "bogus"}, None, {"kind": "num"}])
+check([x["kind"] for x in _cl] == [t["kind"], "num"] and all(_cl[0].get(k) == v for k, v in t.items()) and all(x.get("id") for x in _cl),
+      "F2: session data of the wrong shape is dropped (the rest keeps its fields and gets an id)")
 check(qf.describe(t) == "Trend is Uptrend / Strong Uptrend" and qf.describe(qf.make_num("RSI-D", "rsi14_daily", ">=", "50")[0]) == "RSI-D >= 50"
       and qf.describe(qf.make_ema("Price vs 10 WEMA", "ema10", "Above")[0]) == "Price vs 10 WEMA: Above", "F2: the rows read plainly")
 

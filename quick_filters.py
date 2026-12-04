@@ -9,11 +9,18 @@ the result is a small "spec" kept in session state per tab. Four kinds:
 * ``ema``   -- "Price vs <average>": the close Above or Below one of the six moving averages.
 * ``stage`` -- the CURRENT Stage as S1..S4 (``stage_analysis.stage_code``), whatever the label's wording.
 
-All specs are ANDed. Evaluation goes through ``filters.passes_filter`` wherever the engine can say it, so a
+Specs are ANDed, except that a spec after the first can be joined to the one above with OR (owner, 2026-12-04):
+a run of OR-joined specs is a group, any one of which is enough, and the groups are ANDed -- ``Stage is S2 AND
+(RSI-D > 60 OR RS-W > 10) AND P/E < 30``. Each spec carries a stable ``id`` (list rows are keyed by it, never by
+position) and a ``join`` ("AND" | "OR"; absent reads as AND). ``to_conditions`` writes the same thing as chain
+items for a saved scan: an OR group is one ``{"type": "any"}`` item, a Stage spec a ``{"type": "stage"}`` item,
+so the panel, Advanced filters, scans and the nightly alert job share ``filters.passes_filter_chain``. Evaluation goes through ``filters.passes_filter`` wherever the engine can say it, so a
 panel filter and a custom filter / alert rule on the same column cannot disagree; the only code of its own
 is the Stage code and the Above / Below pair. A missing value fails the filter (fails closed, like the
 engine). Stdlib only, no Streamlit, so the checks can run it directly.
 """
+
+import uuid
 
 from filters import CATEGORICAL_METRICS, TEXT_METRICS, parse_number_text, passes_filter
 from stage_analysis import STAGE_CODES, stage_code
@@ -24,6 +31,12 @@ STAGE_KEY = "stage"
 WEEKS_KEY = "stage_weeks"
 NUM_OPERATORS = [">", ">=", "<", "<=", "=="]
 EMA_SIDES = ["Above", "Below"]
+
+
+def new_id():
+    """A short stable id for one spec: the panel keys each list row's widgets by it, so removing a row never
+    hands its widgets' state to the row below."""
+    return uuid.uuid4().hex[:8]
 
 
 def column_choices(filterable_metrics):
@@ -62,7 +75,7 @@ def make_cat(label, key, values, kind="cat"):
     values = [v for v in (values or [])]
     if not values:
         return None, "Pick at least one value."
-    return {"kind": kind, "metric": key, "label": label, "values": values}, None
+    return {"kind": kind, "metric": key, "label": label, "values": values, "id": new_id(), "join": "AND"}, None
 
 
 def make_num(label, key, operator, text):
@@ -72,13 +85,14 @@ def make_num(label, key, operator, text):
     number = parse_number_text(text)
     if number is None:
         return None, f"\"{(text or '').strip()}\" is not a number. Type e.g. 45, 1,000,000, 5%, 10L or 2Cr."
-    return {"kind": "num", "metric": key, "label": label, "op": operator, "value": number}, None
+    return {"kind": "num", "metric": key, "label": label, "op": operator, "value": number, "id": new_id(),
+            "join": "AND"}, None
 
 
 def make_ema(label, key, side):
     if side not in EMA_SIDES:
         return None, "Pick Above or Below."
-    return {"kind": "ema", "metric": key, "label": label, "side": side}, None
+    return {"kind": "ema", "metric": key, "label": label, "side": side, "id": new_id(), "join": "AND"}, None
 
 
 def describe(spec):
@@ -115,10 +129,71 @@ def passes(row, spec):
     return False
 
 
+def groups(specs):
+    """Specs as runs: a spec joined to the one above with OR belongs to that one's group; every other spec
+    starts a new group. The first spec's join means nothing."""
+    out = []
+    for i, spec in enumerate(specs or []):
+        if out and i > 0 and spec.get("join") == "OR":
+            out[-1].append(spec)
+        else:
+            out.append([spec])
+    return out
+
+
 def passes_all(row, specs):
-    return all(passes(row, s) for s in (specs or []))
+    """All groups true, a group being true when any of its specs is."""
+    return all(any(passes(row, s) for s in group) for group in groups(specs))
+
+
+def normalize_joins(specs):
+    """Copies of the specs with every join AND or OR, the first one AND. Run after any add or remove: removing
+    the first of [A, B(OR), C] would otherwise leave B starting the list with an OR that reads as nothing."""
+    out = []
+    for i, spec in enumerate(specs or []):
+        join = spec.get("join") if i > 0 and spec.get("join") == "OR" else "AND"
+        out.append(dict(spec, join=join))
+    return out
 
 
 def clean_specs(raw):
-    """Session state is plain data a hand-edit or an older version could leave odd: keep only dicts."""
-    return [s for s in (raw or []) if isinstance(s, dict) and s.get("kind") in ("cat", "num", "ema", "stage")]
+    """Session state is plain data a hand-edit or an older version could leave odd: keep only dicts of a known
+    kind, give each an id (an older one has none), and normalise the joins. Returns copies."""
+    kept = [dict(s) for s in (raw or []) if isinstance(s, dict) and s.get("kind") in ("cat", "num", "ema", "stage")]
+    for spec in kept:
+        if not spec.get("id"):
+            spec["id"] = new_id()
+    return normalize_joins(kept)
+
+
+def _leaf(spec):
+    """One spec as a chain item (see to_conditions)."""
+    kind, key = spec.get("kind"), spec.get("metric")
+    if kind == "stage":
+        return {"type": "stage", "values": list(spec.get("values") or [])}
+    if kind == "cat":
+        return {"metric_a": key, "operator": "in", "compare_type": "value", "value": list(spec.get("values") or [])}
+    if kind == "ema":
+        return {"metric_a": "last_close", "operator": ">=" if spec.get("side") == "Above" else "<",
+                "compare_type": "metric", "metric_b": key}
+    return {"metric_a": key, "operator": spec.get("op"), "compare_type": "value", "value": spec.get("value")}
+
+
+def to_conditions(specs):
+    """The specs as a condition chain for a saved scan: one item per group, ANDed. A lone spec is its plain
+    condition (a Stage spec a stage item); a group of several is one {"type": "any"} item."""
+    out = []
+    for group in groups(specs):
+        leaves = [_leaf(s) for s in group]
+        item = leaves[0] if len(leaves) == 1 else {"type": "any", "conditions": leaves}
+        out.append(dict(item, logic="AND"))
+    return out
+
+
+def describe_all(specs):
+    """'Stage is S2 AND (RSI-D > 60 OR RS-W > 10) AND P/E < 30'; empty when there are none."""
+    parts = []
+    for group in groups(specs):
+        text = " OR ".join(describe(s) for s in group)
+        parts.append(f"({text})" if len(group) > 1 else text)
+    return " AND ".join(parts)

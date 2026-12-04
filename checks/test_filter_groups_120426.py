@@ -112,5 +112,73 @@ legs = alerts.dead_rule_legs([{"id": "d", "name": "Scan C", "enabled": True,
                                "conditions": [{"type": "any", "conditions": [cond("nope", ">", 1)]}]}], [{"ticker": "ACME", "rs_weekly": 1}])
 check(any("nope" in str(p) for p in legs), f"E3: the dead-leg audit looks inside a group ({legs})")
 
+# --- Q: quick_filters ------------------------------------------------------------------------------------
+import itertools  # noqa: E402
+
+import quick_filters as qf  # noqa: E402
+
+a = qf.make_num("RSI-D", "rsi14_daily", ">", "60")[0]
+b = qf.make_num("RS-W", "rs_weekly", ">", "10")[0]
+c = qf.make_cat("Trend", "trend", ["Uptrend"])[0]
+d = qf.make_ema("Price vs 10 WEMA", "ema10", "Above")[0]
+e = qf.make_cat("Stage (S1-S4)", "stage", ["S2"], kind="stage")[0]
+check(all(len(x.get("id", "")) == 8 and x.get("join") == "AND" for x in (a, b, c, d, e))
+      and len({x["id"] for x in (a, b, c, d, e)}) == 5, "Q: every new spec carries a unique id and defaults to AND")
+
+
+def J(spec, join):
+    return dict(spec, join=join)
+
+
+gr = qf.groups([a, J(b, "OR"), c, J(d, "OR"), J(e, "OR")])
+check([[x["id"] for x in g] for g in gr] == [[a["id"], b["id"]], [c["id"], d["id"], e["id"]]], "Q: OR runs form groups, groups are ANDed")
+check([len(g) for g in qf.groups([J(a, "OR"), b])] == [1, 1], "Q: the first spec's join is ignored")
+check(qf.groups([]) == [] and qf.groups(None) == [], "Q: no specs, no groups")
+check(qf.groups([{"kind": "num"}, {"kind": "num"}]) == [[{"kind": "num"}], [{"kind": "num"}]], "Q: a spec with no join reads as AND")
+
+norm = qf.normalize_joins([J(b, "OR"), J(c, "OR"), J(d, "sideways")])
+check([x["join"] for x in norm] == ["AND", "OR", "AND"], "Q: normalize_joins: first AND, OR kept, an odd join becomes AND")
+_left = [x for x in [a, J(b, "OR"), c] if x["id"] != a["id"]]   # the panel's removal of the first row
+check([x["join"] for x in qf.normalize_joins(_left)] == ["AND", "AND"],
+      "Q: removing the first of [A, B(OR), C] leaves B first, reading AND, and C keeps its own join")
+check(qf.normalize_joins([a, b])[0] is not a, "Q: normalize_joins returns copies")
+cl = qf.clean_specs(["x", None, {"kind": "bogus"}, {"kind": "num", "metric": "m", "op": ">", "value": 1}, dict(a)])
+check(len(cl) == 2 and all(len(x.get("id", "")) == 8 for x in cl) and cl[1]["id"] == a["id"], "Q: clean_specs drops non-specs and keeps / assigns ids")
+
+# The panel and the chain it converts to must agree, for every join pattern.
+ROW_POOL = []
+for i, (rsi, rs, trend, close, e10, stg) in enumerate(itertools.product([40, 70], [5, 12], ["Uptrend", "Downtrend"], [10, 20],
+                                                                        [15], ["S2 Advancing", "S3 Topping", None])):
+    r = {"ticker": f"T{i}", "rsi14_daily": rsi, "rs_weekly": rs, "trend": trend, "last_close": close, "ema10": e10}
+    if stg:
+        r["stage"] = stg
+    ROW_POOL.append(r)
+ROW_POOL.append({"ticker": "EMPTY"})
+mismatch = 0
+checked = 0
+pool = [a, b, c, d, e]
+for n in (1, 2, 3, 4, 5):
+    for subset in itertools.combinations(pool, n):
+        for joins in itertools.product(["AND", "OR"], repeat=n - 1):
+            specs = [subset[0]] + [J(sp, jn) for sp, jn in zip(subset[1:], joins)]
+            chain = qf.to_conditions(specs)
+            for row in ROW_POOL:
+                checked += 1
+                mismatch += qf.passes_all(row, specs) != filters.passes_filter_chain(row, chain)
+check(mismatch == 0 and checked > 5000, f"Q: passes_all == passes_filter_chain(to_conditions) over {checked} combinations ({mismatch} differ)")
+
+ch = qf.to_conditions([a, J(b, "OR"), c, d])
+check(len(ch) == 3 and ch[0]["type"] == "any" and [x["metric_a"] for x in ch[0]["conditions"]] == ["rsi14_daily", "rs_weekly"]
+      and ch[1] == {"metric_a": "trend", "operator": "in", "compare_type": "value", "value": ["Uptrend"], "logic": "AND"}
+      and ch[2] == {"metric_a": "last_close", "operator": ">=", "compare_type": "metric", "metric_b": "ema10", "logic": "AND"},
+      f"Q: to_conditions: a group is an any item, a lone spec a plain condition ({ch})")
+check(qf.to_conditions([dict(d, side="Below")])[0]["operator"] == "<"
+      and qf.to_conditions([e])[0] == {"type": "stage", "values": ["S2"], "logic": "AND"}
+      and qf.to_conditions([]) == [], "Q: Below is <, Stage is a stage item, nothing is an empty chain")
+
+check(qf.describe_all([e, J(a, "AND"), J(b, "OR"), c]) == "Stage (S1-S4) is S2 AND (RSI-D > 60 OR RS-W > 10) AND Trend is Uptrend",
+      f"Q: describe_all ({qf.describe_all([e, J(a, 'AND'), J(b, 'OR'), c])!r})")
+check(qf.describe_all([]) == "" and qf.describe_all([a]) == "RSI-D > 60", "Q: describe_all: none and one")
+
 print("FAILURES:", fails)
 sys.exit(fails)
