@@ -45,7 +45,8 @@ from zoneinfo import ZoneInfo
 
 import requests
 
-from filters import passes_filter_chain, describe_chain_with_values, migrate_condition_keys
+from filters import (passes_filter_chain, describe_chain_with_values, migrate_condition_keys,
+                     flatten_conditions, leaf_metrics)
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 RULES_FILE = os.path.join(SCRIPT_DIR, "alerts_config.json")
@@ -253,7 +254,9 @@ def normalize_rule(rule):
         # Current-format conditions are metric comparisons (metric_a present)
         # OR references to another alert ({"type": "rule", "rule_id": ...},
         # which intentionally has no metric_a).
-        return "metric_a" in cond or cond.get("type") == "rule"
+        # The composite "any" / "stage" items (owner, 2026-12-04) are current format too, or a scan saved from
+        # the Filters panel whose first item is one would be turned into the disabled "old rule format" stub.
+        return "metric_a" in cond or cond.get("type") in ("rule", "any", "stage")
 
     is_current_format = (conditions is not None
                          and (len(conditions) == 0 or _is_current_condition(conditions[0])))
@@ -404,7 +407,7 @@ def dead_rule_legs(rules, rows):
             continue
         name = rule.get("name") or rule.get("id")
         problems = []
-        for cond in rule["conditions"]:
+        for cond in flatten_conditions(rule["conditions"]):
             if cond.get("type") == "rule":
                 ref = cond.get("rule_id")
                 target = by_id.get(ref)
@@ -413,9 +416,7 @@ def dead_rule_legs(rules, rows):
                 elif not target.get("enabled", True) or not target.get("conditions"):
                     problems.append(f"references rule {ref} ({target.get('name') or ref}), which is disabled")
                 continue
-            metrics = [cond.get("metric_a")]
-            if cond.get("compare_type") == "metric":
-                metrics.append(cond.get("metric_b"))
+            metrics = leaf_metrics(cond)
             for m in metrics:
                 if not m or not rows:
                     continue
@@ -490,7 +491,7 @@ def _rule_references(rule):
     "rule", "rule_id": ...}), as a set."""
     return {
         c.get("rule_id")
-        for c in rule.get("conditions", [])
+        for c in flatten_conditions(rule.get("conditions", []))
         if c.get("type") == "rule" and c.get("rule_id")
     }
 
@@ -661,7 +662,7 @@ def rules_using_prior_verdict(all_rules):
     tainted = {
         rid for rid, r in by_id.items()
         if any(c.get("metric_a") in PRIOR_VERDICT_METRICS or c.get("metric_b") in PRIOR_VERDICT_METRICS
-               for c in r.get("conditions", []))
+               for c in flatten_conditions(r.get("conditions", [])))
     }
     changed = True
     while changed:
@@ -790,11 +791,8 @@ def _metrics_used_in_conditions(conditions):
     order (metric_a always; metric_b too when compare_type is "metric"),
     deduplicated -- these become the table's columns."""
     seen = []
-    for cond in conditions:
-        metrics_here = [cond.get("metric_a")]
-        if cond.get("compare_type") == "metric":
-            metrics_here.append(cond.get("metric_b"))
-        for m in metrics_here:
+    for cond in flatten_conditions(conditions):
+        for m in leaf_metrics(cond):
             if m and m not in seen:
                 seen.append(m)
     return seen
