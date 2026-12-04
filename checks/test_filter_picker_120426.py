@@ -182,6 +182,20 @@ def filters_label(at):
     return next((e.label for e in at.expander if e.label.startswith("Filters")), None)
 
 
+def active(at):
+    """The count the caption under the Filters box states (0 when there is none): the box's own title no longer
+    carries it, because a changing title collapsed the box."""
+    for m in at.caption:
+        hit = re.match(r"(\d+) filters? active", m.value)
+        if hit:
+            return int(hit.group(1))
+    return 0
+
+
+def spec_ids(at):
+    return [x["id"] for x in at.session_state["qf_specs_wl1"]]
+
+
 def fresh():
     at = AppTest.from_file(os.path.join(APP, "app.py"), default_timeout=600)
     at.session_state["authenticated"] = True
@@ -199,7 +213,7 @@ def add_filter(at, column, value_key=None, value=None, op=None, add=True):
     if op is not None:
         sel(at, f"qf_op_wl1_{column}").set_value(op)
     if value_key is not None:
-        w = next((w for w in list(at.multiselect) + list(at.text_input) + list(at.radio) if w.key == value_key), None)
+        w = next((w for w in list(at.multiselect) + list(at.text_input) + list(at.selectbox) if w.key == value_key), None)
         w.set_value(value)
     if add:
         next(b for b in at.button if b.key == "qf_add_wl1").click()
@@ -210,14 +224,14 @@ def add_filter(at, column, value_key=None, value=None, op=None, add=True):
 at = fresh()
 at.run()
 check(not at.exception, f"F3: the app renders ({[str(e.value)[:200] for e in at.exception]})")
-check(shown(at) == set(TICKERS) and filters_label(at) == "Filters",
+check(shown(at) == set(TICKERS) and filters_label(at) == "Filters" and active(at) == 0,
       f"F3: nothing picked shows every stock and no active count ({sorted(shown(at))}, {filters_label(at)})")
 picker = sel(at, "qf_col_wl1")
 check(picker is not None and picker.value == "Choose a column...", "F3: the picker starts on 'Choose a column...'")
 opts = picker.options
 check(opts[0] == "Choose a column..." and "Conviction" in opts and "Stage (S1-S4)" in opts and "RSI-D" in opts
       and any(o.startswith("Price vs ") for o in opts), f"F3: the menu lists the columns ({len(opts)} entries)")
-check(not any(w.key and w.key.startswith(("qf_val_", "qf_num_", "qf_side_")) for w in list(at.multiselect) + list(at.text_input) + list(at.radio)),
+check(not any(w.key and w.key.startswith(("qf_val_", "qf_num_", "qf_side_")) for w in list(at.multiselect) + list(at.text_input) + list(at.selectbox)),
       "F3: no value control until a column is picked")
 check(not any(b.key == "qf_add_wl1" for b in at.button), "F3: no Add button until a column is picked")
 
@@ -228,7 +242,7 @@ box = next((m for m in at.multiselect if m.key == "qf_val_wl1_Conviction"), None
 check(box is not None and box.options == ["High", "Medium", "Low"], "F3: Conviction shows a multi-select of High / Medium / Low")
 at = fresh(); at.run()
 at = add_filter(at, "Conviction", "qf_val_wl1_Conviction", ["High"])
-check(shown(at) == {"ACME.NS"} and filters_label(at) == "Filters (1 active)",
+check(shown(at) == {"ACME.NS"} and active(at) == 1,
       f"F3: Conviction High keeps ACME, 1 active ({sorted(shown(at))}, {filters_label(at)})")
 check(sel(at, "qf_col_wl1").value == "Choose a column...", "F3: the picker is back to nothing chosen after Add")
 listed = " ".join(m.value for m in at.markdown)
@@ -236,14 +250,14 @@ check("Conviction is High" in listed, "F3: the filter is listed as a row")
 
 # the same session: a second filter combines by AND
 at = add_filter(at, "Stage (S1-S4)", "qf_val_wl1_Stage (S1-S4)", ["S2", "S4"])
-check(shown(at) == {"ACME.NS"} and filters_label(at) == "Filters (2 active)",
+check(shown(at) == {"ACME.NS"} and active(at) == 2,
       f"F3: Conviction High AND Stage S2/S4 keeps ACME, 2 active ({sorted(shown(at))}, {filters_label(at)})")
 # remove the first
-next(b for b in at.button if b.key == "qf_rm_wl1_0").click(); at.run()
-check(shown(at) == {"ACME.NS", "MID.NS", "ZED.NS"} and filters_label(at) == "Filters (1 active)",
+next(b for b in at.button if b.key == f"qf_rm_wl1_{spec_ids(at)[0]}").click(); at.run()
+check(shown(at) == {"ACME.NS", "MID.NS", "ZED.NS"} and active(at) == 1,
       f"F3: removing Conviction leaves Stage S2/S4 ({sorted(shown(at))}, {filters_label(at)})")
 next(b for b in at.button if b.key == "qf_clear_wl1").click(); at.run()
-check(shown(at) == set(TICKERS) and filters_label(at) == "Filters", "F3: Clear all filters shows every stock again")
+check(shown(at) == set(TICKERS) and active(at) == 0, "F3: Clear all filters shows every stock again")
 
 # Medium keeps the no-Stage stock too; Low alone; several values
 for vals, want in [(["Medium"], {"MID.NS", "NOS.NS"}), (["High", "Low"], {"ACME.NS", "ZED.NS"})]:
@@ -257,7 +271,7 @@ check(shown(at) == {"ACME.NS", "MID.NS"}, f"F3: Stage S2 drops the stock with no
 # numbers: operator + one number
 at = fresh(); at.run()
 at = add_filter(at, "Last Close", "qf_num_wl1_Last Close", "0", op=">")
-check(shown(at) == set(TICKERS) and filters_label(at) == "Filters (1 active)", f"F3: Last Close > 0 keeps all, 1 active ({sorted(shown(at))})")
+check(shown(at) == set(TICKERS) and active(at) == 1, f"F3: Last Close > 0 keeps all, 1 active ({sorted(shown(at))})")
 at = fresh(); at.run()
 at = add_filter(at, "Last Close", "qf_num_wl1_Last Close", "1,000,000", op=">")
 check(shown(at) == set() and "Showing 0 of 4 tickers" in " ".join(m.value for m in at.markdown),
@@ -280,6 +294,81 @@ for side in ["Above", "Below"]:
     exp = {t for t, r in snap_rows.items() if r.get("ema200") is not None and r.get("last_close") is not None
            and ((r["last_close"] >= r["ema200"]) if side == "Above" else (r["last_close"] < r["ema200"]))}
     check(shown(at) == exp & set(TICKERS), f"F3: {ema_label} {side} matches the snapshot's own rows ({sorted(shown(at))} vs {sorted(exp)})")
+
+# --- F4: stays open, one line, OR joins (owner, 2026-12-04) -------------------------------------------------------
+def seg(at, spec_id):
+    return next((w for w in at.segmented_control if w.key == f"qf_join_wl1_{spec_id}"), None)
+
+
+def line_blocks(at):
+    """Each line of the wl1 Filters box as {widget keys / markdown text in it}: a line is one flex block of columns."""
+    box = next((e for e in at.expander if e.label == "Filters"
+                and any(getattr(w, "key", None) == "qf_col_wl1" for blk in e.children.values()
+                        for col in getattr(blk, "children", {}).values() for w in getattr(col, "children", {}).values())), None)
+    lines = []
+    for blk in (box.children.values() if box is not None else []):
+        if getattr(blk, "type", None) != "flex_container":
+            continue
+        cells = set()
+        for col in blk.children.values():
+            for w in getattr(col, "children", {}).values():
+                cells.add(getattr(w, "key", None) or getattr(w, "value", None))
+        lines.append(cells)
+    return lines
+
+
+# the title never changes, so the box is never rebuilt (a changed title collapsed it)
+at = fresh(); at.run()
+titles = [filters_label(at)]
+at = add_filter(at, "Conviction", "qf_val_wl1_Conviction", ["High"]); titles.append(filters_label(at))
+at = add_filter(at, "Stage (S1-S4)", "qf_val_wl1_Stage (S1-S4)", ["S4"]); titles.append(filters_label(at))
+ids = spec_ids(at)
+check(len(ids) == 2 and seg(at, ids[0]) is None and seg(at, ids[1]) is not None and seg(at, ids[1]).value == "AND",
+      "F4: the first row has no join control; the second defaults to AND")
+check(shown(at) == set() and active(at) == 2, f"F4: Conviction High AND Stage S4 matches nobody ({sorted(shown(at))})")
+seg(at, ids[1]).set_value("OR").run()
+check(shown(at) == {"ACME.NS", "ZED.NS"}, f"F4: switching the second row to OR keeps either ({sorted(shown(at))})")
+titles.append(filters_label(at))
+cap = next((m.value for m in at.caption if "active:" in m.value), "")
+check(cap == "2 filters active: (Conviction is High OR Stage (S1-S4) is S4)", f"F4: the caption summarises the group ({cap!r})")
+at = add_filter(at, "Conviction", "qf_val_wl1_Conviction", ["Low"]); titles.append(filters_label(at))
+ids = spec_ids(at)
+check(shown(at) == {"ZED.NS"} and seg(at, ids[2]).value == "AND", f"F4: a third criterion defaults to AND: (High OR S4) AND Low ({sorted(shown(at))})")
+cap = next((m.value for m in at.caption if "active:" in m.value), "")
+check(cap == "3 filters active: (Conviction is High OR Stage (S1-S4) is S4) AND Conviction is Low", f"F4: ...and the caption parenthesises only the group ({cap!r})")
+# removing the middle row: the neighbours keep their own joins and widgets follow the ids
+mid = ids[1]
+next(b for b in at.button if b.key == f"qf_rm_wl1_{mid}").click(); at.run(); titles.append(filters_label(at))
+left = spec_ids(at)
+check(left == [ids[0], ids[2]] and seg(at, ids[2]).value == "AND" and shown(at) == set(),
+      f"F4: removing the middle row keeps the others and their joins ({left}, {sorted(shown(at))})")
+# removing the first row while the second is OR: the new first row reads AND
+at = fresh(); at.run()
+at = add_filter(at, "Conviction", "qf_val_wl1_Conviction", ["High"])
+at = add_filter(at, "Stage (S1-S4)", "qf_val_wl1_Stage (S1-S4)", ["S4"])
+ids = spec_ids(at); seg(at, ids[1]).set_value("OR").run()
+next(b for b in at.button if b.key == f"qf_rm_wl1_{ids[0]}").click(); at.run()
+check(spec_ids(at) == [ids[1]] and at.session_state["qf_specs_wl1"][0]["join"] == "AND" and shown(at) == {"ZED.NS"},
+      f"F4: removing the first row leaves the next one AND ({sorted(shown(at))})")
+next(b for b in at.button if b.key == "qf_clear_wl1").click(); at.run(); titles.append(filters_label(at))
+check(set(titles) == {"Filters"}, f"F4: the Filters title never changes, so the box is never rebuilt ({titles})")
+
+# one line: the add row's controls and each listed row sit in a single block of columns
+at = fresh(); at.run()
+at = add_filter(at, "Last Close", "qf_num_wl1_Last Close", "0", op=">", add=False)
+lines = line_blocks(at)
+check(any({"qf_col_wl1", "qf_op_wl1_Last Close", "qf_num_wl1_Last Close", "qf_add_wl1"} <= ln for ln in lines),
+      f"F4: column, operator, number and Add share one line ({lines})")
+at = fresh(); at.run()
+at = add_filter(at, "Conviction", "qf_val_wl1_Conviction", ["High"])
+lines = line_blocks(at)
+check(any("Conviction is High" in ln and any(isinstance(k, str) and k.startswith("qf_rm_wl1_") for k in ln) for ln in lines),
+      f"F4: a listed filter's text and its remove button share one line ({lines})")
+at = add_filter(at, "Stage (S1-S4)", "qf_val_wl1_Stage (S1-S4)", ["S4"])
+lines = line_blocks(at)
+check(sum(1 for ln in lines if any(isinstance(k, str) and k.startswith("qf_rm_wl1_") for k in ln)) == 2
+      and any(any(isinstance(k, str) and k.startswith("qf_join_wl1_") for k in ln) for ln in lines)
+      and any({"qf_col_wl1"} <= ln for ln in lines), "F4: one line per listed filter, then the add line")
 
 os.chdir(REPO)
 print("FAILURES:", fails)

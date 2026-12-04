@@ -2643,6 +2643,31 @@ def render_condition_list(conditions, key_prefix, metric_labels, filterable_metr
     return conditions, changed
 
 
+QF_PLACEHOLDER = "Choose a column..."
+
+
+def _qf_add_click(market, kind, metric, label):
+    """The Filters panel's Add button (a callback, so it runs before the script is drawn again and may reset the
+    picker's own widget state). Reads the value widgets of the column picked, appends the spec, and goes back to
+    "nothing chosen"; a bad value leaves everything as it is and queues the message the panel shows."""
+    ss = st.session_state
+    value_keys = [f"qf_val_{market}_{label}", f"qf_side_{market}_{label}", f"qf_op_{market}_{label}", f"qf_num_{market}_{label}"]
+    if kind in ("cat", "stage"):
+        new, err = quick_filters.make_cat(label, metric, ss.get(value_keys[0]), kind=kind)
+    elif kind == "ema":
+        new, err = quick_filters.make_ema(label, metric, ss.get(value_keys[1]))
+    else:
+        new, err = quick_filters.make_num(label, metric, ss.get(value_keys[2]), ss.get(value_keys[3]))
+    if err:
+        ss[f"qf_err_{market}"] = err
+        return
+    ss.pop(f"qf_err_{market}", None)
+    ss[f"qf_specs_{market}"] = quick_filters.normalize_joins(quick_filters.clean_specs(ss.get(f"qf_specs_{market}")) + [new])
+    ss[f"qf_col_{market}"] = QF_PLACEHOLDER
+    for k in value_keys:
+        ss.pop(k, None)
+
+
 def render_custom_filter_builder(market, filterable_metrics, definitions=None):
     st.markdown(
         "**Custom filters** — compare any metric to another metric or a fixed value, "
@@ -4814,68 +4839,85 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
     # Filters (owner, 2026-12-04): nothing is listed up front. Pick ONE column and the panel shows the control
     # that fits it -- any of several values for a column with a fixed value set, an operator and a number for a
     # number column, Above / Below for a moving average, S1..S4 for the current Stage -- then Add. What is added
-    # lists below as a row with a Remove button; all of them are ANDed. They live in session_state per tab (not
-    # saved: a reload clears them, like the old Filters panel). The label counts them, because a filter you
-    # forgot you set would otherwise silently narrow the table from inside a closed panel. The count is read from
-    # session_state, not from widgets, since the label has to be decided before the expander's contents run.
-    # quick_filters.py holds the maths (it goes through filters.passes_filter, as custom filters and alerts do).
+    # is one row each (join | text | remove); every row after the first can be joined to the one above with AND
+    # (the default) or OR, and a run of ORs is a group: Stage is S2 AND (RSI-D > 60 OR RS-W > 10). They live in
+    # session_state per tab (not saved; "Save as scan" keeps them as an alert rule set to Scan only).
+    # The expander's TITLE IS CONSTANT: it used to read "Filters (2 active)", and Streamlit treats an expander
+    # whose label changes as a new element, so adding or removing a criterion collapsed the box. The count and
+    # the summary sit in a caption just BELOW it, so a forgotten filter still shows when the box is closed
+    # (a caption above would move the expander's position and have the same effect).
+    # Rows are keyed by the spec's id, never its place in the list: removing a row must not hand its widgets'
+    # state to the row below. quick_filters.py holds the maths (it goes through filters.passes_filter_chain's
+    # engine, as custom filters and alerts do).
     qf_key = f"qf_specs_{market}"
     qf_specs = quick_filters.clean_specs(st.session_state.get(qf_key))
     qf_choices = quick_filters.column_choices(filterable_metrics)
     qf_by_label = {lbl: (kind, key) for lbl, kind, key in qf_choices}
-    qf_placeholder = "Choose a column..."
 
-    with st.expander(f"Filters ({len(qf_specs)} active)" if qf_specs else "Filters", expanded=False):
+    with st.expander("Filters", expanded=False):
         for qi, qspec in enumerate(qf_specs):
-            qc1, qc2 = st.columns([6, 1])
-            qc1.markdown(f"• {quick_filters.describe(qspec)}")
-            if qc2.button("✕", key=f"qf_rm_{market}_{qi}", help="Remove this filter"):
-                st.session_state[qf_key] = qf_specs[:qi] + qf_specs[qi + 1:]
-                st.rerun()
-
-        qf_col_key = f"qf_col_{market}"
-        qf_pick = st.selectbox(
-            "Add a filter" if not qf_specs else "Add another filter",
-            [qf_placeholder] + [c[0] for c in qf_choices], key=qf_col_key,
-            help="Pick a column, then set its value. Filters combine with AND.",
-        )
-        if qf_pick != qf_placeholder and qf_pick in qf_by_label:
-            qf_kind, qf_metric = qf_by_label[qf_pick]
-            qf_new, qf_err = None, None
-            qv1, qv2 = st.columns([4, 1])
-            if qf_kind in ("cat", "stage"):
-                qf_vals = qv1.multiselect(
-                    "Value(s) -- matches if it is ANY of these",
-                    quick_filters.options_for(qf_kind, qf_metric), key=f"qf_val_{market}_{qf_pick}",
-                )
-                if qv2.button("＋ Add", key=f"qf_add_{market}"):
-                    qf_new, qf_err = quick_filters.make_cat(qf_pick, qf_metric, qf_vals, kind=qf_kind)
-            elif qf_kind == "ema":
-                qf_side = qv1.radio("Close is", quick_filters.EMA_SIDES, horizontal=True,
-                                    key=f"qf_side_{market}_{qf_pick}")
-                if qv2.button("＋ Add", key=f"qf_add_{market}"):
-                    qf_new, qf_err = quick_filters.make_ema(qf_pick, qf_metric, qf_side)
+            qr_join, qr_txt, qr_rm = st.columns([1.7, 8, 0.8], vertical_alignment="center")
+            if qi == 0:
+                qr_join.caption("Where")
             else:
-                qn1, qn2 = qv1.columns([1, 2])
-                qf_op = qn1.selectbox("Operator", quick_filters.NUM_OPERATORS, key=f"qf_op_{market}_{qf_pick}")
-                qf_text = qn2.text_input(
-                    "Number", key=f"qf_num_{market}_{qf_pick}",
+                qjoin = qr_join.segmented_control(
+                    "Join with the filter above", ["AND", "OR"], default=qspec.get("join", "AND"),
+                    key=f"qf_join_{market}_{qspec['id']}", label_visibility="collapsed",
+                    help="AND (default) narrows the list; OR keeps a stock that passes either this one or the one above.",
+                )
+                qspec["join"] = qjoin or "AND"
+            qr_txt.markdown(quick_filters.describe(qspec))
+            if qr_rm.button("🗑", key=f"qf_rm_{market}_{qspec['id']}", help="Remove this filter"):
+                st.session_state[qf_key] = quick_filters.normalize_joins(qf_specs[:qi] + qf_specs[qi + 1:])
+                st.session_state.pop(f"qf_join_{market}_{qspec['id']}", None)
+                st.rerun()
+        st.session_state[qf_key] = qf_specs
+
+        # One line: column | operator (or Above / Below, or "is any of") | value | Add. Labels are collapsed;
+        # the placeholders say what each cell is. Add is a CALLBACK (_qf_add_click), not a branch of the script:
+        # resetting the picker to "Choose a column..." has to happen before the picker is drawn again, and
+        # popping its key after it was drawn (the old way) left the browser showing the old pick.
+        qf_col_key = f"qf_col_{market}"
+        qa_col, qa_op, qa_val, qa_add = st.columns([3, 1.5, 3.5, 1], vertical_alignment="center")
+        qf_pick = qa_col.selectbox(
+            "Add a filter", [QF_PLACEHOLDER] + [c[0] for c in qf_choices], key=qf_col_key,
+            label_visibility="collapsed",
+            help="Pick a column, then set its value. Filters combine with AND; switch a row to OR to group it with the one above.",
+        )
+        if qf_pick != QF_PLACEHOLDER and qf_pick in qf_by_label:
+            qf_kind, qf_metric = qf_by_label[qf_pick]
+            qf_args = (market, qf_kind, qf_metric, qf_pick)
+            if qf_kind in ("cat", "stage"):
+                qa_op.markdown("is any of")
+                qa_val.multiselect(
+                    "Value(s)", quick_filters.options_for(qf_kind, qf_metric), key=f"qf_val_{market}_{qf_pick}",
+                    label_visibility="collapsed", placeholder="Pick value(s)",
+                    help="Matches if it is ANY of the picked values.",
+                )
+            elif qf_kind == "ema":
+                qa_op.selectbox("Close is", quick_filters.EMA_SIDES, key=f"qf_side_{market}_{qf_pick}",
+                                label_visibility="collapsed")
+                qa_val.markdown("the average")
+            else:
+                qa_op.selectbox("Operator", quick_filters.NUM_OPERATORS, key=f"qf_op_{market}_{qf_pick}",
+                                label_visibility="collapsed")
+                qa_val.text_input(
+                    "Number", key=f"qf_num_{market}_{qf_pick}", label_visibility="collapsed", placeholder="e.g. 45, 5%, 10L",
                     help="e.g. 45, -5, 1,000,000, 5%, 10L, 2Cr.",
                 )
-                if qv2.button("＋ Add", key=f"qf_add_{market}"):
-                    qf_new, qf_err = quick_filters.make_num(qf_pick, qf_metric, qf_op, qf_text)
-            if qf_err:
-                st.warning(qf_err)
-            if qf_new:
-                st.session_state[qf_key] = qf_specs + [qf_new]
-                # Back to "nothing chosen": drop the picker's own state and every value widget it showed.
-                for _k in (qf_col_key, f"qf_val_{market}_{qf_pick}", f"qf_side_{market}_{qf_pick}",
-                           f"qf_op_{market}_{qf_pick}", f"qf_num_{market}_{qf_pick}"):
-                    st.session_state.pop(_k, None)
-                st.rerun()
+            qa_add.button("＋ Add", key=f"qf_add_{market}", on_click=_qf_add_click, args=qf_args)
+            if st.session_state.get(f"qf_err_{market}"):
+                st.warning(st.session_state[f"qf_err_{market}"])
+        else:
+            st.session_state.pop(f"qf_err_{market}", None)
         if qf_specs and st.button("Clear all filters", key=f"qf_clear_{market}"):
+            for _spec in qf_specs:
+                st.session_state.pop(f"qf_join_{market}_{_spec['id']}", None)
             st.session_state[qf_key] = []
             st.rerun()
+    if qf_specs:
+        st.caption(f"{len(qf_specs)} filter{'s' if len(qf_specs) != 1 else ''} active: "
+                   f"{quick_filters.describe_all(qf_specs)}")
 
     search = st.text_input("Ticker search", "", key=f"search_{market}").strip().upper()
 
