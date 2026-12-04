@@ -157,11 +157,12 @@ from stage_analysis import (
     load_stage_analysis, save_stage_analysis, parse_stage_csv, stage_label, match_to_universe, merge_upload,
     upload_status as stage_upload_status, late_upload_notice as stage_late_notice,
     STAGE_ANALYSIS_FILE, COLUMN_DEFS as STAGE_COLUMN_DEFS, DEFAULT_VISIBLE_KEYS as STAGE_VISIBLE_KEYS,
-    EXPORT_COLUMN_KEYS,
+    EXPORT_COLUMN_KEYS, STAGE_CODES, stage_code,
     DEFAULT_HIDDEN_LABELS as STAGE_HIDDEN_LABELS,
 )
 from conviction import (
     normalize_groups as normalize_scan_groups, SCAN_GROUP_KEYS, SCAN_GROUP_LABELS, grouped_scans, conviction_hover,
+    CONVICTION_VALUES,
 )
 from fundamentals_eval import (
     load_fundamentals, save_fundamentals, SENTIMENT_STALE_DAYS,
@@ -4832,6 +4833,9 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
         **{f"f_{k}_{market}": (0, 100) for k in ("rsid", "rsiw", "rsim")},
         **{f"f_{k}_{market}": (-150, 150) for k in ("rsd", "rsw", "rsm")},
         f"f_tech_{market}": False,
+        # Quick Conviction / Stage filters (owner, 2026-12-04): multi-selects, empty = no filter.
+        f"f_conv_{market}": [],
+        f"f_stage_{market}": [],
     }
     _active = 0
     for _key, _default in _filter_defaults.items():
@@ -4841,6 +4845,8 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
         # Sliders hand back a list or a tuple depending on Streamlit version.
         if isinstance(_default, tuple):
             _current = tuple(_current)
+        elif isinstance(_default, list):
+            _current = list(_current)
         if _current != _default:
             _active += 1
 
@@ -4874,6 +4880,13 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
             key=f"f_expert_{market}",
         )
         f_tech_only = fc4.checkbox("Tech Uptrend only", key=f"f_tech_{market}")
+
+        # Conviction and current Stage (owner, 2026-12-04): pick any of the values, empty means every stock. Both
+        # read the row fields the table's own columns show (row["conviction"], the Stage's S1..S4), so a filtered
+        # table and its columns cannot disagree; a stock with no Stage shows only while the Stage box is empty.
+        fq1, fq2, _fq3 = st.columns([1.2, 1.2, 2.1])
+        f_conviction = fq1.multiselect("Conviction", list(CONVICTION_VALUES), key=f"f_conv_{market}")
+        f_stage = fq2.multiselect("Stage (current)", list(STAGE_CODES), key=f"f_stage_{market}")
 
     search = st.text_input("Ticker search", "", key=f"search_{market}").strip().upper()
 
@@ -4978,6 +4991,10 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
         if f_vol_trend != "Any" and row.get("volume_trend") != f_vol_trend:
             continue
         if f_tech_only and not row.get("tech_uptrend"):
+            continue
+        if f_conviction and row.get("conviction") not in f_conviction:
+            continue
+        if f_stage and stage_code(row.get("stage")) not in f_stage:
             continue
         # Selected alert rules combine per scan_mode: OR (any match) or AND (all match).
         if selected_scans:
