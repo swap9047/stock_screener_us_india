@@ -40,7 +40,7 @@ import quick_filters as qf  # noqa: E402
 
 METRICS = {"Last Close": "last_close", "10 WEMA": "ema10", "200 DSMA": "ema200", "RSI-D": "rsi14_daily",
            "Trend": "trend", "Stage": "stage", "Conviction": "conviction", "Notes": "note",
-           "Company Name": "company_name", "Market Cap": "market_cap"}
+           "Company Name": "company_name", "Market Cap": "market_cap", "Stage Weeks": "stage_weeks"}
 choices = qf.column_choices(METRICS)
 by = {c[0]: c[1:] for c in choices}
 check(by.get("Price vs 10 WEMA") == ("ema", "ema10") and by.get("Price vs 200 DSMA") == ("ema", "ema200"),
@@ -50,6 +50,7 @@ check(by.get("Stage (S1-S4)") == ("stage", "stage") and "Stage" not in by, "F1: 
 check(by.get("Trend") == ("cat", "trend") and by.get("Conviction") == ("cat", "conviction"), "F1: a fixed-value column is a pick-list")
 check(by.get("RSI-D") == ("num", "rsi14_daily") and by.get("Market Cap") == ("num", "market_cap"), "F1: a number column is operator + number")
 check("Notes" not in by and "Company Name" not in by, "F1: text-only columns are left out")
+check(by.get("Stage Weeks (weeks in current stage)") == ("num", "stage_weeks"), "F1: Stage Weeks is a number filter, named for what it counts")
 check(qf.options_for("stage", "stage") == ["S1", "S2", "S3", "S4"], "F1: Stage choices are S1..S4")
 check(qf.options_for("cat", "conviction") == ["High", "Medium", "Low"], "F1: Conviction choices are High / Medium / Low")
 
@@ -74,6 +75,9 @@ for bad in ["", "abc", "  ", "5 apples"]:
     check(spec is None and err, f"F2: {bad!r} is refused with a message")
 check(qf.make_num("RSI-D", "rsi14_daily", "~", "5")[0] is None, "F2: an unknown operator is refused")
 check(not P(qf.make_num("RSI-D", "rsi14_daily", ">", "1")[0], {**ROW, "rsi14_daily": None}), "F2: a missing number fails")
+wk, _ = qf.make_num("Stage Weeks", "stage_weeks", ">=", "8")
+check(P(wk, {**ROW, "stage_weeks": 8}) and not P(wk, {**ROW, "stage_weeks": 7}) and not P(wk, {**ROW, "stage_weeks": None}),
+      "F2: Stage Weeks >= 8 keeps 8+ weeks in the stage; a stock with no count fails")
 t, _ = qf.make_cat("Trend", "trend", ["Uptrend", "Strong Uptrend"])
 check(P(t) and not P(t, {**ROW, "trend": "Downtrend"}) and not P(t, {**ROW, "trend": None}), "F2: a category matches ANY picked value")
 check(qf.make_cat("Trend", "trend", [])[0] is None, "F2: an empty pick is refused, never match-everything")

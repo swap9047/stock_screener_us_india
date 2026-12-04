@@ -21,6 +21,7 @@ from stage_analysis import STAGE_CODES, stage_code
 # The six moving averages the old panel had Above / Below boxes for (row field names).
 EMA_KEYS = ("ema10", "ema20", "ema40", "ema10_daily", "ema50", "ema200")
 STAGE_KEY = "stage"
+WEEKS_KEY = "stage_weeks"
 NUM_OPERATORS = [">", ">=", "<", "<=", "=="]
 EMA_SIDES = ["Above", "Below"]
 
@@ -41,6 +42,9 @@ def column_choices(filterable_metrics):
             out.append((label, "cat", key))
         elif key in TEXT_METRICS:
             continue
+        elif key == WEEKS_KEY:
+            # The column is headed "Stage Weeks"; the menu says what it counts (owner, 2026-12-04).
+            out.append((f"{label} (weeks in current stage)", "num", key))
         else:
             out.append((label, "num", key))
     return out
