@@ -151,18 +151,18 @@ from expert_views import (load_expert_views, save_expert_views, analyze_single_t
                           expert_view_has_news as _expert_view_has_news)
 # The glossary and the per-signal "why" text, shared with market_api (what the research library reads).
 from refresh_schedule import in_refresh_window, refresh_hours_since
+import quick_filters
 from glossary import (ema_col_labels, column_definitions, trend_tooltip, ta_rules_tooltip,
                       vol_trend_tooltip, tech_uptrend_tooltip, stage_tooltip)
 from stage_analysis import (
     load_stage_analysis, save_stage_analysis, parse_stage_csv, stage_label, match_to_universe, merge_upload,
     upload_status as stage_upload_status, late_upload_notice as stage_late_notice,
     STAGE_ANALYSIS_FILE, COLUMN_DEFS as STAGE_COLUMN_DEFS, DEFAULT_VISIBLE_KEYS as STAGE_VISIBLE_KEYS,
-    EXPORT_COLUMN_KEYS, STAGE_CODES, stage_code,
+    EXPORT_COLUMN_KEYS,
     DEFAULT_HIDDEN_LABELS as STAGE_HIDDEN_LABELS,
 )
 from conviction import (
     normalize_groups as normalize_scan_groups, SCAN_GROUP_KEYS, SCAN_GROUP_LABELS, grouped_scans, conviction_hover,
-    CONVICTION_VALUES,
 )
 from fundamentals_eval import (
     load_fundamentals, save_fundamentals, SENTIMENT_STALE_DAYS,
@@ -889,19 +889,6 @@ def with_tooltip(display_value, tooltip_text, nowrap=False):
         f'white-space:normal;margin-top:4px;">{body_html}</div>'
         f'</details>'
     )
-
-
-# Expert Take dropdown label -> the value row["expert_take"] carries. "Any" maps
-# to None, which never equals a row value, and is short-circuited before the
-# lookup anyway. Kept as one mapping so the option list and the comparison
-# cannot drift apart.
-EXPERT_FILTER_VALUES = {
-    "Any": None,
-    "🟢 Accumulate": "Accumulate",
-    "🟡 Hold": "Hold",
-    "🔴 Caution": "Caution",
-    "⚪ Pending": "Pending",
-}
 
 
 # How many hours INSIDE the refresh schedule (refresh_schedule.py: Sunday 22:00
@@ -4820,77 +4807,75 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
         st.info(empty_msg)
         return
 
-    # These get set once and rarely touched, so they live folded away -- only
-    # the ticker search and the saved-scan filter below stay on screen. The
-    # label carries a count of what's active, because a filter you forgot you
-    # set would otherwise silently narrow the table from inside a closed panel.
-    # Counted from session_state, not the widget return values: the label has to
-    # be decided when the expander is built, which is before its contents run.
-    _filter_defaults = {
-        **{f"f_{k}_{market}": "Any" for k in
-           ("ema10", "ema20", "ema40", "ema10d", "ema50", "ema200",
-            "trend", "voltrend", "expert")},
-        **{f"f_{k}_{market}": (0, 100) for k in ("rsid", "rsiw", "rsim")},
-        **{f"f_{k}_{market}": (-150, 150) for k in ("rsd", "rsw", "rsm")},
-        f"f_tech_{market}": False,
-        # Quick Conviction / Stage filters (owner, 2026-12-04): multi-selects, empty = no filter.
-        f"f_conv_{market}": [],
-        f"f_stage_{market}": [],
-    }
-    _active = 0
-    for _key, _default in _filter_defaults.items():
-        if _key not in st.session_state:
-            continue  # first render -- widget hasn't been created yet
-        _current = st.session_state[_key]
-        # Sliders hand back a list or a tuple depending on Streamlit version.
-        if isinstance(_default, tuple):
-            _current = tuple(_current)
-        elif isinstance(_default, list):
-            _current = list(_current)
-        if _current != _default:
-            _active += 1
+    # Filters (owner, 2026-12-04): nothing is listed up front. Pick ONE column and the panel shows the control
+    # that fits it -- any of several values for a column with a fixed value set, an operator and a number for a
+    # number column, Above / Below for a moving average, S1..S4 for the current Stage -- then Add. What is added
+    # lists below as a row with a Remove button; all of them are ANDed. They live in session_state per tab (not
+    # saved: a reload clears them, like the old Filters panel). The label counts them, because a filter you
+    # forgot you set would otherwise silently narrow the table from inside a closed panel. The count is read from
+    # session_state, not from widgets, since the label has to be decided before the expander's contents run.
+    # quick_filters.py holds the maths (it goes through filters.passes_filter, as custom filters and alerts do).
+    qf_key = f"qf_specs_{market}"
+    qf_specs = quick_filters.clean_specs(st.session_state.get(qf_key))
+    qf_choices = quick_filters.column_choices(filterable_metrics)
+    qf_by_label = {lbl: (kind, key) for lbl, kind, key in qf_choices}
+    qf_placeholder = "Choose a column..."
 
-    with st.expander(f"Filters ({_active} active)" if _active else "Filters", expanded=False):
-        c1, c2, c3, c4, c5, c6 = st.columns(6)
-        f_ema10 = c1.selectbox(labels["w_fast"], ["Any", "Above", "Below"], key=f"f_ema10_{market}")
-        f_ema20 = c2.selectbox(labels["w_mid"], ["Any", "Above", "Below"], key=f"f_ema20_{market}")
-        f_ema40 = c3.selectbox(labels["w_slow"], ["Any", "Above", "Below"], key=f"f_ema40_{market}")
-        f_ema10d = c4.selectbox(labels["d_fast"], ["Any", "Above", "Below"], key=f"f_ema10d_{market}")
-        f_ema50 = c5.selectbox(labels["d_mid"], ["Any", "Above", "Below"], key=f"f_ema50_{market}")
-        f_ema200 = c6.selectbox(labels["d_slow"], ["Any", "Above", "Below"], key=f"f_ema200_{market}")
+    with st.expander(f"Filters ({len(qf_specs)} active)" if qf_specs else "Filters", expanded=False):
+        for qi, qspec in enumerate(qf_specs):
+            qc1, qc2 = st.columns([6, 1])
+            qc1.markdown(f"• {quick_filters.describe(qspec)}")
+            if qc2.button("✕", key=f"qf_rm_{market}_{qi}", help="Remove this filter"):
+                st.session_state[qf_key] = qf_specs[:qi] + qf_specs[qi + 1:]
+                st.rerun()
 
-        c7, c8, c9, c10, c11, c12 = st.columns(6)
-        f_rsi_d = c7.slider("RSI Daily", 0, 100, (0, 100), key=f"f_rsid_{market}")
-        f_rsi_w = c8.slider("RSI Weekly", 0, 100, (0, 100), key=f"f_rsiw_{market}")
-        f_rsi_m = c9.slider("RSI Monthly", 0, 100, (0, 100), key=f"f_rsim_{market}")
-        f_rs_d = c10.slider("RS Daily", -150, 150, (-150, 150), key=f"f_rsd_{market}")
-        f_rs_w = c11.slider("RS Weekly", -150, 150, (-150, 150), key=f"f_rsw_{market}")
-        f_rs_m = c12.slider("RS Monthly", -150, 150, (-150, 150), key=f"f_rsm_{market}")
-
-        fc1, fc2, fc3, fc4 = st.columns([1.2, 1.2, 1.3, 0.8])
-        f_trend = fc1.selectbox(
-            "Trend", ["Any", "Strong Uptrend", "Uptrend", "Mixed", "Downtrend", "Strong Downtrend"],
-            key=f"f_trend_{market}",
+        qf_col_key = f"qf_col_{market}"
+        qf_pick = st.selectbox(
+            "Add a filter" if not qf_specs else "Add another filter",
+            [qf_placeholder] + [c[0] for c in qf_choices], key=qf_col_key,
+            help="Pick a column, then set its value. Filters combine with AND.",
         )
-        f_vol_trend = fc2.selectbox(
-            "Vol Trend", ["Any", "Exploding", "In-line", "Declining"], key=f"f_voltrend_{market}",
-        )
-        f_expert_take = fc3.selectbox(
-            "Expert Take", list(EXPERT_FILTER_VALUES),
-            key=f"f_expert_{market}",
-        )
-        f_tech_only = fc4.checkbox("Tech Uptrend only", key=f"f_tech_{market}")
-
-        # Conviction and current Stage (owner, 2026-12-04): pick any of the values, empty means every stock. Both
-        # read the row fields the table's own columns show (row["conviction"], the Stage's S1..S4), so a filtered
-        # table and its columns cannot disagree; a stock with no Stage shows only while the Stage box is empty.
-        fq1, fq2, _fq3 = st.columns([1.2, 1.2, 2.1])
-        f_conviction = fq1.multiselect("Conviction", list(CONVICTION_VALUES), key=f"f_conv_{market}")
-        f_stage = fq2.multiselect("Stage (current)", list(STAGE_CODES), key=f"f_stage_{market}")
+        if qf_pick != qf_placeholder and qf_pick in qf_by_label:
+            qf_kind, qf_metric = qf_by_label[qf_pick]
+            qf_new, qf_err = None, None
+            qv1, qv2 = st.columns([4, 1])
+            if qf_kind in ("cat", "stage"):
+                qf_vals = qv1.multiselect(
+                    "Value(s) -- matches if it is ANY of these",
+                    quick_filters.options_for(qf_kind, qf_metric), key=f"qf_val_{market}_{qf_pick}",
+                )
+                if qv2.button("＋ Add", key=f"qf_add_{market}"):
+                    qf_new, qf_err = quick_filters.make_cat(qf_pick, qf_metric, qf_vals, kind=qf_kind)
+            elif qf_kind == "ema":
+                qf_side = qv1.radio("Close is", quick_filters.EMA_SIDES, horizontal=True,
+                                    key=f"qf_side_{market}_{qf_pick}")
+                if qv2.button("＋ Add", key=f"qf_add_{market}"):
+                    qf_new, qf_err = quick_filters.make_ema(qf_pick, qf_metric, qf_side)
+            else:
+                qn1, qn2 = qv1.columns([1, 2])
+                qf_op = qn1.selectbox("Operator", quick_filters.NUM_OPERATORS, key=f"qf_op_{market}_{qf_pick}")
+                qf_text = qn2.text_input(
+                    "Number", key=f"qf_num_{market}_{qf_pick}",
+                    help="e.g. 45, -5, 1,000,000, 5%, 10L, 2Cr.",
+                )
+                if qv2.button("＋ Add", key=f"qf_add_{market}"):
+                    qf_new, qf_err = quick_filters.make_num(qf_pick, qf_metric, qf_op, qf_text)
+            if qf_err:
+                st.warning(qf_err)
+            if qf_new:
+                st.session_state[qf_key] = qf_specs + [qf_new]
+                # Back to "nothing chosen": drop the picker's own state and every value widget it showed.
+                for _k in (qf_col_key, f"qf_val_{market}_{qf_pick}", f"qf_side_{market}_{qf_pick}",
+                           f"qf_op_{market}_{qf_pick}", f"qf_num_{market}_{qf_pick}"):
+                    st.session_state.pop(_k, None)
+                st.rerun()
+        if qf_specs and st.button("Clear all filters", key=f"qf_clear_{market}"):
+            st.session_state[qf_key] = []
+            st.rerun()
 
     search = st.text_input("Ticker search", "", key=f"search_{market}").strip().upper()
 
-    with st.expander("Custom filters (metric vs metric, or metric vs fixed value; chain with AND/OR)", expanded=False):
+    with st.expander("Advanced filters (saved: metric vs metric, AND/OR chains)", expanded=False):
         active_custom_filters = render_custom_filter_builder(
             market, filterable_metrics, definitions=metric_definitions(settings, labels, custom_columns)
         )
@@ -4931,70 +4916,11 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
     # another alert (passes_filter_chain needs the shared rule_truth map).
     market_rule_truth, _ = compute_rule_truth(market_rules_all, results)
 
-    def passes_ema(row, key, mode):
-        if mode == "Any":
-            return True
-        # .get, not row[key]: a row missing a field (a snapshot written before the
-        # field existed, a partial fetch) raised KeyError here and took down the tab.
-        val = row.get(key)
-        close = row.get("last_close")
-        if val is None or close is None:
-            return False
-        below = close < val
-        return below if mode == "Below" else not below
-
-    def in_range(val, lo, hi, full):
-        # A slider left at its full range is no filter at all -- keep every row,
-        # including ones with no value (new listings lack RSI-M/RS-M) and ones
-        # outside the slider's span. Once narrowed, a missing value FAILS, the
-        # same convention as passes_ema above and filters.passes_filter. This
-        # used to return True for None unconditionally, so narrowing RSI-D to
-        # 60-80 kept tickers with no RSI while "Above 40 WEMA" dropped tickers
-        # with no WEMA; and a default -150..150 RS slider silently dropped any
-        # ticker with RS outside that span.
-        if (lo, hi) == full:
-            return True
-        if val is None:
-            return False
-        return lo <= val <= hi
-
     filtered = []
     for row in results:
-        if not passes_ema(row, "ema10", f_ema10):
-            continue
-        if not passes_ema(row, "ema20", f_ema20):
-            continue
-        if not passes_ema(row, "ema40", f_ema40):
-            continue
-        if not passes_ema(row, "ema10_daily", f_ema10d):
-            continue
-        if not passes_ema(row, "ema50", f_ema50):
-            continue
-        if not passes_ema(row, "ema200", f_ema200):
-            continue
-        if not in_range(row.get("rsi14_daily"), *f_rsi_d, (0, 100)):
-            continue
-        if not in_range(row.get("rsi14_weekly"), *f_rsi_w, (0, 100)):
-            continue
-        if not in_range(row.get("rsi14_monthly"), *f_rsi_m, (0, 100)):
-            continue
-        if not in_range(row.get("rs_daily"), *f_rs_d, (-150, 150)):
-            continue
-        if not in_range(row.get("rs_weekly"), *f_rs_w, (-150, 150)):
-            continue
-        if not in_range(row.get("rs_monthly"), *f_rs_m, (-150, 150)):
-            continue
         if search and search not in row.get("ticker", ""):
             continue
-        if f_trend != "Any" and row.get("trend") != f_trend:
-            continue
-        if f_vol_trend != "Any" and row.get("volume_trend") != f_vol_trend:
-            continue
-        if f_tech_only and not row.get("tech_uptrend"):
-            continue
-        if f_conviction and row.get("conviction") not in f_conviction:
-            continue
-        if f_stage and stage_code(row.get("stage")) not in f_stage:
+        if not quick_filters.passes_all(row, qf_specs):
             continue
         # Selected alert rules combine per scan_mode: OR (any match) or AND (all match).
         if selected_scans:
@@ -5005,19 +4931,6 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
             else:
                 if not all(rule_passes):
                     continue
-        # Expert Take filter -- resolved against row["expert_take"], the
-        # guarded, pending-aware verdict attached in the enrichment loop
-        # (module level, before any tab renders), so the dropdown, the badge
-        # and the sortable column cannot disagree.
-        #
-        # This used to re-derive the answer here from the RAW stored verdict
-        # plus some headline sniffing ("429"/"analysis pending"), which was
-        # wrong in both directions: a failed-generation placeholder stores
-        # verdict "HOLD", so it matched BOTH "🟡 Hold" and "⚪ Pending", and it
-        # cost an uncached load_expert_views() per tab to do it.
-        if f_expert_take != "Any":
-            if EXPERT_FILTER_VALUES.get(f_expert_take) != row.get("expert_take"):
-                continue
         filtered.append(row)
 
     filtered = apply_filters(filtered, active_custom_filters, market_rule_truth)
