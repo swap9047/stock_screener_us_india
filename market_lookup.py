@@ -28,6 +28,7 @@ from zoneinfo import ZoneInfo
 import market_api
 import stock_data
 from conviction import conviction_for_row
+from stage_analysis import live_target_upside
 
 # A stored row older than this is computed again. The screener republishes its own tickers every
 # ~30 minutes in market hours and the library's hourly, so in practice only rows nobody
@@ -543,6 +544,10 @@ def lookup(queries, refresh=False, db=None, compute=None, yahoo=yahoo_symbol, se
                 # dashboard's: the verdict is Stage-led since 2026-10-31, and without the stored Stage a
                 # live recompute read Pending.
                 row.update(stage)
+                # Target Upside % is the stored mean target over THIS row's close, not the stored figure, which was
+                # worked out at the close of the day it was published (stage_analysis.live_target_upside).
+                if row.get("target_avg") is not None:
+                    row["target_upside"] = live_target_upside(row)
                 if sentiment:
                     row["sentiment"] = sentiment
                 # Conviction (2026-11-29) from that Sentiment and the stored Strength Scans count (carried with the

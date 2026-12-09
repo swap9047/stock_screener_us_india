@@ -104,6 +104,15 @@ METRIC_GROUPS = {
         ("curr_mgmt", "Curr Mgmt", "", "Management's tone on the latest quarter: Bullish, Optimistic, Neutral, Cautious, Bearish or Poor."),
         ("prev_result", "Prev Result", "", "The quarter before's results, on the same scale as Curr Result."),
         ("prev_mgmt", "Prev Mgmt", "", "Management's tone the quarter before, on the same scale as Curr Mgmt."),
+        # The analyst-target columns of the 2026-12-08 export (owner, 2026-12-09: shown in the dashboard after Prev Mgmt AND
+        # published here). Prices are in the stock's own currency; blank when no analyst covers it. Target Upside % is
+        # worked out at the screener's own close (stage_analysis.live_target_upside), not copied from the export.
+        ("target_avg", "Target Avg", "price", "The mean analyst price target, in the stock's own currency."),
+        ("target_median", "Target Median", "price", "The median analyst price target."),
+        ("target_min", "Target Min", "price", "The lowest analyst price target."),
+        ("target_max", "Target Max", "price", "The highest analyst price target."),
+        ("analysts", "Analysts", "", "How many analysts the targets come from."),
+        ("target_upside", "Target Upside %", "%", "The mean target above (+) or below (-) the last close, in percent."),
         ("stage_prev", "Prev Stage", "", "The stage before the current one."),
         ("stage_conf", "Stage Conf", "", "How well-formed the current stage is: New, Developing, Established, Mature."),
         ("stage_weeks", "Stage Weeks", "", "Weeks the current stage has lasted."),
