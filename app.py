@@ -158,7 +158,7 @@ from stage_analysis import (
     load_stage_analysis, save_stage_analysis, parse_stage_csv, stage_label, match_to_universe, merge_upload,
     upload_status as stage_upload_status, late_upload_notice as stage_late_notice,
     STAGE_ANALYSIS_FILE, COLUMN_DEFS as STAGE_COLUMN_DEFS, DEFAULT_VISIBLE_KEYS as STAGE_VISIBLE_KEYS,
-    EXPORT_COLUMN_KEYS,
+    EXPORT_COLUMN_KEYS, TARGET_COLUMN_KEYS,
     DEFAULT_HIDDEN_LABELS as STAGE_HIDDEN_LABELS,
 )
 from conviction import (
@@ -1194,7 +1194,9 @@ def price_cols(ema_labels):
     1 under 1,000, whole numbers above)."""
     return ["Last", ema_labels["w_fast"], ema_labels["w_mid"], ema_labels["w_slow"],
             ema_labels["d_fast"], ema_labels["d_mid"], ema_labels["d_slow"],
-            "VStop-W", "VStop-W (14)", "52W High", "52W Low", "5Y High"]
+            "VStop-W", "VStop-W (14)", "52W High", "52W Low", "5Y High",
+            # The analyst targets (2026-12-09) are prices in the stock's own currency, like Last.
+            "Target Avg", "Target Median", "Target Min", "Target Max"]
 
 
 def ratio_cols():
@@ -1206,7 +1208,7 @@ def ratio_cols():
 
 VOLUME_COLS = ["Vol 10D", "Vol 20D", "Vol 100D"]
 PCT_COLS = ["% Chg", "Qtr Profit Growth %", "Qtr EPS Growth %", "Qtr Revenue Growth %", "ROE %", "ROCE %",
-            "PAT Growth TTM %", "Revenue Growth TTM %"]
+            "PAT Growth TTM %", "Revenue Growth TTM %", "Target Upside %"]
 PERF_PCT_COLS = ["Perf 1W %", "Perf YTD %", "Perf 1M %", "Perf 3M %", "Perf 6M %", "Perf 1Y %", "Perf 3Y %"]
 # Signed like PERF_PCT_COLS (+ = ahead of the benchmark) but kept at 1
 # decimal, not 0: these are scan inputs tested against thresholds as tight
@@ -1219,7 +1221,7 @@ REL_PCT_COLS = ["1D Ret vs Index", "1W Ret vs Index", "1M Ret vs Index", "6M Ret
 # no sense either.
 DIST_PCT_COLS = ["26WH Distance", "52WH Distance", "Overhead Supply", "5Y High Distance"]
 # A count of trading days, not a price or a ratio -- whole numbers only.
-COUNT_COLS = ["Breakout Window", "52W High Age", "Stage Weeks", "Scan Count", "Strength Scans"]
+COUNT_COLS = ["Breakout Window", "52W High Age", "Stage Weeks", "Scan Count", "Strength Scans", "Analysts"]
 # Stored as a raw ratio (e.g. 0.85), unlike PCT_COLS' ROE %/ROCE % which are
 # pre-multiplied by 100 at computation time (stock_data.py) -- formatted here
 # with Python's native "%" presentation type so the display multiplies by
@@ -3437,6 +3439,26 @@ def render_shared_column_picker(labels, active_market=None, active_market_label=
             _prefs_now["stage_export_columns_added"] = True
             atomic_write_json(COLUMN_PREFS_FILE, _prefs_now)
 
+        # The six analyst-target columns (2026-12-09: Target Avg ... Target Upside %) came after Prev Mgmt, so a layout
+        # saved before them lacks them. Same rule as the six above: placed once, in order, right after Prev Mgmt (else
+        # after the last export column shown, else Stage Vol), and recorded, so hiding one afterwards sticks.
+        if not _prefs_now.get("analyst_target_columns_added"):
+            order = st.session_state[SHARED_ORDER_KEY]
+            at = None
+            for _anchor in ("prev_mgmt", "prev_result", "curr_mgmt", "curr_result", "scan_count", "scans", "stage_vol",
+                            "pead", "cheat_entry", "stage_mom", "stage"):
+                if _anchor in order:
+                    at = order.index(_anchor) + 1
+                    break
+            at = len(order) if at is None else at
+            for _key in TARGET_COLUMN_KEYS:
+                if _key in label_by_key and _key not in order:
+                    order.insert(at, _key)
+                    at += 1
+            _prefs_now["order"] = order
+            _prefs_now["analyst_target_columns_added"] = True
+            atomic_write_json(COLUMN_PREFS_FILE, _prefs_now)
+
         # Strength Scans (2026-11-29): placed once, right after Scan Count (else after Scans, else at the end), and
         # recorded, so a layout saved before it gets it and hiding it afterwards sticks.
         if not _prefs_now.get("strength_scans_added"):
@@ -3852,6 +3874,12 @@ def render_stage_analysis_upload():
         universe = sorted({t for tickers in load_watchlists().values() for t in tickers})
         matched, unmatched, missing = match_to_universe(records, universe)
         st.write(f"**{len(matched)}** of your {len(universe)} tickers found in the file.")
+        # An export from before the analyst-target columns (2026-12-09) would blank them for the tickers it covers, so say
+        # how many of the matched ones carry a target.
+        if matched:
+            _with_target = sum(1 for f in matched.values() if f.get("target_avg") is not None)
+            st.caption(f"{_with_target} of them have an analyst target"
+                       + ("" if _with_target else " (an export from before the Target columns would blank them)") + ".")
         if report["bad_stage"]:
             st.warning(f"{report['bad_stage']} row(s) skipped: the Stage cell was not in the expected "
                        "'S1 - S2 (Developing 8P)' form.")

@@ -210,20 +210,21 @@ fn = next(n for n in ast.walk(app_tree) if isinstance(n, ast.FunctionDef) and n.
 check(any(isinstance(n, ast.Starred) and getattr(n.value, "id", "") == "STAGE_COLUMN_DEFS" for n in ast.walk(fn)),
       "build_column_defs lists the Stage columns from the same list the filters use")
 check(sa.DEFAULT_VISIBLE_KEYS == ("stage", "stage_mom", "cheat_entry", "pead", "stage_vol", "scans", "scan_count",
-                                  "strength_scans", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt")
+                                  "strength_scans", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt",
+                                  "target_avg", "target_median", "target_min", "target_max", "analysts", "target_upside")
       and sa.DEFAULT_HIDDEN_LABELS == {"Prev Stage", "Stage Conf", "Stage Weeks"}
-      and [k for k, _l in sa.COLUMN_DEFS[:12]] == list(sa.DEFAULT_VISIBLE_KEYS)
+      and [k for k, _l in sa.COLUMN_DEFS[:18]] == list(sa.DEFAULT_VISIBLE_KEYS)
       and list(sa.EXPORT_COLUMN_KEYS) == [k for k, _l in sa.COLUMN_DEFS[5:12] if k not in sa.DERIVED_KEYS]
       and sa.DERIVED_KEYS == ("strength_scans",) and "strength_scans" not in sa.ROW_FIELDS,
-      "stage, mom, CE, PEAD, Stage Vol, the six export columns and Strength Scans (after Scan Count, derived, not "
-      "stored with the upload) show by default; "
+      "stage, mom, CE, PEAD, Stage Vol, the six export columns, Strength Scans (after Scan Count, derived, not "
+      "stored with the upload) and the six analyst-target columns show by default; "
       "the three parts of the Stage cell start hidden")
 
 # a lightweight job (the alert gate) must still import filters without numpy
 imports = {n.module for n in ast.walk(ast.parse((REPO / "stage_analysis.py").read_text()))
            if isinstance(n, ast.ImportFrom)} | {a.name for n in ast.walk(ast.parse((REPO / "stage_analysis.py").read_text()))
                                                 if isinstance(n, ast.Import) for a in n.names}
-check(imports <= {"csv", "io", "os", "re", "datetime", "json_store"}, f"stage_analysis stays stdlib-only ({sorted(imports)})")
+check(imports <= {"csv", "io", "math", "os", "re", "datetime", "json_store"}, f"stage_analysis stays stdlib-only ({sorted(imports)})")
 
 # After an upload is pushed, the full data refresh starts (owner, 2026-11-07): its publish step sends the new Stage
 # (and the Expert Take worked out with it) to the research library at once, not at the Worker's next window.

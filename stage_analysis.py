@@ -9,7 +9,8 @@ source, so every value is exactly what the indicator showed.
 The export's header is: Ticker, Exchange, Watchlists, Close, Stage, RS, Benchmark,
 MOM, AvgVol, MCap, Fast, Med, Slow, Beta, Bal, CE, PEAD, Scans, Scan Count,
 Curr Mgmt Sentiment, Curr Results, Prev Mgmt Sentiment, Prev Results (the last six since
-the 2026-11-29 export). Five of the first set and all six of the second become
+the 2026-11-29 export), Target Avg, Target Median, Target Min, Target Max, Analysts, Target Upside %
+(the last six since the 2026-12-08 export). Five of the first set and all of the second and third become
 columns (plus three parts of the Stage cell, offered hidden):
 
   Stage  "S1 - S2 (Developing 8P)"  = previous stage - current stage (confidence,
@@ -29,6 +30,13 @@ columns (plus three parts of the Stage cell, offered hidden):
          (Excellent ... Poor) -- the words as exported (owner, 2026-11-29). A cell outside the lists
          below is reported in the upload preview, never guessed at; blank when the export had none
          (a US listing with no call, a company that has not reported).
+  Target Avg / Median / Min / Max, Analysts, Target Upside %  the analysts' price target (the mean, the median
+         and the range, in the stock's own currency), how many analysts stand behind it, and the mean's distance
+         from the price (owner, 2026-12-09). Blank when no analyst covers the stock (about one row in six on the
+         first export, a US listing or an Indian one). Target Upside % is NOT taken from the export: it is worked
+         out live from Target Avg and the row's own last close (`live_target_upside`), because the export's figure
+         is as of its Close and goes stale between uploads; the export's figure stands in only for a row with no
+         close of its own. A cell that is not a number is dropped and named in the upload preview.
   AvgVol "281.83Cr Stable": an average-volume figure and the indicator's word for where
          volume is heading. Only the WORD is kept (owner, 2026-11-05: "without numbers"):
          Explosive / Rising / Stable / Declining / Drying Up, shown as Stage Vol. The
@@ -48,6 +56,7 @@ stock_data.apply_view_fields_to_rows.
 
 import csv
 import io
+import math
 import os
 import re
 from datetime import datetime, timezone
@@ -108,7 +117,8 @@ CATEGORICAL_FIELDS = {
 
 # The fields a stored ticker entry carries, in the order they are attached to rows.
 ROW_FIELDS = ("stage", "stage_prev", "stage_conf", "stage_weeks", "stage_mom", "cheat_entry", "pead", "stage_vol",
-              "scans", "scan_count", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt")
+              "scans", "scan_count", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt",
+              "target_avg", "target_median", "target_min", "target_max", "analysts", "target_upside")
 
 # (row field, column label) in display order. ONE list, so the table's column
 # registry (app.build_column_defs) and the filter registry
@@ -131,18 +141,28 @@ COLUMN_DEFS = [
     ("curr_mgmt", "Curr Mgmt"),
     ("prev_result", "Prev Result"),
     ("prev_mgmt", "Prev Mgmt"),
+    # The six analyst-target columns of the 2026-12-08 export (owner, 2026-12-09: show all six), right after Prev Mgmt.
+    ("target_avg", "Target Avg"),
+    ("target_median", "Target Median"),
+    ("target_min", "Target Min"),
+    ("target_max", "Target Max"),
+    ("analysts", "Analysts"),
+    ("target_upside", "Target Upside %"),
     ("stage_prev", "Prev Stage"),
     ("stage_conf", "Stage Conf"),
     ("stage_weeks", "Stage Weeks"),
 ]
 DEFAULT_VISIBLE_KEYS = ("stage", "stage_mom", "cheat_entry", "pead", "stage_vol",
-                        "scans", "scan_count", "strength_scans", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt")
+                        "scans", "scan_count", "strength_scans", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt",
+                        "target_avg", "target_median", "target_min", "target_max", "analysts", "target_upside")
 # Strength Scans (2026-11-29) is not in the export: it is how many of the row's scans are in the owner's strength
 # group (conviction.strength_scan_count), attached by stock_data.apply_view_fields_to_rows, not by apply_stage_to_rows.
 DERIVED_KEYS = ("strength_scans",)
 DEFAULT_HIDDEN_LABELS = {"Prev Stage", "Stage Conf", "Stage Weeks"}
 # The columns added after Stage Vol on 2026-11-29, in display order (a saved column layout gets them once).
 EXPORT_COLUMN_KEYS = ("scans", "scan_count", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt")
+# The columns added after Prev Mgmt on 2026-12-09, in display order (a saved column layout gets them once).
+TARGET_COLUMN_KEYS = ("target_avg", "target_median", "target_min", "target_max", "analysts", "target_upside")
 # Shown but not filterable: Scans is a list of names, 35 of them today and changing with the indicator, so
 # there is no fixed value list to pick from and no operator that fits (Scan Count is the number to filter on).
 DISPLAY_ONLY_KEYS = ("scans",)
@@ -206,6 +226,53 @@ def parse_scan_count(text, scans):
     if re.fullmatch(r"\d+", t):
         return int(t)
     return len(scans) if scans else None
+
+
+def _finite(value):
+    """`value` as a finite float, or None (a bool, a string that is not a number, nan and inf are all None)."""
+    if isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def parse_target_price(text):
+    """An analyst target's cell as a float, or None: "1,919.70" -> 1919.7, "$257.57" and "\u20b92,067.67" read
+    as numbers. Blank, a word and a figure that is not positive are None (a target is a price)."""
+    t = re.sub(r"[\s,$\u20b9\u00a3\u20ac]", "", _clean(text))
+    if not re.fullmatch(r"\d+(?:\.\d+)?", t):
+        return None
+    number = float(t)
+    return number if number > 0 else None
+
+
+def parse_analysts(text):
+    """The analyst count as an int, or None (blank, or not a whole number)."""
+    t = _clean(text).replace(",", "")
+    return int(t) if re.fullmatch(r"\d+", t) else None
+
+
+def parse_signed_percent(text):
+    """"+4.4%" -> 4.4, "-20.8%" -> -20.8, "12" -> 12.0; blank or not a number -> None."""
+    t = _clean(text).replace(",", "").rstrip("%").strip()
+    if not re.fullmatch(r"[+-]?\d+(?:\.\d+)?", t):
+        return None
+    return float(t)
+
+
+def live_target_upside(row):
+    """Target Upside % for `row`: the mean target over the row's own last close, in percent to one decimal
+    (+10.6 = the target is 10.6% above the price). Worked out here, not read from the export, because the
+    export's figure is as of its Close and goes stale between weekly uploads (owner, 2026-12-09). A row with
+    no usable target or close keeps the export's stored figure (or None): the screener has nothing better.
+    Never raises."""
+    avg, close = _finite(row.get("target_avg")), _finite(row.get("last_close"))
+    if avg and avg > 0 and close and close > 0:
+        return round((avg / close - 1) * 100, 1)
+    return _finite(row.get("target_upside"))
 
 
 def parse_stage_cell(text):
@@ -331,6 +398,18 @@ def parse_stage_csv(raw):
                 # the preview, never dropped: a renamed label upstream stays visible instead of vanishing.
                 parsed[field] = value
                 report["bad_values"].setdefault(column.upper(), set()).add(value)
+        # The six analyst-target columns of 2026-12-08 are optional like the six above (an older export leaves them
+        # blank). A cell that is not a number is dropped and named in the preview, not stored as text.
+        for field, column, reader in (("target_avg", "target avg", parse_target_price),
+                                      ("target_median", "target median", parse_target_price),
+                                      ("target_min", "target min", parse_target_price),
+                                      ("target_max", "target max", parse_target_price),
+                                      ("analysts", "analysts", parse_analysts),
+                                      ("target_upside", "target upside %", parse_signed_percent)):
+            value = cell(row, column)
+            parsed[field] = reader(value)
+            if value and parsed[field] is None:
+                report["bad_values"].setdefault(column.upper(), set()).add(value)
         records[(symbol, _export_region(cell(row, "exchange")))] = parsed
     report["bad_values"] = {k: sorted(v) for k, v in report["bad_values"].items()}
     return records, report
@@ -395,6 +474,8 @@ def apply_stage_to_rows(rows, data=None):
         entry = tickers.get(row.get("ticker")) or {}
         for field in ROW_FIELDS:
             row[field] = entry.get(field)
+        # Target Upside % at the row's own close (live_target_upside), not the export's, which is as of its Close.
+        row["target_upside"] = live_target_upside(row) if entry else None
         row["stage_uploaded"] = entry.get("uploaded")
     return rows
 

@@ -255,6 +255,37 @@ def column_definitions(settings, labels):
         ),
         "Prev Result": "The same grade for the quarter before the latest one (the Prev Results column of the export). Compare it with Curr Result to see the direction.",
         "Prev Mgmt": "The same management-tone reading for the previous earnings call (the Prev Mgmt Sentiment column of the export). Compare it with Curr Mgmt to see whether the tone is improving.",
+        "Target Avg": (
+            "The mean of the analysts' price targets, in the stock's own currency (rupees for an NSE / BSE stock, "
+            "dollars for a US one). Taken as exported (the Target Avg column), not computed here, so it changes with "
+            "the weekly upload. Blank when no analyst covers the stock. Read it with Analysts: a mean of one or two "
+            "targets is thin."
+        ),
+        "Target Median": (
+            "The middle analyst price target, in the stock's own currency (the Target Median column of the export). "
+            "Less moved by one extreme target than Target Avg: a median well below the mean means a high outlier "
+            "lifts the mean."
+        ),
+        "Target Min": (
+            "The lowest analyst price target, in the stock's own currency (the Target Min column of the export): the "
+            "most cautious analyst. A price under it means every analyst sees upside."
+        ),
+        "Target Max": (
+            "The highest analyst price target, in the stock's own currency (the Target Max column of the export): the "
+            "most bullish analyst. With Target Min it gives the range of opinion; with one analyst all four targets "
+            "are the same number."
+        ),
+        "Analysts": (
+            "How many analysts the price targets come from (the Analysts column of the export). Blank when the "
+            "export gives no count, though a target can still be shown. A target from one or two analysts is thin "
+            "coverage; ten or more is a consensus."
+        ),
+        "Target Upside %": (
+            "How far the mean analyst target sits above (+) or below (-) the price: Target Avg over the last close, "
+            "minus one. Worked out here at the screener's own last close, so it moves with the price between "
+            "weekly uploads; the export's own figure (as of its Close) stands in only for a stock with no close "
+            "of its own. Blank when there is no target. Context, not a signal the screener counts anywhere."
+        ),
         "Prev Stage": "The stage before the current one, from the same upload as Stage.",
         "Stage Conf": (
             "How well-formed the current stage is (the indicator's confidence rating): New (recently identified, just "
