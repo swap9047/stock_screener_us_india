@@ -328,7 +328,7 @@ def main():
               f"{'this slot' if full_run else 'since the last full run'}; {len(plan)} to analyse")
 
     store_lock = threading.Lock()
-    counters = {"processed": 0, "failed": 0}
+    counters = {"processed": 0, "failed": 0, "retried": 0}
     # What each planned ticker held before the run, to count at the end how many
     # were left with it (llm_util.kept_previous).
     held_before = {entry[3]: fundamentals.get(entry[3]) for entry in plan}
@@ -369,11 +369,18 @@ def main():
             fuse.record(not _is_valid_view(view) or _search_failed_unknown(view))
             print(f"[{_ts()}] {tag} {tk} - {detail}")
         except TimeoutError as e:
-            # First pass only: fetch_fundamental_news raises this so the ticker
-            # can be tried again later. On the retry pass is_retry=True makes an
-            # exhausted search settle for "no news" instead of raising.
-            print(f"[{_ts()}] {tag} {tk} - TIMEOUT: {e}. Added to retry queue.")
-            requeue = entry
+            # First pass: fetch_fundamental_news raises this so the ticker can be
+            # tried again later. On the retry pass is_retry=True makes an exhausted
+            # search settle for "no news" instead of raising, so a TimeoutError there
+            # is a model call that timed out twice: a failure, as Expert Take counts
+            # it. It used to be requeued onto a queue nothing read (2026-12-18).
+            if is_retry:
+                print(f"[{_ts()}] {tag} {tk} - TIMEOUT again: {e}")
+                with store_lock:
+                    counters["failed"] += 1
+            else:
+                print(f"[{_ts()}] {tag} {tk} - TIMEOUT: {e}. Added to retry queue.")
+                requeue = entry
             fuse.record(True)
         except Exception as e:
             print(f"[{_ts()}] {tag} {tk} - ERROR: {e}")
@@ -391,6 +398,7 @@ def main():
                 save_fundamentals(fundamentals)
         with store_lock:
             counters["processed"] += 1
+            counters["retried"] += is_retry
         time.sleep(RETRY_PAUSE_SECONDS if is_retry else TICKER_PAUSE_SECONDS)
         return requeue
 
@@ -413,16 +421,24 @@ def main():
         print(f"\n[{_ts()}] === Retrying {len(retry_queue)} timed-out stocks ===")
         _run_all(retry_queue, is_retry=True)
 
-    total_processed = counters["processed"]
-    total_failed = counters["failed"]
+    # Timeouts the retry pass never reached (the fuse tripped first) count as failures,
+    # as Expert Take counts them (2026-12-18).
+    not_started, not_retried = llm_util.unfinished(len(plan), counters["processed"], counters["retried"],
+                                                   len(retry_queue))
+    counters["failed"] += not_retried
 
     print(f"\n[{_ts()}] Fundamentals refresh complete.")
-    print(f"Processed: {total_processed}")
-    print(f"Failed: {total_failed}")
+    print(f"Processed: {counters['processed']} ({counters['retried']} of them retries)")
+    if not_retried:
+        print(f"Not retried (the run stopped early): {not_retried} timed-out stock(s), counted as failures.")
+    if not_started:
+        print(f"Not started (the run stopped early): {not_started} stock(s), left as they were.")
+    print(f"Failed: {counters['failed']}")
     # One annotation when some stocks kept last night's view: the run is green
     # either way, and the per-stock lines are easy to miss (owner, 2026-11-16).
     leftover = llm_util.leftover_warning(
-        "Sentiment", len(plan), llm_util.kept_previous(fundamentals, held_before))
+        "Sentiment", len(plan), llm_util.kept_previous(fundamentals, held_before),
+        missing=llm_util.still_missing(fundamentals, held_before, _is_valid_view))
     if leftover:
         print(leftover)
     # Per-key calls and failures, worst key first -- see usage_summary.

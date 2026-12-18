@@ -2034,7 +2034,7 @@ def render_watchlist_editor(market, watchlists):
 
             cleaned = []
             for t in raw_tickers:
-                t = str(t).strip().upper()
+                t = watchlist_moves.clean_ticker(t)
                 if t and t != "NAN" and t not in cleaned:
                     cleaned.append(t)
 
@@ -2092,7 +2092,8 @@ def render_watchlist_editor(market, watchlists):
     if st.button(f"Save {market_label}", type="primary", key=f"save_watchlist_{market}"):
         new_tickers = []
         for idx, row in edited_df.iterrows():
-            t = str(row["Ticker"]).strip().upper()
+            # clean_ticker, not strip(): a pasted cell kept a line break INSIDE the ticker (2026-12-18).
+            t = watchlist_moves.clean_ticker(row["Ticker"])
             if not t or t == "NAN": continue
             if t not in new_tickers:
                 new_tickers.append(t)

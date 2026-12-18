@@ -19,6 +19,12 @@ BREADTH_FILE = os.path.join(SCRIPT_DIR, "market_breadth.json")
 # its numbers are believed. See the check in main() for why this exists.
 MIN_COVERAGE_FRACTION = 0.5
 
+# A failed member-list download is asked for once more after this wait, and then the
+# last list a run got (market_breadth.json's "members", by index key) stands in for up
+# to MEMBER_CACHE_MAX_DAYS -- see get_nse_index_tickers and member_list.
+NSE_LIST_RETRY_WAIT_S = 5
+MEMBER_CACHE_MAX_DAYS = 30
+
 # Pause after each 50-ticker download. It was 120 s, which made the wait alone
 # ~20 minutes per market (11 batches); the owner cut it to 5 s on 2026-10-09. If
 # Yahoo starts throttling (the 2026-08-29 run got 1 of 503 US tickers), this is
@@ -145,19 +151,51 @@ def get_nasdaq100_tickers():
         raise ValueError(f"Nasdaq-100 list has only {len(tickers)} names from either source")
     return tickers
 
+def _nse_symbols(text):
+    """The Yahoo symbols in NSE's list CSV, or None when the text is not that CSV
+    (an error page parses as a table with no Symbol column)."""
+    try:
+        df = pd.read_csv(io.StringIO(text or ""))
+    except Exception:
+        return None
+    if "Symbol" not in df.columns:
+        return None
+    syms = [str(s).strip() for s in df["Symbol"].dropna().tolist()]
+    return [f"{s}.NS" for s in syms if s] or None
+
+
 def get_nse_index_tickers(list_name, size=None):
     """An NSE index's members, as Yahoo symbols, from NSE's own list CSV
     (index_registry's nse_list). Fewer than 80% of `size` names is a broken
-    download (an HTML error page parses as a one-column table), not a
-    membership change, so it raises and the leg keeps its stored block."""
+    download, not a membership change, so it raises and the leg falls back to
+    the stored member list (member_list) or keeps its stored block.
+
+    NSE's archive refuses a runner now and then: on four hourly runs in December
+    2026 (each at 08:00 or 09:00 UTC, mid-session in India) every Nifty list came
+    back without a Symbol column, and the four Nifty legs failed with a bare
+    "'Symbol'" KeyError. A bad answer is now named (HTTP status, type, size) and
+    asked for once more after NSE_LIST_RETRY_WAIT_S."""
     url = f'https://nsearchives.nseindia.com/content/indices/{list_name}'
     headers = {'User-Agent': 'Mozilla/5.0'}
-    r = requests.get(url, headers=headers, timeout=30)
-    df = pd.read_csv(io.StringIO(r.text))
-    tickers = [f"{str(sym).strip()}.NS" for sym in df['Symbol'].tolist()]
-    if size and len(tickers) < 0.8 * size:
-        raise ValueError(f"{list_name} has only {len(tickers)} names (expected about {size})")
-    return tickers
+    problem = "no attempt made"
+    for attempt in range(2):
+        if attempt:
+            time.sleep(NSE_LIST_RETRY_WAIT_S)
+        try:
+            r = requests.get(url, headers=headers, timeout=30)
+        except Exception as e:
+            problem = f"request failed ({type(e).__name__})"
+            continue
+        tickers = _nse_symbols(r.text) if r.status_code == 200 else None
+        if tickers is None:
+            problem = (f"NSE returned no member list (HTTP {r.status_code}, "
+                       f"{r.headers.get('Content-Type') or 'no content type'}, {len(r.content or b'')} bytes)")
+            continue
+        if size and len(tickers) < 0.8 * size:
+            problem = f"only {len(tickers)} names (expected about {size})"
+            continue
+        return tickers
+    raise ValueError(f"{list_name}: {problem}")
 
 def get_nifty500_tickers():
     return get_nse_index_tickers("ind_nifty500list.csv", 500)
@@ -175,6 +213,38 @@ def members_getter(ix):
     if name:
         return lambda: globals()[name]()
     return lambda: get_nse_index_tickers(ix["nse_list"], ix.get("size"))
+
+
+def _age_days(stamp, now):
+    """Days between two "%Y-%m-%d %H:%M" stamps (UTC), or None if either is unreadable."""
+    try:
+        fmt = "%Y-%m-%d %H:%M"
+        return (datetime.strptime(now, fmt) - datetime.strptime(stamp, fmt)).total_seconds() / 86400
+    except (TypeError, ValueError):
+        return None
+
+
+def member_list(key, label, get_tickers, results, now):
+    """A leg's members. A fresh list is stored in results["members"][key] as the
+    last good one; when the source fails, that stored list stands in while it is
+    under MEMBER_CACHE_MAX_DAYS old, with a warning on the run (a member list
+    changes at a rebalance, a few times a year). With no usable stored list the
+    source's error is raised, which fails the leg as before. Counts and dates
+    only in the log: these are public index members (see calculate_breadth)."""
+    members = results.setdefault("members", {})
+    try:
+        tickers = get_tickers()
+    except Exception as e:
+        stored = members.get(key)
+        stored_list = stored.get("tickers") if isinstance(stored, dict) else None
+        age = _age_days(stored.get("as_of"), now) if isinstance(stored, dict) else None
+        if not isinstance(stored_list, list) or not stored_list or age is None or age > MEMBER_CACHE_MAX_DAYS:
+            raise
+        print(f"::warning::{label}: member list unavailable ({e}) -- using the {len(stored_list)}-name list "
+              f"stored {stored['as_of']} UTC ({age:.1f} day(s) old)")
+        return list(stored_list)
+    members[key] = {"as_of": now, "tickers": list(tickers)}
+    return tickers
 
 def expected_session(tz, open_hhmm, now=None):
     """The latest session that has STARTED by now, from the exchange's own
@@ -428,6 +498,9 @@ def main():
         "as_of": now,
         "markets": {k: v for k, v in (previous.get("markets") or {}).items() if v},
         "status": {},
+        # The last member list each leg got, carried forward (member_list). Readers
+        # of this file take only "markets", "status" and "as_of".
+        "members": dict(previous.get("members") or {}) if isinstance(previous.get("members"), dict) else {},
     }
 
     # (key, members, label, exchange timezone, regular-session open, close), one
@@ -471,7 +544,7 @@ def _run_legs(legs, results, now):
             results["status"][key] = "unchanged"
             continue
         try:
-            tickers = get_tickers()
+            tickers = member_list(key, label, get_tickers, results, now)
             block = calculate_breadth(tickers, label, tz, close_hhmm)
             # calculate_breadth returns None when every download batch failed.
             # Storing that None used to be worse than storing nothing: the app
