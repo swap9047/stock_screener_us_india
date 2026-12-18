@@ -55,7 +55,8 @@ ET = ZoneInfo("America/New_York")
 # Full runs on these slot weekdays only (the ET date of the 21:00 slot, Mon=0): Wednesday and Saturday
 # (owner, 2026-11-26: "make expert take 9 pm ET"), the evening after Sentiment's Tuesday / Friday 21:00 full run, so the
 # write-up gets fresh quarter facts. Any other night is a TOP-UP: it skips what was written since the last full slot
-# and analyses only the stocks that run missed. Write-ups are 3 days old at the longest before a full run and
+# and analyses only the stocks that run missed, including those written without news because the search failed
+# (written_since, owner 2026-12-18). Write-ups are 3 days old at the longest before a full run and
 # 4 before the other (Sat 21:00 -> Wed 21:00), hence EXPERT_STALE_DAYS 5. The VERDICT is decided live from
 # the columns and does not wait for this job; only the write-up text and the news-risk badge do.
 FULL_RUN_WEEKDAYS = (2, 5)
@@ -75,10 +76,23 @@ def slot_start_utc(now=None):
     return start.astimezone(timezone.utc)
 
 
+def news_search_failed(view):
+    """True for a write-up made after its news search failed on every model: its news_source is
+    "⚪ No Source" (expert_views.fetch_gemma_expert_news on the retry pass, or generate_expert_view's
+    fallback). A search that worked and found nothing carries its model's label, so a quiet stock is
+    not one of these."""
+    return "No Source" in str((view or {}).get("news_source") or "")
+
+
 def written_since(view, since_utc):
     """True for a VALID view whose as_of (UTC, "YYYY-MM-DD HH:MM") is at or after
-    `since_utc`. A failure stub or pending placeholder is never "done"."""
-    if not _is_valid_view(view):
+    `since_utc`. A failure stub or pending placeholder is never "done", and neither
+    is a write-up made without news because the search failed (news_search_failed;
+    owner, 2026-12-18), as refresh_fundamentals.written_since treats Sentiment's
+    search-failed Unknown: Wednesday 2026-12-16's full run wrote 15 write-ups with no
+    news and the top-up nights skipped them as done, so they waited for Saturday's
+    full run. Now a top-up night, or the slot's own retry, searches for them again."""
+    if not _is_valid_view(view) or news_search_failed(view):
         return False
     try:
         ts = datetime.fromisoformat(str(view.get("as_of", "")).replace(" ", "T", 1))

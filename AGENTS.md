@@ -609,7 +609,12 @@ Friday, Expert Take's Wednesday and Saturday, both at the 9 PM ET slot (`refresh
 old at most. The Worker and the gates are unchanged: both slots are still dispatched every night, and the
 code decides. On any other night the job is a TOP-UP: `last_full_slot_start_utc` is the resume cut-off, so it skips every stock written
 since the last full run and analyses only the ones that run missed (a failed search, a spent quota) -- a stock Google's search model
-failed on is retried the next night as before, at a small fraction of the cost. With no views at all (a first run) a top-up night
+failed on is retried the next night as before, at a small fraction of the cost. For Expert Take that includes a write-up made
+WITHOUT news because the search failed (`news_source` "⚪ No Source", `refresh_expert_views.news_search_failed`; owner,
+2026-12-18): it counted as done, so the 15 such write-ups of Wednesday 2026-12-16's full run waited for Saturday's; now a top-up
+night (or the slot's own retry) searches for them again, as Sentiment redoes a search-failed Unknown. A stock whose search keeps
+failing is tried each night until the next full run (one search ladder and one write-up a night); a top-up night on which
+Google's search model is down can trip the fuse and be retried, as a full night already can. With no views at all (a first run) a top-up night
 works every stock. A dispatch by hand still redoes everything. The stale limits are 5 days, not 4 (`SENTIMENT_STALE_DAYS`,
 `EXPERT_STALE_DAYS`): a view is ~4 days old when the next full run replaces it (Fri 21:00 -> Tue 21:00; Sat 21:00 -> Wed 21:00). The
 Expert Take VERDICT is decided live from the columns and does not wait for the job; only the write-up text and the news-risk badge
