@@ -346,7 +346,8 @@ class Cur:
             self.rowcount = self.doomed
 
     def fetchall(self):
-        return [(self.counts.pop(0),)]
+        v = self.counts.pop(0)
+        return [v if isinstance(v, tuple) else (v,)]
 
     def __enter__(self):
         return self
@@ -366,7 +367,8 @@ class Conn:
         return contextlib.nullcontext()
 
 
-c = Cur([263, 43])
+SEES = (True, True, True)   # the role sees rows of kg_views, kg_facts and kg_relations
+c = Cur([SEES, 263, 43])
 n, text = captured(pm.prune_library_rows, Conn(c))
 delete = [s for s in c.sql if s.startswith("DELETE")]
 check(n == 43 and len(delete) == 1 and c.params[-1] == (pm.LIBRARY_ORPHAN_GRACE_DAYS,),
@@ -375,19 +377,24 @@ w = delete[0] if delete else ""
 check("m.source = 'library'" in w and "kg_views" in w and "kg_facts" in w and "kg_relations" in w
       and "from_key" in w and "to_key" in w and "make_interval(days => %s)" in w,
       "L1: ...only library rows, named in no view, fact or relation, past the grace days")
-c = Cur([263, 0])
+c = Cur([SEES, 263, 0])
 check(captured(pm.prune_library_rows, Conn(c))[0] == 0 and not any(s.startswith("DELETE") for s in c.sql),
       "L1: nothing to delete -> no DELETE")
-c = Cur([100, 60])
+c = Cur([SEES, 100, 60])
 n, text = captured(pm.prune_library_rows, Conn(c))
 check(n is None and not any(s.startswith("DELETE") for s in c.sql) and "::warning::Library rows not pruned: 60 of 100" in text,
       "L1: more than half the rows at once is a reading problem: nothing deleted, a warning")
-c = Cur([10, 9])
+c = Cur([SEES, 10, 9])
 check(captured(pm.prune_library_rows, Conn(c))[0] == 9, "L1: under the floor of 20 a small library still prunes")
-c = Cur([263, 43], fail="kg_facts")
+c = Cur([SEES, 263, 43], fail="kg_facts")
 n, text = captured(pm.prune_library_rows, Conn(c))
 check(n is None and not any(s.startswith("DELETE") for s in c.sql) and "PermissionError" in text and "kg_facts" not in text,
       f"L1: a role that cannot read the key columns deletes nothing, and the log names only the error type ({text.strip()})")
+c = Cur([(True, False, True), 263, 43])
+n, text = captured(pm.prune_library_rows, Conn(c))
+check(n is None and not any(s.startswith("DELETE") for s in c.sql) and not any("kg_market" in s for s in c.sql)
+      and "::warning::Library rows not pruned: this role sees no rows" in text,
+      "L1: a role that sees no facts (a grant without its read policy) deletes nothing and warns")
 src = (REPO / "publish_market.py").read_text()
 check("pruned = prune_library_rows(conn) if n else None" in src,
       "L1: the library publish prunes only after a run that priced something")

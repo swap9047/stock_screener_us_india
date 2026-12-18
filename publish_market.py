@@ -254,11 +254,22 @@ def library_published_minutes_ago(conn, now=None):
 def prune_library_rows(conn, grace_days=LIBRARY_ORPHAN_GRACE_DAYS):
     """Delete the rows of library companies the library no longer names (LIBRARY_ORPHAN_WHERE). Returns
     how many went, or None when nothing was deleted because the check could not be trusted: the role
-    cannot read the key columns yet, or more than LIBRARY_PRUNE_MAX_SHARE of the rows would go. Counts
-    only in the log (library tickers are not in log_redact.py's lists)."""
+    cannot read the key columns yet, sees none of their rows, or more than LIBRARY_PRUNE_MAX_SHARE of
+    the rows would go. Counts only in the log (library tickers are not in log_redact.py's lists)."""
     try:
         with conn.transaction():
             with conn.cursor() as cur:
+                # Every kg_* table has Row Level Security on: a grant without its read policy shows the role
+                # no rows at all, and an empty kg_facts would make every company only a fact names look
+                # unnamed. The library always has views, facts and relations, so seeing none of one means
+                # the policy is missing, not that the library is empty.
+                cur.execute("SELECT EXISTS (SELECT 1 FROM kg_views WHERE ticker IS NOT NULL), "
+                            "EXISTS (SELECT 1 FROM kg_facts WHERE company_key IS NOT NULL), "
+                            "EXISTS (SELECT 1 FROM kg_relations WHERE from_key IS NOT NULL)")
+                if not all(cur.fetchall()[0]):
+                    print("::warning::Library rows not pruned: this role sees no rows of the library's views, facts "
+                          "or relations -- a read policy is missing.")
+                    return None
                 cur.execute("SELECT count(*) FROM kg_market WHERE source = 'library'")
                 total = cur.fetchall()[0][0] or 0
                 cur.execute(f"SELECT count(*) FROM kg_market m WHERE {LIBRARY_ORPHAN_WHERE}", (grace_days,))
