@@ -190,7 +190,7 @@ def main():
     print(f"[{_ts()}] Scope: {', '.join(sorted(only_markets)) if only_markets else 'all watchlists'}"
           + (f", first {limit} ticker(s) only" if limit else "")
           + (", pending tickers only" if pending_only else ""))
-    counters = {"processed": 0, "failed": 0, "fallback": 0}
+    counters = {"processed": 0, "failed": 0, "fallback": 0, "retried": 0}
     # Resume (2026-10-23): a SCHEDULED run of the full scope skips tickers whose
     # view was already written after tonight's slot. The gate retries a slot whose
     # run stopped part-way -- the FailureFuse on spent quota, or GitHub's 6-hour
@@ -292,6 +292,19 @@ def main():
                 # Trend (a recent listing) is NOT skipped any more (2026-11-01):
                 # Trend stopped being a verdict input, and skipping it left two
                 # S2 stocks on a weeks-old write-up and a "pending" placeholder.
+                #
+                # A write-up from before the stock lost its Stage ages out like any other (2026-12-18):
+                # the skip left it stored -- text, trade plan, news badge, the published write-up --
+                # however old, since nothing else ever replaces it. The same placeholder the
+                # dashboard's Re-analyze writes for such a stock (resolve_persisted_view), with a
+                # still-active news event kept, as a fresh write-up keeps it. Not a failure.
+                age = _view_age_days(old_view := expert_views.get(tk))
+                if _is_valid_view(old_view) and age is not None and age > EXPERT_STALE_DAYS:
+                    expert_views[tk] = carry_news_risk(
+                        stale_view_fallback(f"no Stage Analysis; previous write-up is {age:.1f} days old"), old_view)
+                    print(f"[{_ts()}] [{market}] [{idx+1}/{len(mkt_tickers)}] {tk} - SKIP (no Stage Analysis yet; "
+                          f"its {age:.1f}-day-old write-up set to pending)")
+                    continue
                 print(f"[{_ts()}] [{market}] [{idx+1}/{len(mkt_tickers)}] {tk} - SKIP (no Stage Analysis yet)")
                 continue
             if pending_only and _is_valid_view(expert_views.get(tk)):
@@ -396,6 +409,7 @@ def main():
                 save_expert_views(expert_views)
         with store_lock:
             counters["processed"] += 1
+            counters["retried"] += is_retry
         # Paces each worker against Gemini's per-minute limits.
         time.sleep(RETRY_PAUSE_SECONDS if is_retry else TICKER_PAUSE_SECONDS)
         return requeue
@@ -425,7 +439,16 @@ def main():
         print(f"\n[{_ts()}] === Processing Retry Queue ({len(retry_queue)} tickers) ===")
         _run_all(retry_queue, is_retry=True)
 
-    print(f"\nDone. Processed {counters['processed']} analyses ({len(retry_queue)} of them retries).")
+    # Timeouts the retry pass never reached (the fuse tripped first) failed as surely as
+    # the ones it retried; they used to be left out of "Final failures" (2026-12-18).
+    not_started, not_retried = llm_util.unfinished(len(plan), counters["processed"], counters["retried"],
+                                                   len(retry_queue))
+    counters["failed"] += not_retried
+    print(f"\nDone. Processed {counters['processed']} analyses ({counters['retried']} of them retries).")
+    if not_retried:
+        print(f"Not retried (the run stopped early): {not_retried} timed-out ticker(s), counted as failures.")
+    if not_started:
+        print(f"Not started (the run stopped early): {not_started} ticker(s), left as they were.")
     if sentiment_first:
         print(f"Sentiment generated first for {len(sentiment_written)} ticker(s) that had none.")
     print(f"No-Source Fallbacks: {counters['fallback']} times.")
@@ -434,7 +457,8 @@ def main():
     # without news: the run is green either way (owner, 2026-11-16).
     leftover = llm_util.leftover_warning(
         "Expert Take", len(plan), llm_util.kept_previous(expert_views, held_before),
-        no_source=counters["fallback"], kept_what="write-up")
+        no_source=counters["fallback"], kept_what="write-up",
+        missing=llm_util.still_missing(expert_views, held_before, _is_valid_view))
     if leftover:
         print(leftover)
     # Per-key calls and failures, worst key first -- see usage_summary.

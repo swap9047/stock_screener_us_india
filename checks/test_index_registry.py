@@ -152,13 +152,17 @@ finally:
 
 # --- X3 ------------------------------------------------------------------------------
 class _Resp:
-    def __init__(self, text):
+    def __init__(self, text, status_code=200):
         self.text = text
+        self.status_code = status_code
+        self.content = text.encode()
+        self.headers = {"Content-Type": "text/csv"}
 
 
-saved_req = rmb.requests
+saved_req, saved_sleep = rmb.requests, rmb.time.sleep
 try:
     seen = []
+    rmb.time.sleep = lambda s: None
     rmb.requests = types.SimpleNamespace(get=lambda url, **k: seen.append(url) or _Resp(
         "Company Name,Industry,Symbol,Series,ISIN Code\n" + "".join(f"Co {i},X,SYM{i} ,EQ,IN{i}\n" for i in range(50))))
     got = rmb.get_nse_index_tickers("ind_nifty50list.csv", 50)
@@ -170,7 +174,7 @@ try:
     except ValueError:
         check(True, "X3: a 50-name list for a 250-name index raises (the leg keeps its stored block)")
 finally:
-    rmb.requests = saved_req
+    rmb.requests, rmb.time.sleep = saved_req, saved_sleep
 
 # --- X4 ------------------------------------------------------------------------------
 import publish_market

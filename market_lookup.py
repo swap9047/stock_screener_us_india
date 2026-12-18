@@ -559,7 +559,12 @@ def lookup(queries, refresh=False, db=None, compute=None, yahoo=yahoo_symbol, se
             record = priced_record(t, row, "live", settings=settings)
             keep_previous(record, old, row.get("details_failed"), row.get("eps_history_loaded"))
             if not record["ai"] and old.get("ai"):
-                record["ai"] = old["ai"]
+                record["ai"] = dict(old["ai"])
+                # The stored write-up's verdict_note was worked out against the verdict of its publish; this
+                # row's Expert Take was just recomputed (2026-12-18, market_api.expert_write_up).
+                if record["ai"].get("expert"):
+                    record["ai"]["expert"] = market_api.expert_write_up(record["ai"]["expert"],
+                                                                         record["metrics"].get("expert_take"))
             fresh[t] = record
         if db is not None and fresh:
             db.save(list(fresh.values()))

@@ -102,15 +102,17 @@ def run_sentiment(keep):
     rf.load_watchlists = lambda: WL
     rf.load_fundamentals = lambda: store
     rf.save_fundamentals = lambda s: None
-    rf.generate_fundamental_view = lambda client, row, *a, **kw: {"new": row["ticker"]}
+    # A valid-shaped view (a label), so a written stock counts as refreshed (still_missing, 2026-12-18).
+    rf.generate_fundamental_view = lambda client, row, *a, **kw: {"new": row["ticker"], "sentiment": "Neutral"}
     rf._apply_result = apply
     return captured(rf.main)
 
 
 lines = warning_lines(run_sentiment(keep={"ZQ02", "ZQ05", "ZQ06"}))
 check(lines == ["::warning::Sentiment: 2 of 6 stock(s) kept their previous view "
-                "(the search or the model failed for them)."],
-      f"L3: two stocks kept last night's view; the one with no earlier view is not 'kept' ({lines})")
+                "(the search or the model failed for them); 1 stock(s) that had no view still have none."],
+      f"L3: two stocks kept last night's view; the one with no earlier view is not 'kept' but is "
+      f"named as still without one (2026-12-18) ({lines})")
 check(warning_lines(run_sentiment(keep=set())) == [], "L3: every stock refreshed -> no warning line")
 check(not any(t in l for l in lines for tks in WL.values() for t in tks),
       "L3: the line names no ticker (public logs)")
