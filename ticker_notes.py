@@ -4,7 +4,7 @@ a reminder ("earnings 8/14, watch guidance") or bookmark a ticker with a
 color (Red/Yellow/Green/Blue) to keep track of things at a glance, without
 that being a computed metric like custom_columns.py's formulas.
 
-Stored in ticker_notes.json as {ticker: {"note": str, "flag": str, "thesis": str}}, keyed
+Stored in ticker_notes.json as {ticker: {"note": str, "flag": str}}, keyed
 by the SAME ticker symbol used everywhere else in the app (e.g. "AAPL",
 "TCS.NS") -- global across both markets, not per-market, since a
 ticker symbol is already unique across the whole watchlist.
@@ -14,13 +14,7 @@ colour is the ticker's dot when no flag is set (app._ticker_cell). It replaced
 `signal` (Trend x Sentiment) on 2026-10-04, which had replaced a 4-signal flag
 vote on 2026-10-02.
 
-Thesis (owner, 2026-12-19) is the investment case for the stock, written by hand in
-the Ticker Notes panel and blank until then. Unlike the note and the flag it is
-PUBLISHED: the owner chose to let Claude chat read it (market_api's `thesis` group),
-so it goes to the research library's database with the stock's row. An entry stored
-before it has no "thesis" key and reads as blank.
-
-All the fields flow into every row dict via apply_notes_to_rows(), called from
+All three fields flow into every row dict via apply_notes_to_rows(), called from
 stock_data.fetch_all_markets() (same pattern as custom_columns.py), so a
 note/flag is available to the table, the column picker, custom filters,
 and alert conditions -- and to the headless alert_check.py/refresh_data.py
@@ -76,28 +70,16 @@ def get_ticker_flag(notes, ticker):
     return flag if flag in FLAG_CHOICES else NO_FLAG
 
 
-def get_ticker_thesis(notes, ticker):
-    entry = notes.get(ticker) or {}
-    thesis = entry.get("thesis", "")
-    return thesis if isinstance(thesis, str) else ""
-
-
-def set_ticker_note(notes, ticker, note, flag, thesis=None):
+def set_ticker_note(notes, ticker, note, flag):
     """Updates (or removes) one ticker's entry in `notes` in place. An
-    entirely empty entry (no note text, no flag AND no thesis) is deleted rather
-    than kept as {"note": "", "flag": ""} clutter in the JSON file.
-
-    `thesis=None` keeps the stored thesis: a caller that edits only the note and
-    the flag must never wipe a long hand-written thesis by leaving it out. The
-    key is written only when the thesis has text, so an entry without one keeps
-    the old two-key shape."""
+    entirely empty entry (no note text AND no flag) is deleted rather than
+    kept as {"note": "", "flag": ""} clutter in the JSON file."""
     note = (note or "").strip()
     flag = flag if flag in FLAG_CHOICES else NO_FLAG
-    thesis = get_ticker_thesis(notes, ticker) if thesis is None else (thesis or "").strip()
-    if not note and not flag and not thesis:
+    if not note and not flag:
         notes.pop(ticker, None)
     else:
-        notes[ticker] = {"note": note, "flag": flag, **({"thesis": thesis} if thesis else {})}
+        notes[ticker] = {"note": note, "flag": flag}
     return notes
 
 
@@ -110,7 +92,7 @@ def flag_marker_html(flag):
 
 
 def apply_notes_to_rows(rows, notes=None, min_vstop_weeks=3, expert_views=None, fundamentals=None):
-    """Attaches `note`, `thesis`, `flag` and `flag_reason` onto every row dict in place,
+    """Attaches `note`, `flag` and `flag_reason` onto every row dict in place,
     from the shared ticker_notes.json (or an already-loaded `notes` dict, to
     avoid re-reading the file once per market).
 
@@ -127,7 +109,6 @@ def apply_notes_to_rows(rows, notes=None, min_vstop_weeks=3, expert_views=None, 
     for row in rows:
         ticker = row.get("ticker")
         row["note"] = get_ticker_note(notes, ticker)
-        row["thesis"] = get_ticker_thesis(notes, ticker)
         manual_flag = get_ticker_flag(notes, ticker)
         row["flag"] = manual_flag or NO_FLAG
         row["flag_reason"] = MANUAL_FLAG_REASON if manual_flag else ""

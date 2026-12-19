@@ -158,7 +158,7 @@ from stage_analysis import (
     load_stage_analysis, save_stage_analysis, parse_stage_csv, stage_label, match_to_universe, merge_upload,
     upload_status as stage_upload_status, late_upload_notice as stage_late_notice,
     STAGE_ANALYSIS_FILE, COLUMN_DEFS as STAGE_COLUMN_DEFS, DEFAULT_VISIBLE_KEYS as STAGE_VISIBLE_KEYS,
-    EXPORT_COLUMN_KEYS, TARGET_COLUMN_KEYS, EXTRA_COLUMN_KEYS, EXTRA_LIST_KEYS, EXPORT_EXTRA_SPEC, shown_rs_weekly,
+    EXPORT_COLUMN_KEYS, TARGET_COLUMN_KEYS,
     DEFAULT_HIDDEN_LABELS as STAGE_HIDDEN_LABELS,
 )
 from conviction import (
@@ -174,7 +174,7 @@ from custom_columns import (
     FORMAT_CHOICES, CUSTOM_COLUMNS_FILE, apply_custom_columns_to_rows,
 )
 from ticker_notes import (
-    load_ticker_notes, save_ticker_notes, set_ticker_note, get_ticker_note, get_ticker_flag, get_ticker_thesis,
+    load_ticker_notes, save_ticker_notes, set_ticker_note, get_ticker_note, get_ticker_flag,
     apply_notes_to_rows, FLAG_CHOICES, FLAG_EMOJI, TICKER_NOTES_FILE,
 )
 import json
@@ -1228,19 +1228,6 @@ COUNT_COLS = ["Breakout Window", "52W High Age", "Stage Weeks", "Scan Count", "S
 # 100 without touching the underlying stored value (any future alert/filter
 # threshold against cfo_op_5yr, e.g. ">= 1", stays meaningful in that scale).
 RATIO_PCT_COLS = ["CFO/OP 5Y"]
-
-# The combined export's extra columns (2026-12-19, stage_analysis.EXPORT_EXTRA_SPEC) are bucketed by their kind and
-# unit, so a column added to the spec gets a format without an edit here. Signed percentages (RS, Fast/Med/Slow,
-# returns) read like REL_PCT_COLS; Delivery % is a share, unsigned; counts are whole numbers; the export's price is a
-# price; AvgVol Value is a traded value like the volume columns; Beta, the ranks and the export's market cap (crore
-# for India, billions for the US, as exported) keep 2 decimals.
-EXTRA_SIGNED_PCT_COLS = [l for f, l, _c, k, _v, u, _d in EXPORT_EXTRA_SPEC if u == "%" and f != "wrap_delivery_pct"]
-EXTRA_SHARE_PCT_COLS = [l for f, l, _c, k, _v, u, _d in EXPORT_EXTRA_SPEC if f == "wrap_delivery_pct"]
-EXTRA_PRICE_COLS = [l for f, l, _c, k, _v, u, _d in EXPORT_EXTRA_SPEC if u == "price"]
-EXTRA_VALUE_COLS = [l for f, l, _c, k, _v, u, _d in EXPORT_EXTRA_SPEC if k == "money"]
-EXTRA_NUMBER_COLS = [l for f, l, _c, k, _v, u, _d in EXPORT_EXTRA_SPEC
-                     if k in ("num", "beta") and u not in ("%", "price")]
-COUNT_COLS = COUNT_COLS + [l for f, l, _c, k, _v, u, _d in EXPORT_EXTRA_SPEC if k == "int"]
 
 # Column keys considered "fundamental" (company financials/valuation, as
 # opposed to technical/price-derived) -- hideable as a group via the
@@ -2783,7 +2770,6 @@ def build_column_defs(labels, custom_columns=None):
         ("ta_rules", "TA Rules"),
         ("flag", "Flag"),
         ("note", "Notes"),
-        ("thesis", "Thesis"),
         ("interested_label", "Interested"),
         ("matched_alerts", "Alerts"),
         ("pct_change_1d", "% Chg"),
@@ -3474,39 +3460,6 @@ def render_shared_column_picker(labels, active_market=None, active_market_label=
             _prefs_now["analyst_target_columns_added"] = True
             atomic_write_json(COLUMN_PREFS_FILE, _prefs_now)
 
-        # Thesis (2026-12-19): placed once, right after Notes, and recorded, so a layout saved before it gets it and
-        # hiding it afterwards sticks. A layout with Notes hidden is left as it is (Thesis is in the picker): the
-        # owner who hid the note column is not handed a second note column at the end of the table.
-        if not _prefs_now.get("thesis_added"):
-            order = st.session_state[SHARED_ORDER_KEY]
-            if "thesis" in label_by_key and "thesis" not in order and "note" in order:
-                order.insert(order.index("note") + 1, "thesis")
-            _prefs_now["order"] = order
-            _prefs_now["thesis_added"] = True
-            atomic_write_json(COLUMN_PREFS_FILE, _prefs_now)
-
-        # The combined export's extra columns (2026-12-19: export RS, Fast/Med/Slow, Beta, AvgVol value, the wrap
-        # scans, ranks, warnings, sector...) came after Target Upside %, so a layout saved before them lacks them.
-        # The owner chose all shown: placed once, in order, right after Target Upside % (else after the last target
-        # or export column shown), and recorded, so hiding one afterwards sticks.
-        if not _prefs_now.get("export_extra_columns_added"):
-            order = st.session_state[SHARED_ORDER_KEY]
-            at = None
-            for _anchor in ("target_upside", "analysts", "target_max", "target_min", "target_median", "target_avg",
-                            "prev_mgmt", "prev_result", "curr_mgmt", "curr_result", "scan_count", "scans",
-                            "stage_vol", "pead", "stage"):
-                if _anchor in order:
-                    at = order.index(_anchor) + 1
-                    break
-            at = len(order) if at is None else at
-            for _key in EXTRA_COLUMN_KEYS:
-                if _key in label_by_key and _key not in order:
-                    order.insert(at, _key)
-                    at += 1
-            _prefs_now["order"] = order
-            _prefs_now["export_extra_columns_added"] = True
-            atomic_write_json(COLUMN_PREFS_FILE, _prefs_now)
-
         # Strength Scans (2026-11-29): placed once, right after Scan Count (else after Scans, else at the end), and
         # recorded, so a layout saved before it gets it and hiding it afterwards sticks.
         if not _prefs_now.get("strength_scans_added"):
@@ -3905,7 +3858,7 @@ def render_stage_analysis_upload():
             st.caption("Nothing uploaded yet.")
         st.caption(
             "Upload the CSV exported from the Stage Analysis indicator (columns Ticker, Exchange, "
-            "Stage, MOM, AvgVol, CE, PEAD...), or the combined export with its wrap_* columns. Tickers it lists replace their stored values; the rest are kept. "
+            "Stage, MOM, AvgVol, CE, PEAD...). Tickers it lists replace their stored values; the rest are kept. "
             "The indicator reads the latest full closed week, so upload once a week, after it closes. "
             "Saved to stage_analysis.json and pushed to the data repo."
         )
@@ -3928,17 +3881,6 @@ def render_stage_analysis_upload():
             _with_target = sum(1 for f in matched.values() if f.get("target_avg") is not None)
             st.caption(f"{_with_target} of them have an analyst target"
                        + ("" if _with_target else " (an export from before the Target columns would blank them)") + ".")
-            # The combined export (2026-12-19) adds ~57 columns (export RS, Beta, the wrap scans, ranks, warnings,
-            # sector...); an export without them blanks them for the tickers it covers, as with the targets.
-            _with_wrap = sum(1 for f in matched.values()
-                             if any(f.get(k) not in (None, "", []) for k in EXTRA_COLUMN_KEYS))
-            st.caption(f"{_with_wrap} of them carry the combined export's extra columns (RS, Beta, wrap scans, "
-                       "ranks, warnings, sector...)"
-                       + ("" if _with_wrap else "; this file has none, so they would be blanked") + ".")
-        _filled = {k: n for k, n in report.get("filled_from_wrap", {}).items() if n}
-        if _filled:
-            st.caption("No CE / PEAD column of its own: "
-                       + ", ".join(f"{k} taken from the wrap-up for {n} row(s)" for k, n in _filled.items()) + ".")
         if report["bad_stage"]:
             st.warning(f"{report['bad_stage']} row(s) skipped: the Stage cell was not in the expected "
                        "'S1 - S2 (Developing 8P)' form.")
@@ -4000,7 +3942,6 @@ def render_ticker_notes_manager():
         st.caption(
             "Jot a note and/or pick a flag color for any ticker -- the note shows up "
             "in the Notes column, and the flag color marks the ticker symbol itself. "
-            "The Thesis shows in its own column and is shared with Claude chat; notes and flags are not. "
             "Saved to ticker_notes.json and pushed to the data repo automatically, so the "
             "nightly jobs see a flag the same night."
         )
@@ -4034,26 +3975,22 @@ def render_ticker_notes_manager():
                 new_note = selected_note_opt
         else:
             new_note = st.text_area("Note", value=current_note, key=f"tn_note_{picked}", height=80)
-        # Thesis (owner, 2026-12-19): the investment case, blank until written. Shown in the Thesis column and
-        # published with the stock's row, so Claude chat can read it (market_api's thesis group).
-        new_thesis = st.text_area("Thesis", value=get_ticker_thesis(notes, picked), key=f"tn_thesis_{picked}",
-                                  height=120, help="Why you own or watch this stock. Claude chat can read it.")
 
         # Both buttons drop the three widgets' state before rerunning, so they
         # re-seed from ticker_notes.json. A keyed widget keeps its session_state
         # value over a changed `value=`/`index=`: after Clear the note box and the
         # flag still showed the cleared values, and the next Save wrote them
         # straight back (found 2026-11-22).
-        _tn_widget_keys = (f"tn_note_{picked}", f"tn_flag_{picked}", f"tn_note_sel_{picked}", f"tn_thesis_{picked}")
+        _tn_widget_keys = (f"tn_note_{picked}", f"tn_flag_{picked}", f"tn_note_sel_{picked}")
         scol1, scol2 = st.columns(2)
         if scol1.button("Save", key=f"tn_save_{picked}", width="stretch"):
-            set_ticker_note(notes, picked, new_note, new_flag, new_thesis)
+            set_ticker_note(notes, picked, new_note, new_flag)
             save_ticker_notes(notes)
             for _k in _tn_widget_keys:
                 st.session_state.pop(_k, None)
             st.rerun()
         if scol2.button("Clear", key=f"tn_clear_{picked}", width="stretch"):
-            set_ticker_note(notes, picked, "", "", "")
+            set_ticker_note(notes, picked, "", "")
             save_ticker_notes(notes)
             for _k in _tn_widget_keys:
                 st.session_state.pop(_k, None)
@@ -4064,7 +4001,7 @@ def render_ticker_notes_manager():
             for tk in sorted(notes.keys()):
                 entry = notes[tk]
                 emoji = FLAG_EMOJI.get(entry.get("flag", ""), "")
-                note_text = entry.get("note", "") or ("Thesis: " + entry["thesis"] if entry.get("thesis") else "")
+                note_text = entry.get("note", "")
                 preview = (note_text[:60] + "…") if len(note_text) > 60 else note_text
                 line = f"{emoji} **{tk}**" if emoji else f"**{tk}**"
                 if preview:
@@ -5161,9 +5098,6 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
             return str(weeks)
 
         raw_df = pd.DataFrame(filtered)
-        # RS-W shows the export's weekly RS where the upload has one (owner, 2026-12-19: keep the export's version of a
-        # duplicate); filters, sort, Trend and alerts above used the row's own rs_weekly, which is left unchanged.
-        raw_df["rs_weekly"] = [shown_rs_weekly(r) for r in filtered]
         raw_df["vstop_change"] = [vstop_change_str(r) for r in filtered]
         # Trend / Vol Trend / Tech Uptrend cells carry a hover tooltip
         # (native <span title=...>, see with_tooltip's docstring for why)
@@ -5191,12 +5125,6 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
         # doesn't blow out the column width.
         raw_df["note"] = [
             with_tooltip(_note_preview(r["note"]), r["note"] if len(r["note"]) > 40 else "")
-            for r in filtered
-        ]
-        # Thesis (2026-12-19): the same preview-and-hover cell as the note; blank until written.
-        raw_df["thesis"] = [
-            with_tooltip(_note_preview(r.get("thesis") or ""),
-                         (r.get("thesis") or "") if len(r.get("thesis") or "") > 40 else "")
             for r in filtered
         ]
         raw_df["flag"] = [
@@ -5493,15 +5421,11 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
         # long this one has run and the upload date. A ticker no upload covers shows a
         # dash (a missing value, not a stage called None).
         raw_df["stage"] = [with_tooltip(stage_label(r), stage_tooltip(r), nowrap=True) for r in filtered]
-        for _stage_key in ("stage_mom", "stage_vol", "stage_prev", "stage_conf",
+        for _stage_key in ("stage_mom", "cheat_entry", "pead", "stage_vol", "stage_prev", "stage_conf",
                            "curr_result", "curr_mgmt", "prev_result", "prev_mgmt"):
             raw_df[_stage_key] = [r.get(_stage_key) or "—" for r in filtered]
         _scan_groups_now = settings.get("scan_groups")
         raw_df["scans"] = [scans_cell(r, _scan_groups_now) for r in filtered]
-        # The combined export's lists (Wrap Scans, Extra Scans, Warnings; 2026-12-19) are shown joined, display-only
-        # like Scans; its words and numbers are plain row values the formats below take.
-        for _list_key in EXTRA_LIST_KEYS:
-            raw_df[_list_key] = [", ".join(r.get(_list_key) or []) or "—" for r in filtered]
         # Conviction (conviction.py): the grade, with what made it on hover.
         # The hover names Sentiment's own parts under its line (conviction_hover).
         raw_df["conviction"] = [
@@ -5554,8 +5478,8 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
                 return "Yes" if r.get("tech_uptrend") else "No"
             if key == "stage":
                 return stage_label(r) if r.get("stage") else ""
-            if key == "scans" or key in EXTRA_LIST_KEYS:
-                return ", ".join(r.get(key) or [])
+            if key == "scans":
+                return ", ".join(r.get("scans") or [])
             if key == "interested_label":
                 return "Yes" if r.get("interested") else "No"
             if key == "vstop_change":
@@ -5586,10 +5510,10 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
             key=f"download_csv_{market}",
         )
 
-        price_cs = [c for c in price_cols(labels) + EXTRA_PRICE_COLS if c in df.columns]
+        price_cs = [c for c in price_cols(labels) if c in df.columns]
         ratio_cs = [c for c in ratio_cols() if c in df.columns]
         pct_cols = [c for c in PCT_COLS if c in df.columns]
-        vol_cols = [c for c in VOLUME_COLS + EXTRA_VALUE_COLS if c in df.columns]
+        vol_cols = [c for c in VOLUME_COLS if c in df.columns]
 
         # Custom columns pick their own display format (see FORMAT_CHOICES)
         # at creation time -- bucket their labels the same way the built-in
@@ -5624,19 +5548,18 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
             .format("{:.1f}", subset=ratio_cs, na_rep="—")
             .format("{:,.0f}", subset=vol_cols, na_rep="—")
         )
-        extra_number_cs = [c for c in EXTRA_NUMBER_COLS if c in df.columns]
-        if custom_number_cs or extra_number_cs:
-            styled = styled.format("{:,.2f}", subset=custom_number_cs + extra_number_cs, na_rep="—")
+        if custom_number_cs:
+            styled = styled.format("{:.2f}", subset=custom_number_cs, na_rep="—")
         all_pct_cols = pct_cols + custom_pct_cs
         if all_pct_cols:
             styled = styled.format(lambda v: f"{v:+.1f}%" if pd.notna(v) else "—", subset=all_pct_cols)
         perf_pct_cols = [c for c in PERF_PCT_COLS if c in df.columns]
         if perf_pct_cols:
             styled = styled.format(lambda v: f"{v:+.0f}%" if pd.notna(v) else "—", subset=perf_pct_cols)
-        rel_pct_cs = [c for c in REL_PCT_COLS + EXTRA_SIGNED_PCT_COLS if c in df.columns]
+        rel_pct_cs = [c for c in REL_PCT_COLS if c in df.columns]
         if rel_pct_cs:
             styled = styled.format(lambda v: f"{v:+.1f}%" if pd.notna(v) else "—", subset=rel_pct_cs)
-        dist_pct_cs = [c for c in DIST_PCT_COLS + EXTRA_SHARE_PCT_COLS if c in df.columns]
+        dist_pct_cs = [c for c in DIST_PCT_COLS if c in df.columns]
         if dist_pct_cs:
             styled = styled.format(lambda v: f"{v:.1f}%" if pd.notna(v) else "—", subset=dist_pct_cs)
         ratio_pct_cs = [c for c in RATIO_PCT_COLS if c in df.columns]

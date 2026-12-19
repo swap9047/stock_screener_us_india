@@ -4,8 +4,8 @@ Rendered with AppTest over a snapshot the app's own fetch_all_markets computed f
 synthetic prices (yfinance stubbed, as in test_phone_render.py), with a stage_analysis.json
 that covers all but one ticker:
 
-  R1  the Stage and Stage Mom columns show by default, in that order, right after
-      Sentiment (CE and PEAD gave way to the wrap-up's on 2026-12-19); the three parts of the Stage cell (Prev Stage, Stage Conf, Stage
+  R1  the Stage, Stage Mom, CE and PEAD columns show by default, in that order, right
+      after Sentiment; the three parts of the Stage cell (Prev Stage, Stage Conf, Stage
       Periods) are offered but hidden;
   R2  the cells carry the stored values, the Stage cell its hover text, and the ticker
       the upload does not cover shows dashes rather than "None";
@@ -147,10 +147,9 @@ if run(at, "fresh render"):
     def col_index(label):
         return next(i for i, h in enumerate(cols) if h == label or h.startswith(label + " "))
     s = col_index("Sentiment")
-    order = [c for c in cols[s + 1:s + 4]]
-    check(order[0].startswith("Stage") and order[1].startswith("Stage Mom") and order[2].startswith("Stage Vol")
-          and not any(c.split(" ")[0] in ("CE", "PEAD") and not c.startswith("PEAD Drift") for c in cols),
-          f"R1: Stage, Stage Mom, Stage Vol follow Sentiment; CE and PEAD are gone (2026-12-19) ({[o.split(chr(32))[0] + (chr(32) + o.split(chr(32))[1] if o.startswith('Stage Mom') else '') for o in order]})")
+    order = [c for c in cols[s + 1:s + 5]]
+    check(order[0].startswith("Stage") and order[1].startswith("Stage Mom") and order[2].startswith("CE")
+          and order[3].startswith("PEAD"), f"R1: Stage, Stage Mom, CE, PEAD follow Sentiment ({[o.split(chr(32))[0] + (chr(32) + o.split(chr(32))[1] if o.startswith('Stage Mom') else '') for o in order]})")
     check(not any(c.startswith(("Prev Stage", "Stage Conf", "Stage Weeks")) for c in cols),
           "R1: Prev Stage / Stage Conf / Stage Weeks are hidden by default")
 
@@ -161,13 +160,13 @@ if run(at, "fresh render"):
 
     def stage_cells(ticker):
         """The four default Stage Analysis cells of a row, as displayed."""
-        return [shown(c) for c in row_cells(html, ticker)[s + 1:s + 3]]
+        return [shown(c) for c in row_cells(html, ticker)[s + 1:s + 5]]
 
-    check(stage_cells("ACME") == ["S4 → S2 Advancing · Mature 24w", "Weakening ↓"],
-          f"R2: ACME shows its stored stage and momentum ({stage_cells('ACME')})")
-    check(stage_cells("ZED") == ["Unknown", "Weak ↓"],
-          f"R2: an Unknown stage renders ({stage_cells('ZED')})")
-    check(stage_cells("QUX") == ["—", "—"],
+    check(stage_cells("ACME") == ["S4 → S2 Advancing · Mature 24w", "Weakening ↓", "No", "Strong"],
+          f"R2: ACME shows its stored stage, momentum, CE and PEAD ({stage_cells('ACME')})")
+    check(stage_cells("ZED") == ["Unknown", "Weak ↓", "Yes", "No"],
+          f"R2: an Unknown stage, and CE Yes, render ({stage_cells('ZED')})")
+    check(stage_cells("QUX") == ["—", "—", "—", "—"],
           f"R2: the ticker no upload covers shows dashes, not 'None' or 'nan' ({stage_cells('QUX')})")
     raw_acme = " ".join(row_cells(html, "ACME")).replace("&#10;", "\n")
     check("Previous stage: S4 Decline" in raw_acme and "24 weeks (Mature)" in raw_acme
@@ -193,11 +192,10 @@ if run(at, "old layout render"):
     # Conviction (2026-11-29) is placed by its own migration, right after Expert Take; set it aside here.
     order = [k for k in saved["order"] if k != "conviction"]
     at_s = order.index("fundamentals")
-    check(order[at_s + 1:at_s + 3] == ["stage", "stage_mom"]
-          and not {"cheat_entry", "pead"} & set(order)
-          and [k for k in order if k not in ("stage", "stage_mom")][:4] == old_order[:4]
+    check(order[at_s + 1:at_s + 5] == ["stage", "stage_mom", "cheat_entry", "pead"]
+          and [k for k in order if k not in ("stage", "stage_mom", "cheat_entry", "pead")][:4] == old_order[:4]
           and order[-1] == "pct_change_1d",
-          f"R3: an old layout gets Stage and Stage Mom once (CE / PEAD no longer exist), right after Sentiment ({order[:10]})")
+          f"R3: an old layout gets the four columns once, right after Sentiment ({order[:10]})")
     check(saved.get("stage_columns_added") is True, "R3: ...and the placement is recorded")
 
     picker = next(m for m in at.sidebar.multiselect if m.label == "Columns to show")
@@ -207,7 +205,7 @@ if run(at, "old layout render"):
     at2 = render()
     if run(at2, "render after hiding PEAD"):
         check("pead" not in json.load(open("column_prefs.json"))["order"]
-              and not any(c.startswith("PEAD") and not c.startswith("PEAD Drift") for c in headers(first_table(at2))),
+              and not any(c.startswith("PEAD") for c in headers(first_table(at2))),
               "R3: a column hidden on purpose is not put back on the next run")
 
 shutil.rmtree(APP, ignore_errors=True)

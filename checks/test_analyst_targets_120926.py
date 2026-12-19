@@ -364,7 +364,7 @@ if run(at, "old layout render"):
     order = [k for k in saved["order"] if k not in ("conviction", "strength_scans")]
     pmi = order.index("prev_mgmt")
     rest = [k for k in order if k in old_order]
-    check(order[pmi + 1:pmi + 7] == list(sa.TARGET_COLUMN_KEYS) and order[-1] == "pct_change_1d" and rest == [k for k in old_order if k not in ("cheat_entry", "pead")],
+    check(order[pmi + 1:pmi + 7] == list(sa.TARGET_COLUMN_KEYS) and order[-1] == "pct_change_1d" and rest == old_order,
           f"A5: an old layout gets the six once, right after Prev Mgmt, and nothing else moves ({order})")
     check(saved.get("analyst_target_columns_added") is True, "A5: ...and the placement is recorded")
     picker = next(m for m in at.sidebar.multiselect if m.label == "Columns to show")

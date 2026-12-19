@@ -389,7 +389,7 @@ for stage in ev.STAGES:
             for grade in ("High", "Medium", "Low"):
                 v, rs = ev.decide_expert_verdict(dict(base, conviction=grade), "Positive")
                 ctx = rs[-1]
-                if v != plain[0] or f"Sentiment Positive · Conviction {grade} · Cheat Entry" not in ctx:
+                if v != plain[0] or f"Sentiment Positive · Conviction {grade} · CE" not in ctx:
                     _ok = False
                     check(False, f"C6: {stage} + {ta} + {grade}: verdict {v} vs {plain[0]}, context {ctx}")
             if "Conviction" in plain[1][-1]:

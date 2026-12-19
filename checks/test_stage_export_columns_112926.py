@@ -128,7 +128,7 @@ check(keys[i + 1:i + 7] == ["scans", "scan_count", "curr_result", "curr_mgmt", "
       and all(k in sa.DEFAULT_VISIBLE_KEYS for k in sa.EXPORT_COLUMN_KEYS),
       "X3: Scans, Scan Count, Curr Result, Curr Mgmt, Prev Result, Prev Mgmt follow Stage Vol and show by default")
 metrics = sd.get_filterable_metrics(dict(sd.DEFAULT_SETTINGS))
-check("Scans" not in metrics and all(metrics.get(lbl) == k for k, lbl in sa.COLUMN_DEFS if k not in sa.DISPLAY_ONLY_KEYS),
+check("Scans" not in metrics and all(metrics.get(lbl) == k for k, lbl in sa.COLUMN_DEFS if k != "scans"),
       "X3: every new column but Scans is filterable; Scans (a list of names) is display-only")
 check(filters.CATEGORICAL_METRICS["curr_mgmt"] == ["Bullish", "Optimistic", "Neutral", "Cautious", "Bearish", "Poor"]
       and filters.CATEGORICAL_METRICS["prev_mgmt"] == filters.CATEGORICAL_METRICS["curr_mgmt"]
@@ -197,12 +197,12 @@ import publish_market  # noqa: E402
 
 cat = market_api.catalog(dict(sd.DEFAULT_SETTINGS))
 stage_cat = [c for c in cat if c["group"] == "stage" and c["field"] not in sa.DERIVED_KEYS]
-check([c["field"] for c in stage_cat][3:9] == list(sa.EXPORT_COLUMN_KEYS)
-      and [c["label"] for c in stage_cat][3:9] == ["Scans", "Scan Count", "Curr Result", "Curr Mgmt", "Prev Result", "Prev Mgmt"]
+check([c["field"] for c in stage_cat][5:11] == list(sa.EXPORT_COLUMN_KEYS)
+      and [c["label"] for c in stage_cat][5:11] == ["Scans", "Scan Count", "Curr Result", "Curr Mgmt", "Prev Result", "Prev Mgmt"]
       and all(c["description"] == glossary.column_definitions(dict(sd.DEFAULT_SETTINGS), glossary.ema_col_labels(dict(sd.DEFAULT_SETTINGS)))[c["label"]]
-              for c in stage_cat[3:9]),
+              for c in stage_cat[5:11]),
       "X6: the stage group carries the six, after Stage Vol, under the dashboard's labels and glossary text")
-check(tuple(f for f in market_lookup.STAGE_FIELDS if f not in sa.DERIVED_KEYS)[3:9] == sa.EXPORT_COLUMN_KEYS,
+check(tuple(f for f in market_lookup.STAGE_FIELDS if f not in sa.DERIVED_KEYS)[5:11] == sa.EXPORT_COLUMN_KEYS,
       "X6: a live recompute keeps the stored six (market_lookup.STAGE_FIELDS follows the group)")
 snap = {"generated_at": "2026-11-29T05:00:00+00:00", "per_market": {"wl1": [
     {"ticker": "ACME.NS", "company_name": "Acme", "last_close": 10.0, "scans": None, "curr_mgmt": None},
@@ -414,7 +414,7 @@ if run(at, "old layout render"):
     order = [k for k in saved["order"] if k not in ("conviction", "strength_scans")]
     sv = order.index("stage_vol")
     rest = [k for k in order if k in old_order]
-    check(order[sv + 1:sv + 7] == list(sa.EXPORT_COLUMN_KEYS) and order[-1] == "pct_change_1d" and rest == [k for k in old_order if k not in ("cheat_entry", "pead")],
+    check(order[sv + 1:sv + 7] == list(sa.EXPORT_COLUMN_KEYS) and order[-1] == "pct_change_1d" and rest == old_order,
           f"X5: an old layout gets the six once, right after Stage Vol, and nothing else moves ({order})")
     check(saved.get("stage_export_columns_added") is True, "X5: ...and the placement is recorded")
     picker = next(m for m in at.sidebar.multiselect if m.label == "Columns to show")

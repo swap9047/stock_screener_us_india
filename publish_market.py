@@ -132,15 +132,13 @@ def write_catalog_and_settings(conn, settings):
     return len(entries)
 
 
-def screener_records(snapshot, expert_views, fundamentals, settings=None, stage=None, notes=None):
+def screener_records(snapshot, expert_views, fundamentals, settings=None, stage=None):
     """One record per snapshot ticker (a ticker in two watchlists once). Its Sentiment label is the
     guarded one the row carries (what the dashboard shows), not the raw model output. The Stage
     Analysis fields are taken from stage_analysis.json (`stage`) when given, not from the snapshot:
     an upload lands between refreshes (and on a weekend, when none run), so the snapshot's copy can
-    be a week behind the file. The owner's thesis is taken from ticker_notes.json (`notes`) when given,
-    for the same reason: it is edited in the dashboard between refreshes."""
+    be a week behind the file."""
     from expert_views import expert_take_for_row
-    from ticker_notes import get_ticker_thesis
     as_of = snapshot.get("generated_at") or _now()
     records = {}
     for rows in (snapshot.get("per_market") or {}).values():
@@ -161,8 +159,6 @@ def screener_records(snapshot, expert_views, fundamentals, settings=None, stage=
                 _conv = conviction_for_row(row, (settings or {}).get("scan_groups"))
                 row["conviction"], row["strength_scans"] = _conv["label"], _conv["strength_scans"]
                 row["expert_take"] = expert_take_for_row(row, expert_views.get(t))["verdict"].title()
-            # A blank thesis is published as None (left out of a reply), never "".
-            row = {**row, "thesis": (get_ticker_thesis(notes, t) if notes is not None else row.get("thesis")) or None}
             detail = detail or row.get("sentiment_detail")
             fundamental = dict(fundamentals.get(t) or {})
             if row.get("sentiment") and (fundamental or (detail and detail.get("basis") == "export")):
@@ -206,9 +202,7 @@ def publish_screener(conn):
         print("No data_snapshot.json -- nothing to publish.")
         return 1
     settings = stock_data.load_settings()
-    from ticker_notes import load_ticker_notes
-    records = screener_records(snapshot, load_expert_views(), load_fundamentals(), settings, load_stage_analysis(),
-                               load_ticker_notes())
+    records = screener_records(snapshot, load_expert_views(), load_fundamentals(), settings, load_stage_analysis())
     eps_loaded = {row.get("ticker"): row.get("eps_history_loaded")
                   for rows in (snapshot.get("per_market") or {}).values() for row in rows}
     kept = keep_previous_values(conn, records, {r["ticker"]: r["company_name"] == r["ticker"] for r in records},
