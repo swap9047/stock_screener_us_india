@@ -66,8 +66,6 @@ EPS_FIELDS = ("qtr_eps_growth", "qtr_eps_growth_basis")
 # Stage Analysis: uploaded weekly in the dashboard, never computed here, so a live recompute of a
 # screener ticker (a stored row past STALE_HOURS) keeps the stored values instead of blanking them.
 STAGE_FIELDS = tuple(f for f, *_ in market_api.METRIC_GROUPS["stage"][1])
-# The owner's thesis (2026-12-19): hand-written in the dashboard, never computed here; kept like the Stage.
-THESIS_FIELDS = tuple(f for f, *_ in market_api.METRIC_GROUPS["thesis"][1])
 # kg_market_meta key of {library ticker: Yahoo symbol} for BSE listings (see price_symbols).
 SYMBOLS_KEY = "yahoo_symbols"
 _EXCHANGE_RANK = {"NSE": 0, "BSE": 1}
@@ -401,9 +399,6 @@ def keep_previous(record, old, details_missing, eps_loaded=False):
         return []
     new, prev = record["metrics"], old.get("metrics") or {}
     statement = tuple(f for f in STATEMENT_FIELDS if not (eps_loaded and not details_missing and f in EPS_FIELDS))
-    # Never THESIS_FIELDS here: the screener publish takes the thesis from ticker_notes.json, so a blank one is a
-    # thesis the owner cleared, and refilling it from the stored row would bring it back. The live lookup keeps
-    # the stored thesis itself (lookup), as a recompute there has no notes file.
     fields = (INFO_FIELDS if details_missing else ()) + statement + STAGE_FIELDS
     kept = [f for f in fields if new.get(f) in (None, "") and prev.get(f) not in (None, "")]
     for f in kept:
@@ -542,8 +537,7 @@ def lookup(queries, refresh=False, db=None, compute=None, yahoo=yahoo_symbol, se
             old = stored.get(t) or {}
             sentiment = ((old.get("ai") or {}).get("sentiment") or {}).get("sentiment")
             prev = old.get("metrics") or {}
-            stage = {f: prev[f] for f in STAGE_FIELDS + THESIS_FIELDS
-                     if row.get(f) in (None, "") and prev.get(f) not in (None, "")}
+            stage = {f: prev[f] for f in STAGE_FIELDS if row.get(f) in (None, "") and prev.get(f) not in (None, "")}
             if sentiment or stage:
                 # A screener ticker's guarded Sentiment and its Stage Analysis (only the screener's
                 # publish has those, from the weekly upload), so Expert Take and its reasons match the

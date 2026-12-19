@@ -550,7 +550,6 @@ def get_filterable_metrics(settings=None):
         "TA Rules": "ta_rules",
         "Flag": "flag",
         "Notes": "note",
-        "Thesis": "thesis",
         "Expert Take": "expert_take",
         "Conviction": "conviction",
         "Expert News?": "expert_news_backed",

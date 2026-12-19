@@ -101,7 +101,7 @@ full = dict(full, stage="S2 Advancing", stage_mom="Strong ↑", cheat_entry="No"
             last_close=101.0, ema10=100.0)
 why = ma.public_record(full, "library", settings=settings)["metrics"]
 check(why["expert_take_why"].startswith("Accumulate: S2 buy zone: +1.0% from the 10W EMA; Stage: S2 Advancing")
-      and "Sentiment Unknown" in why["expert_take_why"] and "PEAD Drift Moderate" in why["expert_take_why"],
+      and "Sentiment Unknown" in why["expert_take_why"] and "PEAD Mod" in why["expert_take_why"],
       f"Expert Take's reasons, for a row with a Stage and no Sentiment ({why['expert_take_why']!r})")
 import datetime as _dt  # noqa: E402
 
@@ -119,13 +119,11 @@ check(set(picked) == {"price", "valuation"} and picked["price"] == {"last_close"
 check(set(ma.select_groups(rec, [])) == {"price", "momentum", "valuation", "trend", "explain", "ai_views"},
       "no groups asked means every group that has values")
 check("ai_views" not in ma.select_groups(dict(rec, ai={}), ["ai_views", "price"]), "no write-ups, no ai_views group")
-# The owner's thesis (2026-12-19) comes along with trend and with stage.
-check(ma.with_companions(["price", "trend", "valuation"]) == ["price", "trend", "stage", "thesis", "valuation"]
-      and ma.with_companions(["stage", "trend"]) == ["stage", "thesis", "trend"]
-      and ma.with_companions(["price"]) == ["price"],
-      "trend brings stage and the thesis, right after it and only once; nothing else changes")
-_staged = dict(rec, metrics=dict(rec["metrics"], stage="S2 Advancing", wrap_pead_drift="Moderate"))
-check(ma.select_groups(_staged, ["trend"]).get("stage") == {"stage": "S2 Advancing", "wrap_pead_drift": "Moderate"}
+check(ma.with_companions(["price", "trend", "valuation"]) == ["price", "trend", "stage", "valuation"]
+      and ma.with_companions(["stage", "trend"]) == ["stage", "trend"] and ma.with_companions(["price"]) == ["price"],
+      "trend brings stage, right after it and only once; nothing else changes")
+_staged = dict(rec, metrics=dict(rec["metrics"], stage="S2 Advancing", pead="Mod"))
+check(ma.select_groups(_staged, ["trend"]).get("stage") == {"stage": "S2 Advancing", "pead": "Mod"}
       and "stage" not in ma.select_groups(_staged, ["price"]) and "stage" not in ma.select_groups(rec, ["trend"]),
       "asking for trend returns the stage group too (Claude chat asked for 'technical data' and skipped it); a stock "
       "without stage values gets none")
@@ -271,7 +269,7 @@ _snap_stale = {"generated_at": "2026-10-25T04:55:00+00:00", "per_market": {
     "india_invested": [dict(row, stage=None, stage_mom=None)],
     "us_watchlist": [{"ticker": "ACME", "company_name": "Acme Corp", "last_close": 5.0, "stage": "S4 Decline"}]}}
 _srecs = {r["ticker"]: r for r in pm.screener_records(_snap_stale, {}, {}, stage=_stage_file)}
-check(_srecs["ZED.NS"]["metrics"]["stage"] == "S2 Advancing" and _srecs["ZED.NS"]["metrics"]["wrap_pead_drift"] == "Moderate" and "pead" not in _srecs["ZED.NS"]["metrics"]
+check(_srecs["ZED.NS"]["metrics"]["stage"] == "S2 Advancing" and _srecs["ZED.NS"]["metrics"]["pead"] == "Mod"
       and _srecs["ZED.NS"]["metrics"]["stage_weeks"] == 8 and _srecs["ZED.NS"]["metrics"]["stage_uploaded"] == "2026-10-25"
       and _srecs["ACME"]["metrics"]["stage"] is None and _snap_stale["per_market"]["india_invested"][0]["stage"] is None,
       "the publish takes the Stage fields from the uploaded file, not the snapshot (a ticker the upload lacks gets none), "
