@@ -113,6 +113,9 @@ METRIC_GROUPS = {
         ("target_max", "Target Max", "price", "The highest analyst price target."),
         ("analysts", "Analysts", "", "How many analysts the targets come from."),
         ("target_upside", "Target Upside %", "%", "The mean target above (+) or below (-) the last close, in percent."),
+        # The owner's own Wrap scans (2026-12-19), from the same weekly upload: the names matched and how many.
+        ("wrap_scans", "Wrap Scans", "", "The owner's own Wrap scans the stock matched in the weekly upload, as a list of names (empty = checked, matched none)."),
+        ("wrap_match_count", "Wrap Match Count", "", "How many of the Wrap scans it matched (0 = none; blank = not in an upload with Wrap scans)."),
         ("stage_prev", "Prev Stage", "", "The stage before the current one."),
         ("stage_conf", "Stage Conf", "", "How well-formed the current stage is: New, Developing, Established, Mature."),
         ("stage_weeks", "Stage Weeks", "", "Weeks the current stage has lasted."),

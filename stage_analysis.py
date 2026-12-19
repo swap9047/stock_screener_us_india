@@ -10,8 +10,9 @@ The export's header is: Ticker, Exchange, Watchlists, Close, Stage, RS, Benchmar
 MOM, AvgVol, MCap, Fast, Med, Slow, Beta, Bal, CE, PEAD, Scans, Scan Count,
 Curr Mgmt Sentiment, Curr Results, Prev Mgmt Sentiment, Prev Results (the last six since
 the 2026-11-29 export), Target Avg, Target Median, Target Min, Target Max, Analysts, Target Upside %
-(the last six since the 2026-12-08 export). Five of the first set and all of the second and third become
-columns (plus three parts of the Stage cell, offered hidden):
+(the last six since the 2026-12-08 export), then one column per Wrap scan (a tick or blank), Wrap Match Count and
+wrap_combined_scans (since the 2026-12-19 export). Five of the first set and all of the others become columns (plus three
+parts of the Stage cell, offered hidden):
 
   Stage  "S1 - S2 (Developing 8P)"  = previous stage - current stage (confidence,
          weeks in that stage; the "P" is a weekly bar). Read as previous-then-current because at the first
@@ -37,6 +38,16 @@ columns (plus three parts of the Stage cell, offered hidden):
          out live from Target Avg and the row's own last close (`live_target_upside`), because the export's figure
          is as of its Close and goes stale between uploads; the export's figure stands in only for a row with no
          close of its own. A cell that is not a number is dropped and named in the upload preview.
+  Wrap Scans / Wrap Match Count  the owner's own scans (owner, 2026-12-19): the export carries one column per scan,
+         a tick where the stock matched it, then how many it matched and the same names as one comma list
+         (wrap_combined_scans). The list is read first, the ticks fill in a name it lacks; a column counts as a
+         scan when its header is none of the known columns and its cells are only ticks or blank (see
+         wrap_scan_headers), so no scan name is written here -- this repo is public, and a scan added or renamed
+         upstream is picked up without a code change. The names in order are kept in the file's meta
+         (`wrap_scan_names`), so the Filters panel offers each scan as its own Yes / No filter
+         (filters._passes_item's {"type": "wrap_scan"} item), a scan no stock matched this week included. A row
+         the export lists with no tick has an empty list and a count of 0 (it was checked and matched none); a
+         row from an upload without these columns has neither (blank, and every Wrap filter fails on it).
   AvgVol "281.83Cr Stable": an average-volume figure and the indicator's word for where
          volume is heading. Only the WORD is kept (owner, 2026-11-05: "without numbers"):
          Explosive / Rising / Stable / Declining / Drying Up, shown as Stage Vol. The
@@ -118,7 +129,8 @@ CATEGORICAL_FIELDS = {
 # The fields a stored ticker entry carries, in the order they are attached to rows.
 ROW_FIELDS = ("stage", "stage_prev", "stage_conf", "stage_weeks", "stage_mom", "cheat_entry", "pead", "stage_vol",
               "scans", "scan_count", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt",
-              "target_avg", "target_median", "target_min", "target_max", "analysts", "target_upside")
+              "target_avg", "target_median", "target_min", "target_max", "analysts", "target_upside",
+              "wrap_scans", "wrap_match_count")
 
 # (row field, column label) in display order. ONE list, so the table's column
 # registry (app.build_column_defs) and the filter registry
@@ -148,13 +160,17 @@ COLUMN_DEFS = [
     ("target_max", "Target Max"),
     ("analysts", "Analysts"),
     ("target_upside", "Target Upside %"),
+    # The owner's Wrap scans (2026-12-19), right after Target Upside %: the names matched and how many.
+    ("wrap_scans", "Wrap Scans"),
+    ("wrap_match_count", "Wrap Match Count"),
     ("stage_prev", "Prev Stage"),
     ("stage_conf", "Stage Conf"),
     ("stage_weeks", "Stage Weeks"),
 ]
 DEFAULT_VISIBLE_KEYS = ("stage", "stage_mom", "cheat_entry", "pead", "stage_vol",
                         "scans", "scan_count", "strength_scans", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt",
-                        "target_avg", "target_median", "target_min", "target_max", "analysts", "target_upside")
+                        "target_avg", "target_median", "target_min", "target_max", "analysts", "target_upside",
+                        "wrap_scans", "wrap_match_count")
 # Strength Scans (2026-11-29) is not in the export: it is how many of the row's scans are in the owner's strength
 # group (conviction.strength_scan_count), attached by stock_data.apply_view_fields_to_rows, not by apply_stage_to_rows.
 DERIVED_KEYS = ("strength_scans",)
@@ -163,9 +179,12 @@ DEFAULT_HIDDEN_LABELS = {"Prev Stage", "Stage Conf", "Stage Weeks"}
 EXPORT_COLUMN_KEYS = ("scans", "scan_count", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt")
 # The columns added after Prev Mgmt on 2026-12-09, in display order (a saved column layout gets them once).
 TARGET_COLUMN_KEYS = ("target_avg", "target_median", "target_min", "target_max", "analysts", "target_upside")
+# The columns added after Target Upside % on 2026-12-19 (a saved column layout gets them once).
+WRAP_COLUMN_KEYS = ("wrap_scans", "wrap_match_count")
 # Shown but not filterable: Scans is a list of names, 35 of them today and changing with the indicator, so
 # there is no fixed value list to pick from and no operator that fits (Scan Count is the number to filter on).
-DISPLAY_ONLY_KEYS = ("scans",)
+# Wrap Scans likewise: its count is a metric, and each scan is a Yes / No filter of its own ({"type": "wrap_scan"}).
+DISPLAY_ONLY_KEYS = ("scans", "wrap_scans")
 METRIC_LABELS = {label: key for key, label in COLUMN_DEFS if key not in DISPLAY_ONLY_KEYS}
 
 _STAGE_CELL = re.compile(r"^S([1-4?])\s*-\s*S([1-4?])\s*\(\s*([A-Za-z]+)\s+(\d+)\s*P\s*\)$")
@@ -226,6 +245,64 @@ def parse_scan_count(text, scans):
     if re.fullmatch(r"\d+", t):
         return int(t)
     return len(scans) if scans else None
+
+
+# The Wrap scans' own columns (2026-12-19). Every header the export is known to carry, lower-cased: a column that
+# is none of these and holds only ticks (or blanks) is a scan (wrap_scan_headers). "market" / "watchlist" /
+# "match count" are the spellings of the separate scans export the owner merged in by hand on 2026-12-19.
+WRAP_COUNT_HEADER = "wrap match count"
+WRAP_LIST_HEADER = "wrap_combined_scans"
+KNOWN_HEADERS = frozenset({
+    "ticker", "exchange", "market", "watchlists", "watchlist", "close", "stage", "rs", "benchmark", "mom", "avgvol",
+    "mcap", "fast", "med", "slow", "beta", "bal", "ce", "pead", "scans", "scan count", "curr mgmt sentiment",
+    "curr results", "prev mgmt sentiment", "prev results", "target avg", "target median", "target min", "target max",
+    "analysts", "target upside %", WRAP_COUNT_HEADER, "match count", WRAP_LIST_HEADER,
+})
+TICK_MARKS = frozenset({"\u2713", "\u2714", "\u2714\ufe0f", "\u2611", "\u2611\ufe0f", "\u2705"})
+
+
+def is_tick(text):
+    """True for a ticked cell (a check mark, the way the export marks a matched scan)."""
+    return _clean(text) in TICK_MARKS
+
+
+def wrap_scan_headers(fieldnames, rows):
+    """The headers of the Wrap scan columns, in file order: a header that is none of KNOWN_HEADERS whose cells are
+    all ticks or blank, at least one ticked -- or all blank but sitting between two such ticked columns (a scan
+    nobody matched this week is still a scan). A column with any other value (a number, a word) is not one."""
+    candidates = []
+    for i, header in enumerate(fieldnames or []):
+        name = _clean(header)
+        if not name or name.lower() in KNOWN_HEADERS:
+            continue
+        cells = [_clean(r.get(header)) for r in rows]
+        if any(c and not is_tick(c) for c in cells):
+            continue
+        candidates.append((i, header, any(cells)))
+    ticked = [i for i, _h, hit in candidates if hit]
+    if not ticked:
+        return []
+    return [h for i, h, hit in candidates if hit or ticked[0] < i < ticked[-1]]
+
+
+def parse_wrap_count(text, names):
+    """The Wrap Match Count cell as an int; a blank or not-a-whole-number cell falls back to how many names the row
+    has (the export keeps the two equal)."""
+    t = _clean(text)
+    return int(t) if re.fullmatch(r"\d+", t) else len(names)
+
+
+def wrap_scan_names(data):
+    """Every Wrap scan name the stored upload knows, in the export's order: the meta's list (written by
+    merge_upload), then any name a stored ticker carries that the list lacks (an older entry). For the Filters
+    panel's one-filter-per-scan menu."""
+    data = data or {}
+    names = [n for n in ((data.get("meta") or {}).get("wrap_scan_names") or []) if isinstance(n, str) and n.strip()]
+    for entry in (data.get("tickers") or {}).values():
+        for n in ((entry or {}).get("wrap_scans") or []) if isinstance(entry, dict) else []:
+            if isinstance(n, str) and n.strip() and n.lower() not in {x.lower() for x in names}:
+                names.append(n)
+    return names
 
 
 def _finite(value):
@@ -344,6 +421,7 @@ def parse_stage_csv(raw):
         raw = raw.decode("utf-8-sig", errors="replace")
     reader = csv.DictReader(io.StringIO(raw))
     names = {str(h).strip().lower(): h for h in (reader.fieldnames or [])}
+    data_rows = list(reader)
     if "ticker" not in names or "stage" not in names:
         raise ValueError(
             "This is not a Stage Analysis export: it needs a 'Ticker' and a 'Stage' column "
@@ -354,8 +432,17 @@ def parse_stage_csv(raw):
         key = names.get(name)
         return _clean(row.get(key)) if key else ""
 
-    records, report = {}, {"rows": 0, "bad_stage": 0, "bad_values": {}}
-    for row in reader:
+    # The Wrap scans (2026-12-19): the tick columns, the count and the combined list. `wrap_order` is every scan name
+    # in the export's order (a tick column's header, then any name only the list carries), stored in the meta by
+    # merge_upload so the Filters panel can offer each one; `has_wrap` says the file carries them at all.
+    wrap_headers = wrap_scan_headers(reader.fieldnames, data_rows)
+    wrap_order = [_clean(h) for h in wrap_headers]
+    has_wrap = bool(wrap_headers) or WRAP_COUNT_HEADER in names or WRAP_LIST_HEADER in names
+    canonical = {n.lower(): n for n in wrap_order}
+
+    records, report = {}, {"rows": 0, "bad_stage": 0, "bad_values": {}, "wrap_scan_names": wrap_order,
+                           "wrap_mismatch": 0}
+    for row in data_rows:
         symbol = cell(row, "ticker").upper()
         if not symbol:
             continue
@@ -410,6 +497,24 @@ def parse_stage_csv(raw):
             parsed[field] = reader(value)
             if value and parsed[field] is None:
                 report["bad_values"].setdefault(column.upper(), set()).add(value)
+        # The Wrap scans: the combined list first, a ticked name it lacks after it, each name spelt as its column
+        # header. A row whose list and ticks disagree is counted for the preview (they agreed on every row of the
+        # first export). No Wrap columns in the file: both fields stay None, not [] / 0.
+        if has_wrap:
+            listed = [canonical.get(n.lower(), n) for n in parse_scans(cell(row, WRAP_LIST_HEADER))]
+            ticked = [_clean(h) for h in wrap_headers if is_tick(row.get(h))]
+            found = listed + [n for n in ticked if n not in listed]
+            if WRAP_LIST_HEADER in names and wrap_headers and set(listed) != set(ticked):
+                report["wrap_mismatch"] += 1
+            for n in found:
+                if n.lower() not in canonical:
+                    canonical[n.lower()] = n
+                    wrap_order.append(n)
+            parsed["wrap_scans"] = found
+            parsed["wrap_match_count"] = parse_wrap_count(cell(row, WRAP_COUNT_HEADER), found)
+        else:
+            parsed["wrap_scans"] = None
+            parsed["wrap_match_count"] = None
         records[(symbol, _export_region(cell(row, "exchange")))] = parsed
     report["bad_values"] = {k: sorted(v) for k, v in report["bad_values"].items()}
     return records, report
@@ -450,11 +555,12 @@ def save_stage_analysis(data):
     atomic_write_json(STAGE_ANALYSIS_FILE, data)
 
 
-def merge_upload(existing, matched, filename="", now=None):
+def merge_upload(existing, matched, filename="", now=None, wrap_names=None):
     """The file's contents after an upload: every matched ticker replaced, every other
     one kept as it was. Merged rather than replaced so a CSV exported from ONE
     watchlist does not blank the rest; each entry carries the date it was uploaded, so
-    an old one is visible as old."""
+    an old one is visible as old. `wrap_names` (parse_stage_csv's report["wrap_scan_names"]) becomes the meta's
+    list of Wrap scans; an upload without them keeps the previous list."""
     now = now or datetime.now(timezone.utc)
     stamp = now.strftime("%Y-%m-%d")
     tickers = dict(existing.get("tickers") or {})
@@ -462,6 +568,9 @@ def merge_upload(existing, matched, filename="", now=None):
         tickers[ticker] = {**fields, "uploaded": stamp}
     meta = {"uploaded_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "source": _clean(filename)[:120],
             "tickers_updated": len(matched)}
+    kept = list(wrap_names) if wrap_names else list((existing.get("meta") or {}).get("wrap_scan_names") or [])
+    if kept:
+        meta["wrap_scan_names"] = kept
     return {"meta": meta, "tickers": tickers}
 
 

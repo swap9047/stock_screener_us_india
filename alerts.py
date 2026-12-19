@@ -256,7 +256,7 @@ def normalize_rule(rule):
         # which intentionally has no metric_a).
         # The composite "any" / "stage" items (owner, 2026-12-04) are current format too, or a scan saved from
         # the Filters panel whose first item is one would be turned into the disabled "old rule format" stub.
-        return "metric_a" in cond or cond.get("type") in ("rule", "any", "stage")
+        return "metric_a" in cond or cond.get("type") in ("rule", "any", "stage", "wrap_scan")
 
     is_current_format = (conditions is not None
                          and (len(conditions) == 0 or _is_current_condition(conditions[0])))
@@ -798,6 +798,11 @@ def _metrics_used_in_conditions(conditions):
     return seen
 
 
+# Labels for row fields a rule can read that are not filterable metrics: Wrap Scans is display-only, but a
+# {"type": "wrap_scan"} item reads it (filters.leaf_metrics), so it becomes a column of the rule's Discord table.
+_EXTRA_LABELS = {"wrap_scans": "Wrap Scans"}
+
+
 def _format_cell(metric_key, value):
     if value is None:
         return "—"
@@ -811,6 +816,9 @@ def _format_cell(metric_key, value):
         return f"{value:,.1f}"
     if isinstance(value, int):
         return f"{value:,}"
+    if isinstance(value, list):
+        # A list field (Wrap Scans, read by a {"type": "wrap_scan"} item): its names, not Python's list repr.
+        return ", ".join(str(v) for v in value) or "none"
     return str(value)
 
 
@@ -999,7 +1007,7 @@ def build_discord_messages_for_rule(rule, tickers, snapshot_by_ticker, metric_la
         registry = load_markets_registry()
 
     metrics = _metrics_used_in_conditions(rule.get("conditions", []))
-    headers = ["Ticker"] + (["Watchlist"] if include_watchlist_col else []) + [metric_labels.get(m, m) for m in metrics]
+    headers = ["Ticker"] + (["Watchlist"] if include_watchlist_col else []) + [metric_labels.get(m) or _EXTRA_LABELS.get(m, m) for m in metrics]
     all_rows = []
     for t in tickers:
         row = snapshot_by_ticker.get(t, {})

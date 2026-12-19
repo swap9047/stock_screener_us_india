@@ -286,6 +286,16 @@ def column_definitions(settings, labels):
             "weekly uploads; the export's own figure (as of its Close) stands in only for a stock with no close "
             "of its own. Blank when there is no target. Context, not a signal the screener counts anywhere."
         ),
+        "Wrap Scans": (
+            "Your own Wrap scans this stock matched, from the tick columns of the Stage Analysis export (and its "
+            "wrap_combined_scans list). The cell shows the first two and '+N' for the rest; hover for all of them. "
+            "Each scan is also a Yes / No filter of its own in the Filters panel ('Wrap scan: <name>'). Taken as "
+            "exported, not computed here. Sorting it sorts by Wrap Match Count."
+        ),
+        "Wrap Match Count": (
+            "How many of your Wrap scans the stock matched in the latest upload. 0 = checked, matched none; blank = "
+            "the stock was not in an upload carrying the Wrap scan columns. Filterable (e.g. >= 2)."
+        ),
         "Prev Stage": "The stage before the current one, from the same upload as Stage.",
         "Stage Conf": (
             "How well-formed the current stage is (the indicator's confidence rating): New (recently identified, just "

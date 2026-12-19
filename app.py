@@ -158,7 +158,7 @@ from stage_analysis import (
     load_stage_analysis, save_stage_analysis, parse_stage_csv, stage_label, match_to_universe, merge_upload,
     upload_status as stage_upload_status, late_upload_notice as stage_late_notice,
     STAGE_ANALYSIS_FILE, COLUMN_DEFS as STAGE_COLUMN_DEFS, DEFAULT_VISIBLE_KEYS as STAGE_VISIBLE_KEYS,
-    EXPORT_COLUMN_KEYS, TARGET_COLUMN_KEYS,
+    EXPORT_COLUMN_KEYS, TARGET_COLUMN_KEYS, WRAP_COLUMN_KEYS, wrap_scan_names,
     DEFAULT_HIDDEN_LABELS as STAGE_HIDDEN_LABELS,
 )
 from conviction import (
@@ -726,6 +726,17 @@ def scans_cell(row, groups=None):
     return with_tooltip(shown, tip, nowrap=True)
 
 
+def wrap_scans_cell(row):
+    """The Wrap Scans cell (2026-12-19): the first two scan names and "+N" for the rest, every name on hover. A row
+    checked against the scans that matched none, and a row with no Wrap data, show a dash."""
+    names = row.get("wrap_scans") or []
+    if not names:
+        return "—"
+    shown = ", ".join(names[:2]) + (f" +{len(names) - 2}" if len(names) > 2 else "")
+    return with_tooltip(shown, f"{len(names)} Wrap scan(s) matched:\n" + "\n".join(f"• {n}" for n in names),
+                        nowrap=True)
+
+
 def style_row(row, ema_labels):
     styles = [""] * len(row)
     # If there are duplicate 'Last' columns, row["Last"] might be a Series.
@@ -811,6 +822,9 @@ def style_row(row, ema_labels):
             color = RESULT_COLORS.get(val)
             if color:
                 styles[i] = f"color:{color};font-weight:600"
+        elif col == "Wrap Match Count":
+            # The owner's own scans (2026-12-19), on Scan Count's old bands: 0 grey, 1-2 amber, 3+ green.
+            styles[i] = scan_count_style(val)
         elif col == "Strength Scans":
             # The colour bands moved here from Scan Count (2026-11-29): this is the count Conviction uses; Scan
             # Count is the export's plain total, growth and ownership scans included.
@@ -1221,7 +1235,8 @@ REL_PCT_COLS = ["1D Ret vs Index", "1W Ret vs Index", "1M Ret vs Index", "6M Ret
 # no sense either.
 DIST_PCT_COLS = ["26WH Distance", "52WH Distance", "Overhead Supply", "5Y High Distance"]
 # A count of trading days, not a price or a ratio -- whole numbers only.
-COUNT_COLS = ["Breakout Window", "52W High Age", "Stage Weeks", "Scan Count", "Strength Scans", "Analysts"]
+COUNT_COLS = ["Breakout Window", "52W High Age", "Stage Weeks", "Scan Count", "Strength Scans", "Analysts",
+              "Wrap Match Count"]
 # Stored as a raw ratio (e.g. 0.85), unlike PCT_COLS' ROE %/ROCE % which are
 # pre-multiplied by 100 at computation time (stock_data.py) -- formatted here
 # with Python's native "%" presentation type so the display multiplies by
@@ -2617,7 +2632,7 @@ def render_condition_list(conditions, key_prefix, metric_labels, filterable_metr
             swap = (i, i + 1)
         # An OR group or a Stage item (saved from the Filters panel) has no form in the single-condition builder:
         # remove and re-save it from the panel (owner, 2026-12-04).
-        _composite = cond.get("type") in ("any", "stage")
+        _composite = cond.get("type") in ("any", "stage", "wrap_scan")
         if c_ed.button("✏️", key=f"{key_prefix}_ed_{i}",
                        help="Remove and re-add to change this one" if _composite else "Edit this condition",
                        disabled=editing_idx is not None or _composite):
@@ -2654,8 +2669,11 @@ def _qf_add_click(market, kind, metric, label):
     picker's own widget state). Reads the value widgets of the column picked, appends the spec, and goes back to
     "nothing chosen"; a bad value leaves everything as it is and queues the message the panel shows."""
     ss = st.session_state
-    value_keys = [f"qf_val_{market}_{label}", f"qf_side_{market}_{label}", f"qf_op_{market}_{label}", f"qf_num_{market}_{label}"]
-    if kind in ("cat", "stage"):
+    value_keys = [f"qf_val_{market}_{label}", f"qf_side_{market}_{label}", f"qf_op_{market}_{label}", f"qf_num_{market}_{label}",
+                  f"qf_wrap_{market}_{label}"]
+    if kind == "wrap":
+        new, err = quick_filters.make_wrap(label, metric, ss.get(value_keys[4]))
+    elif kind in ("cat", "stage"):
         new, err = quick_filters.make_cat(label, metric, ss.get(value_keys[0]), kind=kind)
     elif kind == "ema":
         new, err = quick_filters.make_ema(label, metric, ss.get(value_keys[1]))
@@ -3082,6 +3100,8 @@ def _sort_label_to_field(sort_label, key_by_label):
         # Scans is a list of names, which has no order worth sorting by: sorting it sorts by how many
         # there are, the same number the Scan Count column holds.
         "Scans": "scan_count",
+        # Wrap Scans likewise sorts by how many (2026-12-19).
+        "Wrap Scans": "wrap_match_count",
     }.get(sort_label) or key_by_label.get(sort_label)
 
 
@@ -3458,6 +3478,26 @@ def render_shared_column_picker(labels, active_market=None, active_market_label=
                     at += 1
             _prefs_now["order"] = order
             _prefs_now["analyst_target_columns_added"] = True
+            atomic_write_json(COLUMN_PREFS_FILE, _prefs_now)
+
+        # The Wrap scans (2026-12-19: Wrap Scans, Wrap Match Count) came after Target Upside %, so a layout saved
+        # before them lacks them. Placed once, in order, right after Target Upside % (else after the last target or
+        # export column shown, else at the end), and recorded, so hiding one afterwards sticks.
+        if not _prefs_now.get("wrap_scan_columns_added"):
+            order = st.session_state[SHARED_ORDER_KEY]
+            at = None
+            for _anchor in ("target_upside",) + tuple(reversed(TARGET_COLUMN_KEYS[:-1])) + (
+                    "prev_mgmt", "prev_result", "curr_mgmt", "curr_result", "scan_count", "scans", "stage_vol"):
+                if _anchor in order:
+                    at = order.index(_anchor) + 1
+                    break
+            at = len(order) if at is None else at
+            for _key in WRAP_COLUMN_KEYS:
+                if _key in label_by_key and _key not in order:
+                    order.insert(at, _key)
+                    at += 1
+            _prefs_now["order"] = order
+            _prefs_now["wrap_scan_columns_added"] = True
             atomic_write_json(COLUMN_PREFS_FILE, _prefs_now)
 
         # Strength Scans (2026-11-29): placed once, right after Scan Count (else after Scans, else at the end), and
@@ -3881,6 +3921,14 @@ def render_stage_analysis_upload():
             _with_target = sum(1 for f in matched.values() if f.get("target_avg") is not None)
             st.caption(f"{_with_target} of them have an analyst target"
                        + ("" if _with_target else " (an export from before the Target columns would blank them)") + ".")
+        # The Wrap scans (2026-12-19): how many scan columns the file carries, and how many matched stocks hit one.
+        _wrap_names = report.get("wrap_scan_names") or []
+        if _wrap_names and matched:
+            _hit = sum(1 for f in matched.values() if f.get("wrap_match_count"))
+            st.caption(f"{len(_wrap_names)} Wrap scan(s) in the file; {_hit} of the matched tickers matched at least one.")
+        if report.get("wrap_mismatch"):
+            st.warning(f"{report['wrap_mismatch']} row(s): wrap_combined_scans and the tick columns disagree -- both "
+                       "were kept (every name from either).")
         if report["bad_stage"]:
             st.warning(f"{report['bad_stage']} row(s) skipped: the Stage cell was not in the expected "
                        "'S1 - S2 (Developing 8P)' form.")
@@ -3892,7 +3940,7 @@ def render_stage_analysis_upload():
             st.caption("On your watchlists but not in the file (kept as they were): " + ", ".join(missing))
         if st.button(f"Import {len(matched)} tickers", key="stage_upload_import", disabled=not matched,
                      type="primary"):
-            save_stage_analysis(merge_upload(stored, matched, uploaded.name))
+            save_stage_analysis(merge_upload(stored, matched, uploaded.name, wrap_names=report.get("wrap_scan_names")))
             st.session_state["stage_upload_nonce"] = nonce + 1
             gh_token, gh_repo, gh_branch = get_data_repo_config(st.secrets)
             if gh_token and gh_repo and not os.environ.get("SKIP_GITHUB_PULL"):
@@ -4918,7 +4966,9 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
     # engine, as custom filters and alerts do).
     qf_key = f"qf_specs_{market}"
     qf_specs = quick_filters.clean_specs(st.session_state.get(qf_key))
-    qf_choices = quick_filters.column_choices(filterable_metrics)
+    # Each Wrap scan the stored upload knows is its own Yes / No entry (2026-12-19), right after Wrap Match Count.
+    qf_choices = quick_filters.column_choices(filterable_metrics,
+                                              wrap_scan_names(globals().get("stage_analysis_now") or {}))
     qf_by_label = {lbl: (kind, key) for lbl, kind, key in qf_choices}
 
     with st.expander("Filters", expanded=False):
@@ -4959,6 +5009,11 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
                     label_visibility="collapsed", placeholder="Pick value(s)",
                     help="Matches if it is ANY of the picked values.",
                 )
+            elif qf_kind == "wrap":
+                qa_op.markdown("matched?")
+                qa_val.selectbox("Matched", quick_filters.WRAP_ANSWERS, key=f"qf_wrap_{market}_{qf_pick}",
+                                 label_visibility="collapsed",
+                                 help="Yes: the stock matched this scan in the latest upload. No: it was checked and did not.")
             elif qf_kind == "ema":
                 qa_op.selectbox("Close is", quick_filters.EMA_SIDES, key=f"qf_side_{market}_{qf_pick}",
                                 label_visibility="collapsed")
@@ -5426,6 +5481,7 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
             raw_df[_stage_key] = [r.get(_stage_key) or "—" for r in filtered]
         _scan_groups_now = settings.get("scan_groups")
         raw_df["scans"] = [scans_cell(r, _scan_groups_now) for r in filtered]
+        raw_df["wrap_scans"] = [wrap_scans_cell(r) for r in filtered]
         # Conviction (conviction.py): the grade, with what made it on hover.
         # The hover names Sentiment's own parts under its line (conviction_hover).
         raw_df["conviction"] = [
@@ -5480,6 +5536,8 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
                 return stage_label(r) if r.get("stage") else ""
             if key == "scans":
                 return ", ".join(r.get("scans") or [])
+            if key == "wrap_scans":
+                return ", ".join(r.get("wrap_scans") or [])
             if key == "interested_label":
                 return "Yes" if r.get("interested") else "No"
             if key == "vstop_change":

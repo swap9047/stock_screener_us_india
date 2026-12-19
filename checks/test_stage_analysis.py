@@ -211,13 +211,14 @@ check(any(isinstance(n, ast.Starred) and getattr(n.value, "id", "") == "STAGE_CO
       "build_column_defs lists the Stage columns from the same list the filters use")
 check(sa.DEFAULT_VISIBLE_KEYS == ("stage", "stage_mom", "cheat_entry", "pead", "stage_vol", "scans", "scan_count",
                                   "strength_scans", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt",
-                                  "target_avg", "target_median", "target_min", "target_max", "analysts", "target_upside")
+                                  "target_avg", "target_median", "target_min", "target_max", "analysts", "target_upside",
+                                  "wrap_scans", "wrap_match_count")
       and sa.DEFAULT_HIDDEN_LABELS == {"Prev Stage", "Stage Conf", "Stage Weeks"}
-      and [k for k, _l in sa.COLUMN_DEFS[:18]] == list(sa.DEFAULT_VISIBLE_KEYS)
+      and [k for k, _l in sa.COLUMN_DEFS[:20]] == list(sa.DEFAULT_VISIBLE_KEYS)
       and list(sa.EXPORT_COLUMN_KEYS) == [k for k, _l in sa.COLUMN_DEFS[5:12] if k not in sa.DERIVED_KEYS]
       and sa.DERIVED_KEYS == ("strength_scans",) and "strength_scans" not in sa.ROW_FIELDS,
       "stage, mom, CE, PEAD, Stage Vol, the six export columns, Strength Scans (after Scan Count, derived, not "
-      "stored with the upload) and the six analyst-target columns show by default; "
+      "stored with the upload), the six analyst-target columns and the two Wrap scan columns show by default; "
       "the three parts of the Stage cell start hidden")
 
 # a lightweight job (the alert gate) must still import filters without numpy
