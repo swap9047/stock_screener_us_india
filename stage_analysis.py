@@ -149,12 +149,19 @@ WRAP_SCAN_COLUMNS = (
 EXPORT_EXTRA_SPEC = [
     # The indicator's own columns the stage upload used to skip.
     ("export_rs", "RS (Export)", "rs", "rs", None, "%",
-     "The indicator's relative strength vs its benchmark, as exported (a percent). Not the screener's Mansfield RS-D / RS-W / RS-M, which stay as computed."),
+     "The indicator's weekly relative strength vs its benchmark. Stored, not shown: RS-W displays it (REPLACED_KEYS)."),
     ("export_rs_band", "RS Band (Export)", "rs", "band", RS_BAND_VALUES, "",
      "The indicator's word for that relative strength: Strong or Weak."),
-    ("export_fast", "Fast % (Export)", "fast", "pct", None, "%", "The indicator's Fast reading, as exported (a percent)."),
-    ("export_med", "Med % (Export)", "med", "pct", None, "%", "The indicator's Med reading, as exported (a percent)."),
-    ("export_slow", "Slow % (Export)", "slow", "pct", None, "%", "The indicator's Slow reading, as exported (a percent)."),
+    ("export_fast", "Fast %", "fast", "pct", None, "%",
+     "How far the fast weekly EMA (10W) sits from the price: EMA / close - 1, in percent, so a NEGATIVE figure means the "
+     "price is ABOVE the EMA. As exported; for a stock the export does not cover, worked out from the screener's own "
+     "weekly EMA."),
+    ("export_med", "Med %", "med", "pct", None, "%",
+     "How far the medium weekly EMA (20W) sits from the price: EMA / close - 1, in percent (negative = price above it). "
+     "As exported; else worked out from the screener's own weekly EMA."),
+    ("export_slow", "Slow %", "slow", "pct", None, "%",
+     "How far the slow weekly EMA (40W) sits from the price: EMA / close - 1, in percent (negative = price above it). "
+     "As exported; else worked out from the screener's own weekly EMA."),
     ("beta", "Beta", "beta", "beta", None, "x", "The stock's beta, as exported (below 0 moves against the market)."),
     ("beta_band", "Beta Band", "beta", "band", BETA_BAND_VALUES, "", "The export's word for that beta: Low, Medium, High or Inverse."),
     ("avg_vol_value", "AvgVol Value", "avgvol", "money", None, "money",
@@ -174,10 +181,14 @@ EXPORT_EXTRA_SPEC = [
     ("wrap_rs_rank", "RS Rank", "wrap_rs_rank", "num", None, "", "Relative-strength rank, 0-100 (100 = strongest)."),
     ("wrap_mom_rank", "Mom Rank", "wrap_mom_rank", "num", None, "", "Momentum rank, 0-100 (100 = strongest)."),
     ("wrap_rs_trend", "RS Trend", "wrap_rs_trend", "word", WRAP_RS_TREND_VALUES, "", "Direction of relative strength: Sustained rise, Rising, Falling or Sustained fall."),
-    ("wrap_cheat", "Wrap Cheat Entry", "wrap_cheat", "word", YES_NO_VALUES, "", "The wrap-up's cheat-entry flag (it fills CE when the export has no CE column)."),
+    ("wrap_cheat", "Wrap Cheat Entry", "wrap_cheat", "word", YES_NO_VALUES, "",
+     "Cheat entry: Yes or No, from the wrap-up (it replaced the CE column). An upload without the wrap-up shows the "
+     "export's own CE here."),
     ("wrap_vol_trend", "Wrap Vol Trend", "wrap_vol_trend", "word", WRAP_VOL_TREND_VALUES, "", "The wrap-up's volume trend: Explosive, Rising, Stable, Declining or Drying up."),
     ("wrap_pead_drift", "PEAD Drift", "wrap_pead_drift", "text", None, "",
-     "The wrap-up's post-earnings drift with its direction (Strong positive, Moderate negative, ...). PEAD keeps the strength only."),
+     "Post-earnings announcement drift WITH its direction (Strong positive, Moderate negative, Weak neg, None): it "
+     "replaced the PEAD column, which kept only the strength, so a strong negative drift read 'Strong'. An upload "
+     "without the wrap-up shows the export's own PEAD word here."),
     ("wrap_result_date", "Result Date", "wrap_result_date", "text", None, "", "The latest results date, as exported (day and month)."),
     ("wrap_delivery_pct", "Delivery %", "wrap_delivery_pct", "num", None, "%", "Share of traded volume taken as delivery (Indian stocks)."),
     ("wrap_extra_scans", "Extra Scans", "wrap_extra_scans", "list", None, "", "Other wrap-up screens the stock passed (e.g. fund buying, top by RS)."),
@@ -206,6 +217,18 @@ EXPORT_EXTRA_SPEC = [
     ("wrap_pct_per_wk", "% per Week", "wrap_pct_per_wk", "num", None, "%", "Average percent gained per week (filled for some rows only)."),
 ]
 EXTRA_KEYS = tuple(field for field, *_ in EXPORT_EXTRA_SPEC)
+# Duplicates, the export's version kept (owner, 2026-12-19: "in case of duplicates keep wrap or export version, drop the
+# screener calculated version"). Stored with the upload but not shown or published under their own name:
+#   export_rs   -- the screener's RS-W column and the published rs_weekly SHOW it (shown_rs_weekly), the computed RS-W
+#                  standing in where the export has none; Trend, Conviction and alert rules keep the computed value
+#                  (owner: display and Claude chat only). On the 12-19 file the median gap was 0.1, 11 of 149 over 0.5 (largest 5.3).
+#   cheat_entry -- Wrap Cheat Entry is the column (the combined export's CE was copied from it anyway);
+#   pead        -- PEAD Drift is the column: PEAD dropped the direction (4 "Strong" were Strong negative on 12-19).
+# Fast / Med / Slow % stay and stand in for the EMA distance; the screener's EMA levels stay (TA Rules reads them).
+# fill_export_fallbacks puts the screener's own value in each kept column a stock's upload lacks.
+REPLACED_KEYS = ("export_rs", "cheat_entry", "pead")
+SHOWN_EXTRA_SPEC = [spec for spec in EXPORT_EXTRA_SPEC if spec[0] not in REPLACED_KEYS]
+SHOWN_EXTRA_KEYS = tuple(field for field, *_ in SHOWN_EXTRA_SPEC)
 # List fields are shown as text and are not filterable (no fixed value set), like Scans; the count beside each is.
 EXTRA_LIST_KEYS = tuple(field for field, _l, _c, kind, *_ in EXPORT_EXTRA_SPEC if kind == "list")
 # Free-text fields, for filters.TEXT_METRICS (kept out of Metric B; typed values match as text).
@@ -249,8 +272,7 @@ ROW_FIELDS = ("stage", "stage_prev", "stage_conf", "stage_weeks", "stage_mom", "
 COLUMN_DEFS = [
     ("stage", "Stage"),
     ("stage_mom", "Stage Mom"),
-    ("cheat_entry", "CE"),
-    ("pead", "PEAD"),
+    # CE and PEAD were here until 2026-12-19; Wrap Cheat Entry and PEAD Drift replaced them (REPLACED_KEYS).
     ("stage_vol", "Stage Vol"),
     # The six export columns of 2026-11-29, shown by default right after Stage Vol, in the order the owner
     # asked for: the scans, how many, the latest results and call, then the previous ones.
@@ -269,14 +291,14 @@ COLUMN_DEFS = [
     ("analysts", "Analysts"),
     ("target_upside", "Target Upside %"),
     # The combined export's extra columns (owner, 2026-12-19: shown, all of them), right after Target Upside %.
-    *[(field, label) for field, label, *_ in EXPORT_EXTRA_SPEC],
+    *[(field, label) for field, label, *_ in SHOWN_EXTRA_SPEC],
     ("stage_prev", "Prev Stage"),
     ("stage_conf", "Stage Conf"),
     ("stage_weeks", "Stage Weeks"),
 ]
-DEFAULT_VISIBLE_KEYS = ("stage", "stage_mom", "cheat_entry", "pead", "stage_vol",
+DEFAULT_VISIBLE_KEYS = ("stage", "stage_mom", "stage_vol",
                         "scans", "scan_count", "strength_scans", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt",
-                        "target_avg", "target_median", "target_min", "target_max", "analysts", "target_upside") + EXTRA_KEYS
+                        "target_avg", "target_median", "target_min", "target_max", "analysts", "target_upside") + SHOWN_EXTRA_KEYS
 # Strength Scans (2026-11-29) is not in the export: it is how many of the row's scans are in the owner's strength
 # group (conviction.strength_scan_count), attached by stock_data.apply_view_fields_to_rows, not by apply_stage_to_rows.
 DERIVED_KEYS = ("strength_scans",)
@@ -286,7 +308,7 @@ EXPORT_COLUMN_KEYS = ("scans", "scan_count", "curr_result", "curr_mgmt", "prev_r
 # The columns added after Prev Mgmt on 2026-12-09, in display order (a saved column layout gets them once).
 TARGET_COLUMN_KEYS = ("target_avg", "target_median", "target_min", "target_max", "analysts", "target_upside")
 # The combined export's columns, added after Target Upside % on 2026-12-19 (a saved column layout gets them once).
-EXTRA_COLUMN_KEYS = EXTRA_KEYS
+EXTRA_COLUMN_KEYS = SHOWN_EXTRA_KEYS
 # Shown but not filterable: Scans is a list of names, 35 of them today and changing with the indicator, so
 # there is no fixed value list to pick from and no operator that fits (Scan Count is the number to filter on).
 DISPLAY_ONLY_KEYS = ("scans",) + EXTRA_LIST_KEYS
@@ -733,8 +755,46 @@ def apply_stage_to_rows(rows, data=None):
         # Target Upside % at the row's own close (live_target_upside), not the export's, which is as of its Close.
         row["target_upside"] = live_target_upside(row) if entry else None
         row["stage_uploaded"] = entry.get("uploaded")
+        fill_export_fallbacks(row)
     return rows
 
+
+# The old PEAD words, as PEAD Drift's (an upload without the wrap-up has only them).
+_DRIFT_FROM_PEAD = {"Strong": "Strong", "Mod": "Moderate", "Weak": "Weak", "No": "None"}
+# Fast / Med / Slow % and the row's weekly EMA fields they stand for (stock_data names them by slot, not period).
+EMA_GAP_FIELDS = (("export_fast", "ema10"), ("export_med", "ema20"), ("export_slow", "ema40"))
+
+
+def shown_rs_weekly(row):
+    """The RS-W the table and Claude chat show: the export's weekly RS when the upload has one, else the screener's
+    own (rs_weekly, which Trend, Conviction and alert rules keep using)."""
+    value = row.get("export_rs")
+    return value if value is not None else row.get("rs_weekly")
+
+
+def pead_drift(row):
+    """PEAD Drift as shown: the wrap-up's word, else the old PEAD word in PEAD Drift's terms (Mod -> Moderate)."""
+    if row.get("wrap_pead_drift") not in (None, ""):
+        return row["wrap_pead_drift"]
+    return _DRIFT_FROM_PEAD.get(row.get("pead"), row.get("pead")) if row.get("pead") else None
+
+
+def fill_export_fallbacks(row):
+    """In place: each column that replaced a duplicate gets the screener's (or the older export's) value where this
+    stock's upload has none -- Wrap Cheat Entry from CE, PEAD Drift from PEAD, Fast / Med / Slow % from the row's own
+    weekly EMAs (EMA / close - 1, the export's sign: negative = price above the EMA). Returns the row."""
+    if row.get("wrap_cheat") in (None, "") and row.get("cheat_entry"):
+        row["wrap_cheat"] = row["cheat_entry"]
+    if row.get("wrap_pead_drift") in (None, "") and row.get("pead"):
+        row["wrap_pead_drift"] = pead_drift(row)
+    close = row.get("last_close")
+    for field, ema in EMA_GAP_FIELDS:
+        try:
+            if row.get(field) is None and close and row.get(ema):
+                row[field] = round((float(row[ema]) / float(close) - 1) * 100, 1)
+        except (TypeError, ValueError, ZeroDivisionError):
+            pass
+    return row
 
 # --- A late upload (owner, 2026-10-31) ----------------------------------------------
 # Expert Take is Stage-led since 2026-10-31, and the Stage comes only from this weekly

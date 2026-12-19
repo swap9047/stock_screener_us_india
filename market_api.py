@@ -21,7 +21,7 @@ import time
 from datetime import datetime, timezone
 
 import stock_data
-from stage_analysis import EXPORT_EXTRA_SPEC
+from stage_analysis import SHOWN_EXTRA_SPEC, fill_export_fallbacks, shown_rs_weekly
 
 # group -> (title, [(field, label, unit, description)]). Labels follow stock_data.
 # get_filterable_metrics (the moving-average ones are filled in from the settings by catalog()).
@@ -75,7 +75,8 @@ METRIC_GROUPS = {
     ]),
     "relative_strength": ("Relative strength", [
         ("rs_daily", "RS-D", "", "Mansfield relative strength vs its index, daily. Positive = outperforming."),
-        ("rs_weekly", "RS-W", "", "Mansfield relative strength vs its index, weekly."),
+        ("rs_weekly", "RS-W", "", "Mansfield relative strength vs its index, weekly: the Stage export's figure when "
+                                  "the weekly upload has one, else the screener's own."),
         ("rs_monthly", "RS-M", "", "Mansfield relative strength vs its index, monthly."),
         ("index_name", "Index", "", "The index it is measured against."),
     ]),
@@ -95,8 +96,6 @@ METRIC_GROUPS = {
     "stage": ("Stage Analysis (weekly upload)", [
         ("stage", "Stage", "", "Stage Analysis stage: S1 Accumulation, S2 Advancing, S3 Distribution, S4 Decline."),
         ("stage_mom", "Stage Mom", "", "The indicator's momentum: Strong, Recovering, Weakening or Weak."),
-        ("cheat_entry", "CE", "", "Cheat Entry: Yes or No."),
-        ("pead", "PEAD", "", "Post-earnings announcement drift: Strong, Mod, Weak or No."),
         ("stage_vol", "Stage Vol", "", "The indicator's volume word: Explosive, Rising, Stable, Declining or Drying Up."),
         # The export's six columns of 2026-11-29 (owner: shown in the dashboard after Stage Vol AND published here).
         # India rows only: a US row has no scans and no count (blank, never 0); the four words may be blank.
@@ -120,8 +119,9 @@ METRIC_GROUPS = {
         # stage group): the indicator's own RS / Fast / Med / Slow / Beta / AvgVol figure, the weekly wrap-up's scan
         # matches, ranks, warnings, sector and surveillance, and the export's own price, returns and market cap under
         # "(Export)" labels -- the screener's computed fields stay as they are. One spec (stage_analysis.EXPORT_EXTRA_SPEC)
-        # feeds the parser, the dashboard and this list, so a field cannot be parsed and left unpublished.
-        *[(field, label, unit, desc) for field, label, _col, _kind, _vocab, unit, desc in EXPORT_EXTRA_SPEC],
+        # feeds the parser, the dashboard and this list, so a field cannot be parsed and left unpublished. The replaced
+        # duplicates (REPLACED_KEYS: the export's RS, which rs_weekly carries instead, and CE / PEAD) are left out.
+        *[(field, label, unit, desc) for field, label, _col, _kind, _vocab, unit, desc in SHOWN_EXTRA_SPEC],
         ("stage_prev", "Prev Stage", "", "The stage before the current one."),
         ("stage_conf", "Stage Conf", "", "How well-formed the current stage is: New, Developing, Established, Mature."),
         ("stage_weeks", "Stage Weeks", "", "Weeks the current stage has lasted."),
@@ -187,7 +187,7 @@ METRIC_GROUPS = {
         ("tech_uptrend_why", "Tech Uptrend: why", "", "Each requirement of Tech Uptrend, passed or failed, with the numbers."),
         ("ta_rules_why", "TA Rules: why", "", "The path taken through the weekly EMA flowchart on the last completed week, with the numbers each step was decided on."),
         ("volume_trend_why", "Vol Trend: why", "", "The 10-day vs 100-day median volume ratio against the Exploding and Declining thresholds."),
-        ("expert_take_why", "Expert Take: why", "", "What decided the Expert Take verdict (Stage, TA Rules, the 10W EMA distance; Stage Mom in S1), the context it did not count (Sentiment, Conviction, CE, PEAD), and any news FYI (news never changes the verdict)."),
+        ("expert_take_why", "Expert Take: why", "", "What decided the Expert Take verdict (Stage, TA Rules, the 10W EMA distance; Stage Mom in S1), the context it did not count (Sentiment, Conviction, Cheat Entry, PEAD Drift), and any news FYI (news never changes the verdict)."),
     ]),
 }
 # Catalog fields whose glossary entry (glossary.column_definitions, keyed by column label) is under
@@ -260,7 +260,13 @@ def _clean(value):
 
 
 def public_metrics(row):
-    """{field: value} for the catalog's fields only."""
+    """{field: value} for the catalog's fields only. The duplicates the owner dropped (stage_analysis.REPLACED_KEYS,
+    2026-12-19) are published in the export's version: RS-W is the export's weekly RS where the upload has one, and
+    the kept columns take the screener's value where it has none (fill_export_fallbacks) -- on a copy, so the row's
+    own rs_weekly, which the signals use, is untouched."""
+    row = fill_export_fallbacks(dict(row))
+    if "rs_weekly" in row or row.get("export_rs") is not None:
+        row["rs_weekly"] = shown_rs_weekly(row)
     return {f: _clean(row.get(f)) for f in PUBLIC_FIELDS if f in row}
 
 

@@ -8,7 +8,10 @@ row and the settings: no Streamlit, no data files. app.py imports everything her
 names it always had.
 """
 
-from stage_analysis import EXPORT_EXTRA_SPEC
+from stage_analysis import SHOWN_EXTRA_SPEC, EMA_GAP_FIELDS
+
+# Kept columns that stand in for a dropped duplicate and fall back to the screener's value (their own text says so).
+_FALLBACK_FIELDS = {field for field, _ema in EMA_GAP_FIELDS} | {"wrap_cheat", "wrap_pead_drift"}
 
 
 def ema_col_labels(settings):
@@ -43,7 +46,10 @@ def column_definitions(settings, labels):
         "RSI-W": f"Weekly RSI, {settings['rsi_period']}-period. ≤30 oversold, ≥70 overbought.",
         "RSI-M": f"Monthly RSI, {settings['rsi_period']}-period. ≤30 oversold, ≥70 overbought.",
         "RS-D": f"Mansfield RS (daily) vs {bench_note}. Positive = outperforming, negative = underperforming.",
-        "RS-W": f"Mansfield RS (weekly) vs {bench_note}. Positive = outperforming, negative = underperforming.",
+        "RS-W": (f"Weekly relative strength. Shows the Stage Analysis export's weekly RS when the upload has one for the "
+                 f"stock (it replaced the screener's own copy, usually within a few tenths), else the screener's Mansfield RS "
+                 f"(weekly) vs {bench_note}. Positive = outperforming, negative = underperforming. Trend, Conviction and "
+                 f"alert rules use the screener's own figure."),
         "RS-M": f"Mansfield RS (monthly) vs {bench_note}. Positive = outperforming, negative = underperforming.",
         "VStop-W": (f"Weekly Volatility Stop (ATR stop-and-reverse, length={settings['vstop_length']}, factor={settings['vstop_factor']}). "
                     f"Engine: {'TradingView-exact (Source=close)' if settings.get('vstop_mode', 'tv') == 'tv' else 'legacy app formula'}."),
@@ -225,11 +231,6 @@ def column_definitions(settings, labels):
             "Momentum, from the Stage Analysis indicator (the MOM column of its export): Strong ↑, Recovering ↑, "
             "Weakening ↓ or Weak ↓. Taken as exported, not computed here."
         ),
-        "CE": "Cheat Entry (Yes / No), from the Stage Analysis indicator. Taken as exported, not computed here.",
-        "PEAD": (
-            "Post-Earnings Announcement Drift, from the Stage Analysis indicator: Strong, Mod (moderate), Weak or "
-            "No. Taken as exported, not computed here."
-        ),
         "Stage Vol": (
             "Where volume is heading, from the Stage Analysis indicator (the word in the AvgVol column of its "
             "export, without the figure): Explosive, Rising, Stable, Declining or Drying Up. Taken as exported, not "
@@ -293,9 +294,10 @@ def column_definitions(settings, labels):
             "of its own. Blank when there is no target. Context, not a signal the screener counts anywhere."
         ),
         # The combined export's extra columns (2026-12-19), each the spec's own text plus where it comes from.
-        **{label: f"{desc} From the Stage Analysis upload (the combined export's {column!r} column), taken as exported; "
-                  "blank when the upload had none for the stock."
-           for _field, label, column, _kind, _vocab, _unit, desc in EXPORT_EXTRA_SPEC},
+        # Replaced duplicates (stage_analysis.REPLACED_KEYS) have no column, so no entry.
+        **{label: f"{desc} From the Stage Analysis upload (the combined export's {column!r} column)"
+                  + (". " if field in _FALLBACK_FIELDS else ", taken as exported; blank when the upload had none for the stock.")
+           for field, label, column, _kind, _vocab, _unit, desc in SHOWN_EXTRA_SPEC},
         "Prev Stage": "The stage before the current one, from the same upload as Stage.",
         "Stage Conf": (
             "How well-formed the current stage is (the indicator's confidence rating): New (recently identified, just "
