@@ -209,24 +209,24 @@ def column_definitions(settings, labels):
         "Stage": (
             "Stage Analysis: the current market stage -- S1 Accumulation (sideways, often at the bottom of "
             "a downtrend), S2 Advancing (higher highs and higher lows), S3 Distribution (momentum slows, sideways "
-            "at the top), S4 Decline (lower highs and lower lows). Read from the indicator's CSV export, uploaded in "
+            "at the top), S4 Decline (lower highs and lower lows). Read from the TradingView + TheWrap CSV export, uploaded in "
             "the sidebar's 'Stage Analysis upload': the screener does not compute it. Every Stage Analysis column reflects the "
-            "latest full closed week, so it moves once a week, not daily. 'Unknown' means the indicator "
-            "had too little history. The cell reads 'S1 → S2 Advancing · Developing 8w': previous stage, current stage, "
-            "confidence and weeks in the stage. Filters and sorting use the current stage."
+            "latest full closed week, so it moves once a week, not daily. A stock in a Stage 2 run also shows how "
+            "many weeks it has lasted ('S2 Advancing · 14w'); hover for the run's status, start and return."
         ),
         "Stage Mom": (
-            "Momentum, from the Stage Analysis indicator (the MOM column of its export): Strong ↑, Recovering ↑, "
-            "Weakening ↓ or Weak ↓. Taken as exported, not computed here."
+            "The momentum phase, from the TheWrap export: Accelerating, Recovering, Losing momentum or Declining. "
+            "Expert Take reads it twice: an S1 stock that is Accelerating or Recovering is an early Accumulate, and an "
+            "S2 stock in the 10W buy zone that is Losing momentum or Declining stays on Hold. Taken as exported."
         ),
         "CE": "Cheat Entry (Yes / No), from the Stage Analysis indicator. Taken as exported, not computed here.",
         "PEAD": (
-            "Post-Earnings Announcement Drift, from the Stage Analysis indicator: Strong, Mod (moderate), Weak or "
-            "No. Taken as exported, not computed here."
+            "Post-Earnings Announcement Drift, from the TheWrap export: Strong, Moderate or Weak, positive or "
+            "negative (the export sometimes leaves the direction out); blank = no drift. Taken as exported."
         ),
         "Stage Vol": (
-            "Where volume is heading, from the Stage Analysis indicator (the word in the AvgVol column of its "
-            "export, without the figure): Explosive, Rising, Stable, Declining or Drying Up. Taken as exported, not "
+            "Where volume is heading, from the TheWrap export: Explosive, Rising, Stable, Declining or Drying Up. "
+            "Taken as exported, not "
             "computed here -- it is the indicator's weekly reading, separate from Vol Trend (10D vs 100D median volume)."
         ),
         "Scans": (
@@ -286,17 +286,52 @@ def column_definitions(settings, labels):
             "weekly uploads; the export's own figure (as of its Close) stands in only for a stock with no close "
             "of its own. Blank when there is no target. Context, not a signal the screener counts anywhere."
         ),
-        "Prev Stage": "The stage before the current one, from the same upload as Stage.",
-        "Stage Conf": (
-            "How well-formed the current stage is (the indicator's confidence rating): New (recently identified, just "
-            "beginning to form), Developing (gaining momentum and becoming more defined), Established (well-defined and "
-            "has persisted long enough to be reliable), Mature (long-standing, with demonstrated persistence). Rises "
-            "with the weeks in Stage Weeks."
+        "Wrap Scans": (
+            "Your own Wrap scans this stock matched, from the tick columns of the Stage Analysis export (and its "
+            "wrap_combined_scans list). The cell shows the first two and '+N' for the rest; hover for all of them. "
+            "Each scan is also a Yes / No filter of its own in the Filters panel ('Wrap scan: <name>'). Taken as "
+            "exported, not computed here. Sorting it sorts by Wrap Match Count."
         ),
-        "Stage Weeks": (
-            "How many weeks the current stage has lasted (the indicator's 'P' is a weekly bar, counted to the latest full closed week). "
-            "Blank when the stage is Unknown."
+        "Wrap Match Count": (
+            "How many of your Wrap scans the stock matched in the latest upload. 0 = checked, matched none; blank = "
+            "the stock was not in an upload carrying the Wrap scan columns. Filterable (e.g. >= 2)."
         ),
+        "Wrap Extra Scans": (
+            "The TheWrap export's further screens the stock is in (relative-strength leaders, institutional buying and "
+            "the like). The cell shows the first two and '+N'; hover for all. Filter on Wrap Extra Count."
+        ),
+        "Wrap Extra Count": "How many of those further screens the stock is in (0 = none).",
+        "Wrap Warnings": (
+            "The TheWrap export's warnings for the stock (a distribution warning, a guidance cut, a stage change this "
+            "week). Shown in Expert Take's hover as an FYI line; they never change the verdict. Filter on Wrap Warning Count."
+        ),
+        "Wrap Warning Count": "How many warnings the stock has (0 = none).",
+        "Wrap Bullish": "How many of the TheWrap indicator's bullish signals the stock shows.",
+        "Wrap Bearish": "How many of its bearish signals the stock shows.",
+        "Wrap Net": "Bullish minus bearish signals.",
+        "S2 Status": (
+            "The Stage 2 run, from the TheWrap export: Continues trend, Resumed, Re-entry or Removed (the run ended). "
+            "Blank = not in a Stage 2 run. Context in Expert Take's hover, not counted."
+        ),
+        "S2 Weeks": "How many weeks the current Stage 2 run has lasted, to the latest full closed week. Blank outside Stage 2.",
+        "S2 Start": "The week the current Stage 2 run began.",
+        "S2 Return %": "The price return since the Stage 2 run began, in percent.",
+        "Wrap RS Rank": (
+            "The TheWrap export's relative-strength percentile, 0-100 (higher = stronger than more of the market). "
+            "Separate from the screener's own RS columns, which Conviction uses."
+        ),
+        "Wrap RS Band": "That rank in words: Elite (90+), Strong (75-90), Above average, Below average, Weak, Very weak.",
+        "Wrap RS Trend": "Where the export's RS is heading: Sustained rise, Rising, Falling or Sustained fall.",
+        "Sector": "The sector, as the TheWrap export gives it.",
+        "Industry": "The industry, as the TheWrap export gives it.",
+        "Results Date": (
+            "The date of the latest (or next) quarterly results, from the TheWrap export. A date it wrote without a "
+            "year takes the year nearest the upload."
+        ),
+        "Delivery %": "Delivery volume as a share of traded volume, from the TheWrap export (India only).",
+        "ASM/ESM/GSM": "The exchange surveillance list and stage the stock is on, if any (India only).",
+        "Days Flagged": "How many days the stock has been on that surveillance list.",
+        "Board": "Main board or SME (India only).",
         "Qtr Profit Growth %": "Year-over-year net income growth for the most recent reported quarter, vs. the same quarter a year ago (Yahoo Finance). Ignores share count -- compare against Qtr EPS Growth % to spot dilution.",
         "Qtr EPS Growth %": "Year-over-year growth in DILUTED earnings per share for the most recent reported quarter, vs. the same quarter a year ago. Same profit figure as Qtr Profit Growth % but divided by share count, so growth funded by issuing equity (QIP, warrant conversion) shows up lower here -- a materially smaller number than Qtr Profit Growth % means shareholders were diluted. The year-ago quarter is matched by date. When Yahoo's statements lack it, or the share count jumped more than 1.5x (a bonus or split Yahoo left unadjusted), Qtr Profit Growth % stands in -- then the two match and this says nothing about dilution. Blank when the year-ago quarter was loss-making (growth undefined) or there is no profit growth to stand in.",
         "Qtr Revenue Growth %": "Year-over-year revenue growth for the most recent reported quarter, vs. the same quarter a year ago (Yahoo Finance).",
@@ -467,19 +502,21 @@ def ta_rules_tooltip(row):
 
 def stage_tooltip(row):
     """Hover text for a Stage cell, from the fields stage_analysis attached: the
-    stage before, how long this one has run and how well-formed it is, and the day
-    the CSV carrying it was uploaded (the indicator is not live here, so an old
-    upload should read as old)."""
+    Stage 2 run (status, weeks, start, return) when there is one, and the day the CSV
+    carrying it was uploaded (the indicator is not live here, so an old upload should
+    read as old)."""
     if not row.get("stage"):
         return "No Stage Analysis upload covers this ticker yet."
     if row["stage"] == "Unknown":
         return "The indicator had too little history to place this ticker in a stage."
     lines = [f"Stage: {row['stage']}"]
-    if row.get("stage_prev"):
-        lines.append(f"Previous stage: {row['stage_prev']}")
+    if row.get("wrap_s2_status"):
+        lines.append(f"Stage 2 run: {row['wrap_s2_status']}")
     if row.get("stage_weeks") is not None:
-        conf = f" ({row['stage_conf']})" if row.get("stage_conf") else ""
-        lines.append(f"In this stage for {row['stage_weeks']} weeks{conf}")
+        lines.append(f"In Stage 2 for {row['stage_weeks']} weeks"
+                     + (f" (since {row['wrap_s2_start']})" if row.get("wrap_s2_start") else ""))
+    if row.get("wrap_s2_return") is not None:
+        lines.append(f"Return since the run began: {row['wrap_s2_return']:+.1f}%")
     if row.get("stage_uploaded"):
         lines.append(f"Uploaded: {row['stage_uploaded']}")
     return "\n".join(lines)

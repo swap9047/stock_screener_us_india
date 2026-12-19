@@ -1,4 +1,4 @@
-"""Stage Analysis upload: parsing the indicator's CSV export, matching it to
+"""Stage Analysis upload: parsing the TradingView + TheWrap CSV export, matching it to
 the screener's tickers, storing it, and the columns it feeds.
 
 The fixture has the real export's header and cell shapes with invented tickers
@@ -42,71 +42,101 @@ def check(ok, label):
     print("PASS" if ok else "FAIL", label)
 
 
-HEADER = "Ticker,Exchange,Watchlists,Close,Stage,RS,Benchmark,MOM,AvgVol,MCap,Fast,Med,Slow,Beta,Bal,CE,PEAD"
+import wrap_export_fixture as fx
+
 ROWS = [
-    # Ticker, Exchange, Stage, MOM, CE, PEAD
-    ("ACME", "NASDAQ", "S4 - S2 (Mature 24P)", "Weakening ↓", "No", "Strong"),
-    ("ZED", "NSE", "S1 - S2 (Developing 8P)", "Weak ↓", "Yes", "Weak"),
-    ("KAPPA", "BSE", "S3 - S2 (Established 11P)", "Strong ↑", "No", "Mod"),
-    ("NEWCO", "NSE", "S? - S? (Mature 0P)", "Weak ↓", "No", "No"),          # too little history
-    ("DUP", "NSE", "S2 - S3 (New 2P)", "Recovering ↑", "No", "No"),          # same symbol, two exchanges
-    ("DUP", "NASDAQ", "S4 - S1 (New 1P)", "Weak ↓", "Yes", "No"),
-    ("STRANGE", "NYSE", "S1 - S4 (Mature 40P)", "Sideways", "Maybe", "Huge"),  # labels the indicator never used
-    ("BROKEN", "NYSE", "not a stage", "Weak ↓", "No", "No"),
-    ("GHOST", "NSE", "S2 - S3 (New 2P)", "Weak ↓", "No", "No"),              # held on no watchlist
+    fx.row("ACME", "NASDAQ", wrap_stage="2", wrap_mom_phase="Losing momentum", wrap_pead_drift="Strong positive",
+           wrap_weeks_stage2="24"),
+    fx.row("ZED", "NSE", wrap_stage="2", wrap_mom_phase="Declining", wrap_cheat="Yes", wrap_pead_drift="Weak",
+           wrap_weeks_stage2="8"),
+    fx.row("KAPPA", "BSE", wrap_stage="Stage 2", wrap_mom_phase="Accelerating", wrap_pead_drift="Moderate positive"),
+    fx.row("NEWCO", "NSE", wrap_stage="", wrap_mom_phase="", wrap_cheat="", wrap_stage2_status="none",
+           wrap_weeks_stage2=""),                                                       # no reading (too new)
+    fx.row("DUP", "NSE", wrap_stage="3", wrap_stage2_status="Removed", wrap_weeks_stage2=""),  # one symbol, two exchanges
+    fx.row("DUP", "NASDAQ", wrap_stage="1", wrap_stage2_status="none", wrap_weeks_stage2=""),
+    fx.row("STRANGE", "NYSE", wrap_stage="4", wrap_mom_phase="Sideways", wrap_cheat="Maybe",
+           wrap_pead_drift="Huge", wrap_rs_rank="high"),                                # words the export never used
+    fx.row("BROKEN", "NYSE", wrap_stage="5"),
+    fx.row("GHOST", "NSE", wrap_stage="3"),                                             # held on no watchlist
 ]
 
 
 def csv_text(rows=ROWS, bom=False):
-    lines = [HEADER]
-    for sym, ex, stage, mom, ce, pead in rows:
-        lines.append(f'{sym},{ex},"wl_a,wl_b",10.00,{stage},+1% Strong,CNX500,{mom},1Cr Rising,₹1Cr,+1%,+1%,+1%,1 Low,,{ce},{pead}')
-    return ("﻿" if bom else "") + "\n".join(lines) + "\n"
+    return fx.export_csv(rows, bom=bom)
 
 
 UNIVERSE = ["ACME", "ZED.NS", "KAPPA.BO", "NEWCO.NS", "DUP.NS", "DUP", "STRANGE", "BROKEN", "HELD.NS"]
 
 # --- parsing ------------------------------------------------------------------
-cell = sa.parse_stage_cell("S1 - S2 (Developing 8P)")
-check(cell == {"stage": "S2 Advancing", "stage_prev": "S1 Accumulation", "stage_conf": "Developing",
-               "stage_weeks": 8}, f"previous - current: the SECOND stage is the current one ({cell})")
-cell = sa.parse_stage_cell("S? - S? (Mature 0P)")
-check(cell["stage"] == "Unknown" and cell["stage_conf"] is None and cell["stage_weeks"] is None,
-      "S? - S? is Unknown with no confidence and no weeks")
-check(sa.parse_stage_cell("S3 - S4  ( New   1P )")["stage"] == "S4 Decline", "whitespace inside the cell is tolerated")
-check(sa.parse_stage_cell("S5 - S2 (New 1P)") is None and sa.parse_stage_cell("") is None
-      and sa.parse_stage_cell(None) is None, "a cell that is not a stage is None, never a guess")
-check(sa.parse_stage_cell("S2 - S3 (Veteran 9P)")["stage_conf"] is None,
-      "a confidence word outside the four known ones is left blank")
+for text, want in (("2", "S2 Advancing"), ("Stage 4", "S4 Decline"), ("s1", "S1 Accumulation"), (" 3 ", "S3 Distribution"),
+                   ("", None), (None, None), ("5", "?"), ("two", "?")):
+    check(sa.parse_stage_digit(text) == want, f"wrap_stage {text!r} -> {want!r} (got {sa.parse_stage_digit(text)!r})")
+for text, want in (("Weak neg", "Weak negative"), ("weak POS", "Weak positive"), ("Strong positive", "Strong positive"),
+                   ("Moderate", "Moderate"), ("None", None), ("", None), ("Huge", "Huge")):
+    check(sa.parse_pead(text) == want, f"PEAD {text!r} -> {want!r} (got {sa.parse_pead(text)!r})")
+from datetime import date as _date
+_dec = _date(2026, 12, 19)
+for text, want in (("4 Nov", "2026-11-04"), ("Nov 12, 2026", "2026-11-12"), ("2026-10-29", "2026-10-29"),
+                   ("25 Jan", "2027-01-25"), ("12 Jun", "2026-06-12"), ("30 Feb", None), ("soon", None), ("", None)):
+    got = sa.parse_result_date(text, _dec)
+    check(got == want, f"results date {text!r} (uploaded 19 Dec 2026) -> {want!r} (got {got!r})")
+check(sa.stage_label({"stage": "S2 Advancing", "stage_weeks": 14}) == "S2 Advancing · 14w"
+      and sa.stage_label({"stage": "S3 Distribution", "stage_weeks": 14}) == "S3 Distribution"
+      and sa.stage_label({"stage": "S2 Advancing"}) == "S2 Advancing" and sa.stage_label({"stage": None}) == "—",
+      "the Stage cell: the stage, and a Stage 2 run's weeks; an uncovered ticker is a dash")
 
-records, report = sa.parse_stage_csv(csv_text(bom=True).encode("utf-8"))
-check(report["rows"] == len(ROWS) and report["bad_stage"] == 1,
-      f"9 data rows read, the one unreadable Stage cell counted ({report})")
-check(("BROKEN", "OTHER") not in records and len(records) == len(ROWS) - 1, "an unreadable Stage row is skipped")
-check(report["bad_values"] == {"MOM": ["Sideways"], "CE": ["Maybe"], "PEAD": ["Huge"]},
-      f"unknown MOM / CE / PEAD labels are reported ({report['bad_values']})")
+records, report = sa.parse_stage_csv(csv_text(bom=True).encode("utf-8"), today=_dec)
+check(report["rows"] == len(ROWS) and report["bad_stage"] == 1 and len(records) == len(ROWS),
+      f"9 data rows read, the one wrap_stage outside 1-4 counted and kept with no Stage ({report['bad_stage']})")
+check(records[("BROKEN", "OTHER")]["stage"] is None and records[("NEWCO", "NSE")]["stage"] is None,
+      "a stage outside 1-4 and a blank one are no Stage (Expert Take Pending), the rest of the row kept")
+check(report["bad_values"] == {"wrap_stage": ["5"], "wrap_mom_phase": ["Sideways"], "wrap_cheat": ["Maybe"],
+                               "wrap_pead_drift": ["Huge"], "wrap_rs_rank": ["high"]},
+      f"unknown words and unreadable numbers are reported by header ({report['bad_values']})")
 strange = records[("STRANGE", "OTHER")]
-check(strange["stage_mom"] is None and strange["cheat_entry"] is None and strange["pead"] is None
-      and strange["stage"] == "S4 Decline", "...and stored blank, the rest of that row kept")
-check(records[("ACME", "OTHER")]["pead"] == "Strong" and records[("ZED", "NSE")]["cheat_entry"] == "Yes",
+check(strange["stage_mom"] == "Sideways" and strange["cheat_entry"] == "Maybe" and strange["pead"] == "Huge"
+      and strange["wrap_rs_rank"] is None and strange["stage"] == "S4 Decline",
+      "...an unknown word is kept as typed (owner: keep as typed), an unreadable number dropped")
+check(records[("ACME", "OTHER")]["pead"] == "Strong positive" and records[("ZED", "NSE")]["cheat_entry"] == "Yes",
       "a UTF-8 BOM on the first header does not hide the Ticker column")
+newco = records[("NEWCO", "NSE")]
+check(newco["stage_mom"] is None and newco["cheat_entry"] is None and newco["wrap_s2_status"] is None
+      and newco["stage_weeks"] is None, "blank cells and 'none' are no value")
+z = records[("ZED", "NSE")]
+check(z["stage"] == "S2 Advancing" and z["stage_weeks"] == 8 and z["stage_mom"] == "Declining" and z["stage_vol"] == "Rising"
+      and z["wrap_s2_status"] == "Continues trend" and z["wrap_s2_start"] == "2026-09-11" and z["wrap_s2_return"] == 23.8
+      and z["wrap_rs_rank"] == 80.5 and z["wrap_rs_band"] == "Strong" and z["wrap_rs_trend"] == "Rising"
+      and z["wrap_bullish"] == 10 and z["wrap_bearish"] == 2 and z["wrap_net"] == 8 and z["wrap_sector"] == "Healthcare"
+      and z["wrap_industry"] == "Pharma" and z["wrap_result_date"] == "2026-11-04" and z["wrap_delivery_pct"] == 45.5
+      and z["wrap_asm"] is None and z["wrap_days_flagged"] is None and z["wrap_board"] == "Main board"
+      and z["wrap_extra_scans"] == [] and z["wrap_extra_count"] == 0 and z["wrap_warnings"] == []
+      and z["wrap_warning_count"] == 0 and z["scans"] is None and z["scan_count"] == 0,
+      f"every TheWrap column is read into its field ({z})")
+check(set(z) == set(sa.ROW_FIELDS), f"a record carries exactly ROW_FIELDS ({sorted(set(z) ^ set(sa.ROW_FIELDS))})")
 
-for bad in ("Symbol,Stage\nACME,S1 - S2 (New 1P)\n", "Ticker,Close\nACME,1\n", ""):
+for bad in ("Symbol,wrap_stage\nACME,2\n", "Ticker,Close\nACME,1\n", ""):
     try:
         sa.parse_stage_csv(bad)
-        check(False, f"a file without Ticker and Stage is refused ({bad[:20]!r})")
+        check(False, f"a file without Ticker and wrap_stage is refused ({bad[:20]!r})")
     except ValueError as e:
-        check("Ticker" in str(e) and "Stage" in str(e), f"a file without Ticker and Stage is refused ({bad[:20]!r})")
+        check("Ticker" in str(e) and "wrap_stage" in str(e), f"a file without Ticker and wrap_stage is refused ({bad[:20]!r})")
+try:
+    sa.parse_stage_csv("Ticker,Exchange,Stage,MOM,CE,PEAD\nACME,NASDAQ,S1 - S2 (New 1P),Strong ↑,No,No\n")
+    check(False, "the earlier export is refused")
+except ValueError as e:
+    check("earlier Stage Analysis export" in str(e) and "wrap_stage" in str(e),
+          "the earlier export (a 'S1 - S2 (...)' Stage cell) is refused with a message saying which file to upload")
+check(not hasattr(sa, "parse_stage_cell") and not hasattr(sa, "parse_avg_vol_label"),
+      "the earlier export's readers are gone (owner, 2026-12-19: drop the old upload logic)")
 
 # --- matching -------------------------------------------------------------------
 matched, unmatched, missing = sa.match_to_universe(records, UNIVERSE)
-check(matched["ZED.NS"]["stage"] == "S2 Advancing" and matched["KAPPA.BO"]["stage_conf"] == "Established"
-      and matched["ACME"]["stage_prev"] == "S4 Decline", "NSE -> .NS, BSE -> .BO, NASDAQ -> no suffix")
+check(matched["ZED.NS"]["stage"] == "S2 Advancing" and matched["KAPPA.BO"]["stage_mom"] == "Accelerating"
+      and matched["ACME"]["stage_weeks"] == 24, "NSE -> .NS, BSE -> .BO, NASDAQ -> no suffix")
 check(matched["DUP.NS"]["stage"] == "S3 Distribution" and matched["DUP"]["stage"] == "S1 Accumulation",
       "one symbol on two exchanges stays two tickers")
 check(unmatched == ["GHOST"], f"a symbol on no watchlist is reported ({unmatched})")
-check(missing == ["BROKEN", "HELD.NS"] or set(missing) == {"BROKEN", "HELD.NS"},
-      f"a held ticker the file lacks is reported ({missing})")
+check(missing == ["HELD.NS"], f"a held ticker the file lacks is reported ({missing})")
 check(sa.ticker_region("zed.ns") == ("ZED", "NSE") and sa.ticker_region("KAPPA.BO") == ("KAPPA", "BSE")
       and sa.ticker_region("BRK-B") == ("BRK-B", "OTHER"), "ticker_region")
 
@@ -138,19 +168,13 @@ except sd.DataFileError as e:
 Path(sa.STAGE_ANALYSIS_FILE).write_text(json.dumps([1, 2]))
 check(sa.load_stage_analysis() == {"meta": {}, "tickers": {}}, "a file of the wrong shape reads as empty")
 
-# --- the Stage cell shows everything -----------------------------------------------
-check(sa.stage_label({"stage": "S2 Advancing", "stage_prev": "S1 Accumulation", "stage_conf": "Developing",
-                      "stage_weeks": 8}) == "S1 → S2 Advancing · Developing 8w", "the Stage cell: previous → current · confidence weeks")
-check(sa.stage_label({"stage": "S4 Decline", "stage_prev": "Unknown"}) == "S? → S4 Decline"
-      and sa.stage_label({"stage": "Unknown"}) == "Unknown" and sa.stage_label({"stage": None}) == "—",
-      "...an unknown previous stage, an Unknown stage and an uncovered ticker")
-
 # --- rows ---------------------------------------------------------------------------
 stored = second
 rows = [{"ticker": "ACME"}, {"ticker": "ZED.NS"}, {"ticker": "HELD.NS"}]
 sa.apply_stage_to_rows(rows, stored)
-check(rows[1]["stage"] == "S2 Advancing" and rows[1]["stage_mom"] == "Weak ↓" and rows[1]["cheat_entry"] == "Yes"
-      and rows[1]["pead"] == "Weak" and rows[1]["stage_weeks"] == 8, "a stored ticker gets every field")
+check(rows[1]["stage"] == "S2 Advancing" and rows[1]["stage_mom"] == "Declining" and rows[1]["cheat_entry"] == "Yes"
+      and rows[1]["pead"] == "Weak" and rows[1]["stage_weeks"] == 8 and rows[1]["wrap_rs_band"] == "Strong",
+      "a stored ticker gets every field")
 check(all(rows[2][f] is None for f in sa.ROW_FIELDS) and "stage" in rows[2],
       "an unstored ticker gets the keys with None, never a missing key")
 
@@ -169,11 +193,17 @@ for key, label in sa.COLUMN_DEFS:
 check(set(sa.CATEGORICAL_FIELDS) <= set(filters.CATEGORICAL_METRICS)
       and all(filters.CATEGORICAL_METRICS[k] == v for k, v in sa.CATEGORICAL_FIELDS.items()),
       "every categorical Stage field has its dropdown")
-check("stage_weeks" not in filters.CATEGORICAL_METRICS and "stage" in filters.TEXT_METRICS
-      and "stage_weeks" not in filters.TEXT_METRICS, "Stage Weeks stays numeric, the labels stay text")
+_numeric = ("stage_weeks", "wrap_rs_rank", "wrap_s2_return", "wrap_bullish", "wrap_bearish", "wrap_net",
+            "wrap_delivery_pct", "wrap_days_flagged", "wrap_extra_count", "wrap_warning_count", "wrap_match_count")
+check(not any(k in filters.CATEGORICAL_METRICS or k in filters.TEXT_METRICS for k in _numeric)
+      and "stage" in filters.TEXT_METRICS and all(k in filters.TEXT_METRICS for k in sa.TEXT_FIELDS),
+      "the counts and numbers stay numeric (filterable with > / <), the words and dates are text")
 check(filters.CATEGORICAL_METRICS["stage"][0] == "S2 Advancing" and filters.CATEGORICAL_METRICS["stage"][-1] == "Unknown"
-      and filters.CATEGORICAL_METRICS["stage_mom"][0] == "Strong ↑" and filters.CATEGORICAL_METRICS["pead"][0] == "Strong"
-      and filters.CATEGORICAL_METRICS["cheat_entry"][0] == "Yes", "every categorical is declared best-first")
+      and filters.CATEGORICAL_METRICS["stage_mom"] == ["Accelerating", "Recovering", "Losing momentum", "Declining"]
+      and filters.CATEGORICAL_METRICS["pead"][0] == "Strong positive" and filters.CATEGORICAL_METRICS["pead"][-1] == "Strong negative"
+      and filters.CATEGORICAL_METRICS["cheat_entry"][0] == "Yes" and filters.CATEGORICAL_METRICS["wrap_rs_band"][0] == "Elite"
+      and filters.CATEGORICAL_METRICS["wrap_s2_status"][0] == "Continues trend",
+      "every categorical is declared best-first")
 
 row = rows[0]
 check(filters.passes_filter(row, {"metric_a": "stage", "operator": "in", "compare_type": "value",
@@ -181,7 +211,7 @@ check(filters.passes_filter(row, {"metric_a": "stage", "operator": "in", "compar
 check(not filters.passes_filter(row, {"metric_a": "stage", "operator": "in", "compare_type": "value",
                                       "value": ["S4 Decline"]}), "...and not an S4 filter")
 check(filters.passes_filter(row, {"metric_a": "stage_weeks", "operator": ">=", "compare_type": "value", "value": 5}),
-      "Stage Weeks >= 5 compares as a number")
+      "S2 Weeks >= 5 compares as a number")
 blank = {"ticker": "HELD.NS", "stage": None, "stage_weeks": None}
 check(not filters.passes_filter(blank, {"metric_a": "stage", "operator": "in", "compare_type": "value",
                                         "value": ["S2 Advancing"]})
@@ -199,9 +229,10 @@ defs = glossary.column_definitions(dict(sd.DEFAULT_SETTINGS), {"w_fast": "10 WEM
                                                                 "d_fast": "10 DSMA", "d_mid": "50 DSMA", "d_slow": "200 DSMA"})
 check(all(label in defs and len(defs[label]) > 20 for _key, label in sa.COLUMN_DEFS),
       "every column has a glossary definition")
-tip = glossary.stage_tooltip({"stage": "S2 Advancing", "stage_prev": "S1 Accumulation", "stage_conf": "Developing",
-                              "stage_weeks": 8, "stage_uploaded": "2026-10-25"})
-check("S1 Accumulation" in tip and "8 weeks (Developing)" in tip and "2026-10-25" in tip, f"the Stage tooltip: {tip!r}")
+tip = glossary.stage_tooltip({"stage": "S2 Advancing", "wrap_s2_status": "Continues trend", "stage_weeks": 8,
+                              "wrap_s2_start": "2026-09-11", "wrap_s2_return": 23.8, "stage_uploaded": "2026-10-25"})
+check("Stage 2 run: Continues trend" in tip and "In Stage 2 for 8 weeks (since 2026-09-11)" in tip
+      and "+23.8%" in tip and "2026-10-25" in tip, f"the Stage tooltip: the Stage 2 run and the upload date ({tip!r})")
 check("No Stage Analysis upload" in glossary.stage_tooltip({"stage": None})
       and "too little history" in glossary.stage_tooltip({"stage": "Unknown"}), "...and its two empty states")
 
@@ -212,13 +243,13 @@ check(any(isinstance(n, ast.Starred) and getattr(n.value, "id", "") == "STAGE_CO
 check(sa.DEFAULT_VISIBLE_KEYS == ("stage", "stage_mom", "cheat_entry", "pead", "stage_vol", "scans", "scan_count",
                                   "strength_scans", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt",
                                   "target_avg", "target_median", "target_min", "target_max", "analysts", "target_upside")
-      and sa.DEFAULT_HIDDEN_LABELS == {"Prev Stage", "Stage Conf", "Stage Weeks"}
+      and sa.DEFAULT_HIDDEN_LABELS == {l for k, l in sa.COLUMN_DEFS[18:]} and "S2 Weeks" in sa.DEFAULT_HIDDEN_LABELS
       and [k for k, _l in sa.COLUMN_DEFS[:18]] == list(sa.DEFAULT_VISIBLE_KEYS)
       and list(sa.EXPORT_COLUMN_KEYS) == [k for k, _l in sa.COLUMN_DEFS[5:12] if k not in sa.DERIVED_KEYS]
       and sa.DERIVED_KEYS == ("strength_scans",) and "strength_scans" not in sa.ROW_FIELDS,
       "stage, mom, CE, PEAD, Stage Vol, the six export columns, Strength Scans (after Scan Count, derived, not "
-      "stored with the upload) and the six analyst-target columns show by default; "
-      "the three parts of the Stage cell start hidden")
+      "stored with the upload) and the six analyst-target columns show by default; every TheWrap column starts "
+      "hidden (owner, 2026-12-19: visibility is decided later)")
 
 # a lightweight job (the alert gate) must still import filters without numpy
 imports = {n.module for n in ast.walk(ast.parse((REPO / "stage_analysis.py").read_text()))
