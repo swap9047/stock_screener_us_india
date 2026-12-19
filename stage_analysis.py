@@ -50,6 +50,13 @@ against the tickers the watchlists actually hold -- NSE <-> .NS, BSE <-> .BO, an
 other exchange <-> no suffix -- instead of guessing a suffix, and what matches
 nothing is reported back, never dropped silently.
 
+The combined export (owner, 2026-12-19: "Full_combined_file.csv") adds the weekly wrap-up's columns
+(`wrap_*`), eleven tick columns, one per wrap scan ("Quiet accumulation" ... "✓" or blank), and drops CE and
+PEAD. Every column the screener did not already keep is stored too (EXPORT_EXTRA_SPEC below), shown and
+filterable, and published in the stage group; CE and PEAD fall back to wrap_cheat / wrap_pead_drift when the
+export has no CE / PEAD cell. The screener's own computed fields are never overwritten: where the export
+repeats one (its RS, price, 1M / 3M return, market cap) it is kept under its own "(Export)" label.
+
 Stdlib only (json_store, csv, re): the nightly alert job imports this through
 stock_data.apply_view_fields_to_rows.
 """
@@ -99,6 +106,117 @@ STAGE_VOL_VALUES = ["Explosive", "Rising", "Stable", "Declining", "Drying Up"]
 MGMT_VALUES = ["Bullish", "Optimistic", "Neutral", "Cautious", "Bearish", "Poor"]
 RESULT_VALUES = ["Excellent", "Strong", "Average", "Neutral", "Weak", "Poor", "Pending"]
 
+# --- The combined export's extra columns (owner, 2026-12-19) ---------------------------------------------------
+# Vocabularies of the extra word columns, best-first like every categorical (AGENTS.md, "Sorting"), the words as the
+# 2026-12-19 export writes them. A word outside its list is kept as typed and named in the upload preview, as the
+# Curr / Prev columns are. Beta's bands are not quality-ranked: Low first (the calmest), Inverse last.
+RS_BAND_VALUES = ["Strong", "Weak"]
+BETA_BAND_VALUES = ["Low", "Medium", "High", "Inverse"]
+WRAP_STAGE2_STATUS_VALUES = ["Continues trend", "Resumed", "Re-entry", "Removed"]
+WRAP_RS_TREND_VALUES = ["Sustained rise", "Rising", "Falling", "Sustained fall"]
+WRAP_VOL_TREND_VALUES = ["Explosive", "Rising", "Stable", "Declining", "Drying up"]
+WRAP_RS_BAND_VALUES = ["Elite", "Strong", "Above average", "Below average", "Weak", "Very weak"]
+WRAP_MOM_PHASE_VALUES = ["Accelerating", "Recovering", "Losing momentum", "Declining"]
+WRAP_BOARD_VALUES = ["Main board", "SME"]
+YES_NO_VALUES = ["Yes", "No"]
+
+# The eleven wrap-scan tick columns, as the export names them ("✓" when the stock matched that scan).
+WRAP_SCAN_COLUMNS = (
+    ("wrap_cheat_entry_scan", "Early entry inside a base (cheat entry)"),
+    ("wrap_new_stage2", "New Stage 2"),
+    ("wrap_pullback_40w", "Pullback to 40-week average in Stage 2"),
+    ("wrap_new_52w_high", "New 52-week high today"),
+    ("wrap_smart_money_breakout", "Smart money + breakout"),
+    ("wrap_quality_fair_price", "Quality at fair price"),
+    ("wrap_turnaround_breakout", "Turnaround breaking out"),
+    ("wrap_quiet_accumulation", "Quiet accumulation"),
+    ("wrap_under_owned_growers", "Under-owned growers"),
+    ("wrap_order_book_leaders", "Order book leaders"),
+    ("wrap_pullback_50d", "Pullback to 50-day average in uptrend"),
+)
+
+# (row field, column label, export column (lower case), kind, vocabulary, unit, description) -- ONE list for the
+# parser, the table's columns, the filters, the glossary and the published stage group (market_api), so a field
+# cannot be parsed and then forgotten somewhere. Kinds:
+#   pct     "+4.4%" -> 4.4               num    a plain number          int    a whole number
+#   text    as written ("—" = blank)       list   "A, B" -> ["A", "B"] (display-only)
+#   flag    "✓" -> "Yes", blank -> "No"     word   one of `vocab`, else kept as typed and reported
+#   stage   "2" / "Stage 2" -> "S2"      rs     "+17.0% Strong" -> the number; the word is rs_band
+#   beta    "0.81 Medium" -> 0.81; the word is beta_band
+#   money   "948.54Cr" / "331.37M" -> a plain amount (rupees or dollars), as market_cap is published
+#   band    the word part of an rs / beta cell (parsed with it, so its column is the same)
+# Units are market_api's ("price", "money", "%", "x", "").
+EXPORT_EXTRA_SPEC = [
+    # The indicator's own columns the stage upload used to skip.
+    ("export_rs", "RS (Export)", "rs", "rs", None, "%",
+     "The indicator's relative strength vs its benchmark, as exported (a percent). Not the screener's Mansfield RS-D / RS-W / RS-M, which stay as computed."),
+    ("export_rs_band", "RS Band (Export)", "rs", "band", RS_BAND_VALUES, "",
+     "The indicator's word for that relative strength: Strong or Weak."),
+    ("export_fast", "Fast % (Export)", "fast", "pct", None, "%", "The indicator's Fast reading, as exported (a percent)."),
+    ("export_med", "Med % (Export)", "med", "pct", None, "%", "The indicator's Med reading, as exported (a percent)."),
+    ("export_slow", "Slow % (Export)", "slow", "pct", None, "%", "The indicator's Slow reading, as exported (a percent)."),
+    ("beta", "Beta", "beta", "beta", None, "x", "The stock's beta, as exported (below 0 moves against the market)."),
+    ("beta_band", "Beta Band", "beta", "band", BETA_BAND_VALUES, "", "The export's word for that beta: Low, Medium, High or Inverse."),
+    ("avg_vol_value", "AvgVol Value", "avgvol", "money", None, "money",
+     "The figure of the export's AvgVol cell (its average traded value) as a plain amount in the stock's own currency (rupees or dollars, not crore or millions). Stage Vol keeps the word."),
+    # The weekly wrap-up's scan matches.
+    *[(field, label, label.lower(), "flag", YES_NO_VALUES, "", f"Yes when the stock matched the weekly wrap-up's '{label}' scan this week.")
+      for field, label in WRAP_SCAN_COLUMNS],
+    ("wrap_match_count", "Wrap Match Count", "wrap match count", "int", None, "", "How many of the eleven wrap scans the stock matched."),
+    ("wrap_combined_scans", "Wrap Scans", "wrap_combined_scans", "list", None, "", "The names of the wrap scans it matched."),
+    ("wrap_bullish", "Wrap Bullish", "wrap_bullish", "int", None, "", "The wrap-up's count of bullish signals."),
+    ("wrap_bearish", "Wrap Bearish", "wrap_bearish", "int", None, "", "The wrap-up's count of bearish signals."),
+    ("wrap_net", "Wrap Net", "wrap_net", "int", None, "", "Bullish minus bearish signals."),
+    ("wrap_stage", "Wrap Stage", "wrap_stage", "stage", STAGE_CODES, "", "The wrap-up's own stage, S1-S4 (it can differ from the indicator's Stage)."),
+    ("wrap_stage2_status", "Stage 2 Status", "wrap_stage2_status", "word", WRAP_STAGE2_STATUS_VALUES, "",
+     "Where the stock is in Stage 2: Continues trend, Resumed, Re-entry or Removed (blank when not in Stage 2)."),
+    ("wrap_weeks_stage2", "Weeks in Stage 2", "wrap_weeks_stage2", "int", None, "", "Weeks in the current Stage 2 run, by the wrap-up's count."),
+    ("wrap_rs_rank", "RS Rank", "wrap_rs_rank", "num", None, "", "Relative-strength rank, 0-100 (100 = strongest)."),
+    ("wrap_mom_rank", "Mom Rank", "wrap_mom_rank", "num", None, "", "Momentum rank, 0-100 (100 = strongest)."),
+    ("wrap_rs_trend", "RS Trend", "wrap_rs_trend", "word", WRAP_RS_TREND_VALUES, "", "Direction of relative strength: Sustained rise, Rising, Falling or Sustained fall."),
+    ("wrap_cheat", "Wrap Cheat Entry", "wrap_cheat", "word", YES_NO_VALUES, "", "The wrap-up's cheat-entry flag (it fills CE when the export has no CE column)."),
+    ("wrap_vol_trend", "Wrap Vol Trend", "wrap_vol_trend", "word", WRAP_VOL_TREND_VALUES, "", "The wrap-up's volume trend: Explosive, Rising, Stable, Declining or Drying up."),
+    ("wrap_pead_drift", "PEAD Drift", "wrap_pead_drift", "text", None, "",
+     "The wrap-up's post-earnings drift with its direction (Strong positive, Moderate negative, ...). PEAD keeps the strength only."),
+    ("wrap_result_date", "Result Date", "wrap_result_date", "text", None, "", "The latest results date, as exported (day and month)."),
+    ("wrap_delivery_pct", "Delivery %", "wrap_delivery_pct", "num", None, "%", "Share of traded volume taken as delivery (Indian stocks)."),
+    ("wrap_extra_scans", "Extra Scans", "wrap_extra_scans", "list", None, "", "Other wrap-up screens the stock passed (e.g. fund buying, top by RS)."),
+    ("wrap_extra_count", "Extra Scan Count", "wrap_extra_count", "int", None, "", "How many of those extra screens it passed."),
+    ("wrap_warnings", "Warnings", "wrap_warnings", "list", None, "", "The wrap-up's warnings (distribution, entered Stage 3 / 4, guidance cut ...)."),
+    ("wrap_warning_count", "Warning Count", "wrap_warning_count", "int", None, "", "How many warnings."),
+    ("wrap_sector", "Sector", "wrap_sector", "text", None, "", "Sector, as the export classes it."),
+    ("wrap_industry", "Industry", "wrap_industry", "text", None, "", "Industry, as the export classes it."),
+    ("wrap_rs_band", "RS Band", "wrap_rs_band", "word", WRAP_RS_BAND_VALUES, "", "The wrap-up's RS band: Elite, Strong, Above average, Below average, Weak or Very weak."),
+    ("wrap_mom_phase", "Mom Phase", "wrap_mom_phase", "word", WRAP_MOM_PHASE_VALUES, "", "Momentum phase: Accelerating, Recovering, Losing momentum or Declining."),
+    ("wrap_avg_wkly_value", "Avg Wkly Value", "wrap_avg_wkly_value", "num", None, "",
+     "Average weekly traded value, as exported: rupee crore for an Indian stock, dollar millions for a US one."),
+    ("wrap_stage2_run_start", "Stage 2 Run Start", "wrap_stage2_run_start", "text", None, "", "When the current Stage 2 run began (YYYY-MM-DD)."),
+    ("wrap_return_stage2_run", "Stage 2 Run Return %", "wrap_return_stage2_run", "num", None, "%", "Return since the Stage 2 run began."),
+    ("wrap_mktcap", "Mkt Cap (Export)", "wrap_mktcap", "num", None, "",
+     "Market cap as exported: rupee crore for an Indian stock, dollar billions for a US one. The screener's Market Cap stays as computed."),
+    ("wrap_asm_esm_gsm", "Surveillance", "wrap_asm_esm_gsm", "text", None, "", "The exchange's surveillance measure (ASM / ESM / GSM and its stage), blank when none."),
+    ("wrap_days_flagged", "Days Flagged", "wrap_days_flagged", "int", None, "", "Days under that surveillance measure."),
+    ("wrap_board", "Board", "wrap_board", "word", WRAP_BOARD_VALUES, "", "Main board or SME."),
+    ("wrap_price", "Price (Export)", "wrap_price", "num", None, "price", "Price as exported (filled for some rows only). The screener's Last Close stays as computed."),
+    ("wrap_return_1m", "Return 1M % (Export)", "wrap_return_1m", "num", None, "%", "1-month return as exported. The screener's Perf 1M % stays as computed."),
+    ("wrap_return_3m", "Return 3M % (Export)", "wrap_return_3m", "num", None, "%", "3-month return as exported. The screener's Perf 3M % stays as computed."),
+    ("wrap_raw_rs", "Raw RS", "wrap_raw_rs", "num", None, "", "The wrap-up's raw relative-strength figure (filled for some rows only)."),
+    ("wrap_raw_mom_7w", "Raw Mom 7W", "wrap_raw_mom_7w", "num", None, "", "The wrap-up's raw 7-week momentum figure (filled for some rows only)."),
+    ("wrap_current_streak", "Current Streak", "wrap_current_streak", "int", None, "", "The wrap-up's current streak, in weeks (filled for some rows only)."),
+    ("wrap_pct_per_wk", "% per Week", "wrap_pct_per_wk", "num", None, "%", "Average percent gained per week (filled for some rows only)."),
+]
+EXTRA_KEYS = tuple(field for field, *_ in EXPORT_EXTRA_SPEC)
+# List fields are shown as text and are not filterable (no fixed value set), like Scans; the count beside each is.
+EXTRA_LIST_KEYS = tuple(field for field, _l, _c, kind, *_ in EXPORT_EXTRA_SPEC if kind == "list")
+# Free-text fields, for filters.TEXT_METRICS (kept out of Metric B; typed values match as text).
+EXTRA_TEXT_KEYS = tuple(field for field, _l, _c, kind, *_ in EXPORT_EXTRA_SPEC if kind == "text")
+# Word fields with a fixed value set, for filters.CATEGORICAL_METRICS (a dropdown, rank-sorted).
+EXTRA_CATEGORICAL_FIELDS = {field: list(vocab) for field, _l, _c, kind, vocab, *_ in EXPORT_EXTRA_SPEC
+                            if kind in ("word", "flag", "band", "stage") and vocab}
+# CE / PEAD from the wrap-up when the export has no CE / PEAD cell (the combined export dropped both). wrap_pead_drift
+# carries a direction ("Strong positive", "Weak neg"); PEAD keeps the strength, PEAD Drift the whole word.
+_PEAD_FROM_DRIFT = (("strong", "Strong"), ("moderate", "Mod"), ("mod", "Mod"), ("weak", "Weak"), ("none", "No"), ("no", "No"))
+
 # row field -> the values it may hold, for filters.CATEGORICAL_METRICS. stage_weeks
 # and scan_count are counts and scans a list of names, so they are not here.
 CATEGORICAL_FIELDS = {
@@ -113,12 +231,14 @@ CATEGORICAL_FIELDS = {
     "curr_mgmt": MGMT_VALUES,
     "prev_result": RESULT_VALUES,
     "prev_mgmt": MGMT_VALUES,
+    # The combined export's word columns (2026-12-19).
+    **EXTRA_CATEGORICAL_FIELDS,
 }
 
 # The fields a stored ticker entry carries, in the order they are attached to rows.
 ROW_FIELDS = ("stage", "stage_prev", "stage_conf", "stage_weeks", "stage_mom", "cheat_entry", "pead", "stage_vol",
               "scans", "scan_count", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt",
-              "target_avg", "target_median", "target_min", "target_max", "analysts", "target_upside")
+              "target_avg", "target_median", "target_min", "target_max", "analysts", "target_upside") + EXTRA_KEYS
 
 # (row field, column label) in display order. ONE list, so the table's column
 # registry (app.build_column_defs) and the filter registry
@@ -148,13 +268,15 @@ COLUMN_DEFS = [
     ("target_max", "Target Max"),
     ("analysts", "Analysts"),
     ("target_upside", "Target Upside %"),
+    # The combined export's extra columns (owner, 2026-12-19: shown, all of them), right after Target Upside %.
+    *[(field, label) for field, label, *_ in EXPORT_EXTRA_SPEC],
     ("stage_prev", "Prev Stage"),
     ("stage_conf", "Stage Conf"),
     ("stage_weeks", "Stage Weeks"),
 ]
 DEFAULT_VISIBLE_KEYS = ("stage", "stage_mom", "cheat_entry", "pead", "stage_vol",
                         "scans", "scan_count", "strength_scans", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt",
-                        "target_avg", "target_median", "target_min", "target_max", "analysts", "target_upside")
+                        "target_avg", "target_median", "target_min", "target_max", "analysts", "target_upside") + EXTRA_KEYS
 # Strength Scans (2026-11-29) is not in the export: it is how many of the row's scans are in the owner's strength
 # group (conviction.strength_scan_count), attached by stock_data.apply_view_fields_to_rows, not by apply_stage_to_rows.
 DERIVED_KEYS = ("strength_scans",)
@@ -163,9 +285,11 @@ DEFAULT_HIDDEN_LABELS = {"Prev Stage", "Stage Conf", "Stage Weeks"}
 EXPORT_COLUMN_KEYS = ("scans", "scan_count", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt")
 # The columns added after Prev Mgmt on 2026-12-09, in display order (a saved column layout gets them once).
 TARGET_COLUMN_KEYS = ("target_avg", "target_median", "target_min", "target_max", "analysts", "target_upside")
+# The combined export's columns, added after Target Upside % on 2026-12-19 (a saved column layout gets them once).
+EXTRA_COLUMN_KEYS = EXTRA_KEYS
 # Shown but not filterable: Scans is a list of names, 35 of them today and changing with the indicator, so
 # there is no fixed value list to pick from and no operator that fits (Scan Count is the number to filter on).
-DISPLAY_ONLY_KEYS = ("scans",)
+DISPLAY_ONLY_KEYS = ("scans",) + EXTRA_LIST_KEYS
 METRIC_LABELS = {label: key for key, label in COLUMN_DEFS if key not in DISPLAY_ONLY_KEYS}
 
 _STAGE_CELL = re.compile(r"^S([1-4?])\s*-\s*S([1-4?])\s*\(\s*([A-Za-z]+)\s+(\d+)\s*P\s*\)$")
@@ -275,6 +399,124 @@ def live_target_upside(row):
     return _finite(row.get("target_upside"))
 
 
+def _blank_dash(text):
+    """The cell's text, or "" for a blank, the export's dash ("\u2014", "-") or a NaN ("NaN", "NaN%": the 2026-12-19
+    export prints one in Slow for a stock with too little history). "None" is a word here (PEAD Drift's "no drift"),
+    not a blank."""
+    t = _clean(text)
+    return "" if t in ("\u2014", "-", "\u2013") or t.lower().rstrip("%") == "nan" else t
+
+
+def parse_number(text):
+    """A plain number cell as a float, or None: "48.36" -> 48.36, "1,073.9" -> 1073.9; blank, a dash or a word ->
+    None. Never inf or nan."""
+    t = _blank_dash(text).replace(",", "")
+    if not re.fullmatch(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?", t):
+        return None
+    return _finite(t)
+
+
+def parse_int(text):
+    """A whole-number cell as an int ("14", "14.0"), or None."""
+    number = parse_number(text)
+    return int(number) if number is not None and float(number).is_integer() else None
+
+
+def parse_number_word(text):
+    """(number, word) of a cell like "+17.0% Strong" or "0.81 Medium" or "-0.09 Inverse"; either may be None."""
+    m = re.match(r"^\s*([+-]?\d+(?:\.\d+)?)\s*%?\s*(.*)$", _clean(text))
+    if not m:
+        word = _clean(text)
+        return None, (word or None)
+    return _finite(m.group(1)), (_clean(m.group(2)) or None)
+
+
+_MONEY_UNITS = {"": 1.0, "K": 1e3, "L": 1e5, "M": 1e6, "CR": 1e7, "B": 1e9}
+
+
+def parse_money_figure(text):
+    """The figure of an AvgVol cell as a plain amount: "948.54Cr Rising" -> 9_485_400_000.0, "331.37M Stable" ->
+    331_370_000.0, "1.2B" -> 1.2e9; None when the leading token is not a number with a known unit."""
+    head = _clean(text).split(" ")[0] if _clean(text) else ""
+    m = re.fullmatch(r"([+-]?\d+(?:\.\d+)?)([A-Za-z]*)", head.replace(",", ""))
+    if not m or m.group(2).upper() not in _MONEY_UNITS:
+        return None
+    return _finite(float(m.group(1)) * _MONEY_UNITS[m.group(2).upper()])
+
+
+def parse_wrap_stage(text):
+    """"2" / "Stage 2" / "S2" -> "S2"; anything else None."""
+    m = re.fullmatch(r"(?:stage\s*|s)?([1-4])", _blank_dash(text).lower())
+    return f"S{m.group(1)}" if m else None
+
+
+def pead_from_drift(text):
+    """PEAD's word from the wrap-up's drift ("Strong positive" -> "Strong", "Moderate" -> "Mod", "Weak neg" ->
+    "Weak", "None" -> "No"), or None for a blank or an unknown word."""
+    head = _clean(text).lower().split(" ")[0] if _clean(text) else ""
+    return next((value for prefix, value in _PEAD_FROM_DRIFT if head == prefix), None)
+
+
+def parse_extra(cell, has_column):
+    """(fields, bad) for the combined export's extra columns (EXPORT_EXTRA_SPEC) of one row. `cell(name)` reads a
+    cleaned cell by its lower-case column name, `has_column(name)` says whether the file has that column at all: a
+    column the file lacks leaves its field None (an older export), so a tick column reads "No" only when the file
+    has it. `bad` maps an export column to the values it could not read (kept as typed for a word, dropped for a
+    number) -- the upload preview names them."""
+    fields, bad = {}, {}
+    for field, _label, column, kind, vocab, _unit, _desc in EXPORT_EXTRA_SPEC:
+        if not has_column(column):
+            fields[field] = None
+            continue
+        raw = cell(column)
+        value = None
+        if kind == "rs":
+            value = parse_number_word(raw)[0]
+        elif kind == "beta":
+            value = parse_number_word(raw)[0]
+        elif kind == "band":
+            word = parse_number_word(raw)[1]
+            value = parse_word(word, vocab) if word else None
+            if word and value is None:
+                value = word
+                bad.setdefault(column.upper(), set()).add(word)
+            fields[field] = value
+            continue
+        elif kind == "money":
+            value = parse_money_figure(raw)
+        elif kind == "pct":
+            value = parse_signed_percent(_blank_dash(raw))
+        elif kind == "num":
+            value = parse_number(raw)
+        elif kind == "int":
+            value = parse_int(raw)
+        elif kind == "text":
+            value = _blank_dash(raw) or None
+            fields[field] = value
+            continue
+        elif kind == "list":
+            value = parse_scans(_blank_dash(raw)) or None
+            fields[field] = value
+            continue
+        elif kind == "flag":
+            fields[field] = "Yes" if _blank_dash(raw) else "No"
+            continue
+        elif kind == "stage":
+            value = parse_wrap_stage(raw)
+        elif kind == "word":
+            text = _blank_dash(raw)
+            value = parse_word(text, vocab) if text else None
+            if text and value is None:
+                value = text  # kept as typed, as the Curr / Prev words are
+                bad.setdefault(column.upper(), set()).add(text)
+            fields[field] = value
+            continue
+        if _blank_dash(raw) and value is None:
+            bad.setdefault(column.upper(), set()).add(raw)
+        fields[field] = value
+    return fields, bad
+
+
 def parse_stage_cell(text):
     """{"stage", "stage_prev", "stage_conf", "stage_weeks"} from a cell like
     "S1 - S2 (Developing 8P)", or None if it is not that shape. A "S? - S?" cell is
@@ -337,6 +579,8 @@ def parse_stage_csv(raw):
     the file held, how many had a Stage cell that was not understood (skipped), and
     the cells of MOM / CE / PEAD outside their known vocabulary (kept as None, so a
     renamed label upstream shows up here instead of silently matching nothing).
+    It also carries "filled_from_wrap": how many rows took CE / PEAD from the combined
+    export's wrap_cheat / wrap_pead_drift because the file had no value of its own.
 
     Raises ValueError when the file cannot be this export (no Ticker or Stage column).
     """
@@ -354,7 +598,7 @@ def parse_stage_csv(raw):
         key = names.get(name)
         return _clean(row.get(key)) if key else ""
 
-    records, report = {}, {"rows": 0, "bad_stage": 0, "bad_values": {}}
+    records, report = {}, {"rows": 0, "bad_stage": 0, "bad_values": {}, "filled_from_wrap": {"CE": 0, "PEAD": 0}}
     for row in reader:
         symbol = cell(row, "ticker").upper()
         if not symbol:
@@ -368,6 +612,13 @@ def parse_stage_csv(raw):
                                      ("cheat_entry", "ce", CE_VALUES),
                                      ("pead", "pead", PEAD_VALUES)):
             value = cell(row, column)
+            # The combined export (2026-12-19) has no CE or PEAD column: take them from the wrap-up's own cheat-entry
+            # flag and post-earnings drift instead of blanking both for every stock (owner: "fill from wrap").
+            if not value and column in ("ce", "pead"):
+                value = (parse_word(cell(row, "wrap_cheat"), CE_VALUES) if column == "ce"
+                         else pead_from_drift(cell(row, "wrap_pead_drift"))) or ""
+                if value:
+                    report["filled_from_wrap"][column.upper()] += 1
             if value in vocab:
                 parsed[field] = value
             else:
@@ -410,6 +661,11 @@ def parse_stage_csv(raw):
             parsed[field] = reader(value)
             if value and parsed[field] is None:
                 report["bad_values"].setdefault(column.upper(), set()).add(value)
+        # The combined export's extra columns (EXPORT_EXTRA_SPEC): every one stored, the screener's own fields untouched.
+        extra, bad = parse_extra(lambda name: cell(row, name), lambda name: name in names)
+        parsed.update(extra)
+        for column, values in bad.items():
+            report["bad_values"].setdefault(column, set()).update(values)
         records[(symbol, _export_region(cell(row, "exchange")))] = parsed
     report["bad_values"] = {k: sorted(v) for k, v in report["bad_values"].items()}
     return records, report

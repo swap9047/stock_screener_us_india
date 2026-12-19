@@ -128,7 +128,7 @@ check(keys[i + 1:i + 7] == ["scans", "scan_count", "curr_result", "curr_mgmt", "
       and all(k in sa.DEFAULT_VISIBLE_KEYS for k in sa.EXPORT_COLUMN_KEYS),
       "X3: Scans, Scan Count, Curr Result, Curr Mgmt, Prev Result, Prev Mgmt follow Stage Vol and show by default")
 metrics = sd.get_filterable_metrics(dict(sd.DEFAULT_SETTINGS))
-check("Scans" not in metrics and all(metrics.get(lbl) == k for k, lbl in sa.COLUMN_DEFS if k != "scans"),
+check("Scans" not in metrics and all(metrics.get(lbl) == k for k, lbl in sa.COLUMN_DEFS if k not in sa.DISPLAY_ONLY_KEYS),
       "X3: every new column but Scans is filterable; Scans (a list of names) is display-only")
 check(filters.CATEGORICAL_METRICS["curr_mgmt"] == ["Bullish", "Optimistic", "Neutral", "Cautious", "Bearish", "Poor"]
       and filters.CATEGORICAL_METRICS["prev_mgmt"] == filters.CATEGORICAL_METRICS["curr_mgmt"]

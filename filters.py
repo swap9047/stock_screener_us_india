@@ -49,6 +49,7 @@ import re
 
 from stage_analysis import CATEGORICAL_FIELDS as STAGE_CATEGORICAL_METRICS
 from stage_analysis import stage_code
+from stage_analysis import EXTRA_TEXT_KEYS as STAGE_EXTRA_TEXT_METRICS
 from ticker_notes import FLAG_CHOICES
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -189,7 +190,9 @@ def leaf_metrics(cond):
 # builder offers it and the condition quietly never matches -- not a crash.
 TEXT_METRICS = (
     {k for k in CATEGORICAL_METRICS if k not in ("tech_uptrend", "interested")}
-    | {"net_volume_10d_dir", "note", "index_name", "company_name", "data_end", "reported_qtr"}
+    | {"net_volume_10d_dir", "note", "thesis", "index_name", "company_name", "data_end", "reported_qtr"}
+    # The combined Stage export's free-text columns (2026-12-19: Sector, Industry, PEAD Drift, Result Date ...).
+    | set(STAGE_EXTRA_TEXT_METRICS)
 )
 
 
