@@ -209,7 +209,11 @@ DEFAULT_VISIBLE_KEYS = ("stage", "stage_mom", "cheat_entry", "pead", "stage_vol"
 # Strength Scans (2026-11-29) is not in the export: it is how many of the row's scans are in the owner's strength
 # group (conviction.strength_scan_count), attached by stock_data.apply_view_fields_to_rows, not by apply_stage_to_rows.
 DERIVED_KEYS = ("strength_scans",)
-DEFAULT_HIDDEN_LABELS = {label for key, label in COLUMN_DEFS if key not in DEFAULT_VISIBLE_KEYS}
+# Hidden by default (owner, 2026-12-20; column_layout.py lays out the rest): the six columns another column already
+# shows -- Wrap Net's hover splits it into Bullish / Bearish, a list cell shows its "+N" count, the Stage cell carries
+# the Stage 2 run's weeks and its hover the start. Until 2026-12-20 every TheWrap column started hidden.
+DEFAULT_HIDDEN_LABELS = {"Wrap Bullish", "Wrap Bearish", "Wrap Extra Count", "Wrap Warning Count", "S2 Weeks",
+                         "S2 Start"}
 # The columns added after Stage Vol on 2026-11-29, in display order (a saved column layout gets them once).
 EXPORT_COLUMN_KEYS = ("scans", "scan_count", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt")
 # The columns added after Prev Mgmt on 2026-12-09, in display order (a saved column layout gets them once).

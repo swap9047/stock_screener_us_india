@@ -201,9 +201,8 @@ ti = keys.index("target_upside")
 check(keys[ti + 1:ti + 3] == ["wrap_scans", "wrap_match_count"] and dict(sa.COLUMN_DEFS)["wrap_scans"] == "Wrap Scans"
       and dict(sa.COLUMN_DEFS)["wrap_match_count"] == "Wrap Match Count",
       "W5: the two columns follow Target Upside %")
-check({"Wrap Scans", "Wrap Match Count"} <= sa.DEFAULT_HIDDEN_LABELS and {"wrap_scans", "wrap_match_count"} <= set(sa.ROW_FIELDS)
-      and not {"wrap_scans", "wrap_match_count"} & set(sa.DEFAULT_VISIBLE_KEYS),
-      "W5: both stored per ticker, hidden by default (owner, 2026-12-19: visibility and order are decided later)")
+check(not {"Wrap Scans", "Wrap Match Count"} & sa.DEFAULT_HIDDEN_LABELS and {"wrap_scans", "wrap_match_count"} <= set(sa.ROW_FIELDS),
+      "W5: both stored per ticker and shown (owner, 2026-12-20: the agreed layout, column_layout.py)")
 check(metrics.get("Wrap Match Count") == "wrap_match_count" and "Wrap Scans" not in metrics
       and "wrap_match_count" not in filters.CATEGORICAL_METRICS and "wrap_match_count" not in filters.TEXT_METRICS,
       "W5: Wrap Match Count is a numeric filter / alert metric; Wrap Scans is display-only")
@@ -347,19 +346,19 @@ def col_index(cols, label):
     return next(n for n, h in enumerate(cols) if h == label or h.startswith(label + " "))
 
 
-# Hidden by default: a fresh layout does not show them, and nothing adds them to a saved one.
+# A fresh layout gets the owner's (column_layout.py, 2026-12-20): Wrap Match Count then Wrap Scans in the scans group.
 at = render()
 if run(at, "fresh render"):
     cols = headers(first_table(at))
-    check(not any(c.startswith(("Wrap Scans", "Wrap Match Count")) for c in cols),
-          "W6: a fresh layout leaves both hidden (visibility is the owner's to decide)")
+    wm = col_index(cols, "Wrap Match Count")
+    check(cols[wm + 1].startswith("Wrap Scans"), f"W6: a fresh layout shows Wrap Match Count then Wrap Scans ({cols[wm:wm + 2]})")
     menu = at.selectbox(key="qf_col_wl1").options
     check(all(f"Wrap scan: {n}" in menu for n in SCANS) and "Wrap Match Count" in menu,
           "W6: the Filters menu offers every Wrap scan (Scan Gamma, matched by none, included) and the count, shown or not")
 
 # A layout that places them after Target Upside %.
 placed = ["company_name", "stage", "stage_vol", "target_upside", "wrap_scans", "wrap_match_count", "pct_change_1d"]
-json.dump({"order": placed, "stage_columns_added": True, "stage_vol_added": True, "stage_export_columns_added": True,
+json.dump({"layout_121926_applied": True, "order": placed, "stage_columns_added": True, "stage_vol_added": True, "stage_export_columns_added": True,
            "analyst_target_columns_added": True}, open("column_prefs.json", "w"))
 at = render()
 if run(at, "placed render"):
@@ -392,7 +391,7 @@ if run(at, "count filter"):
 
 old_order = ["company_name", "stage", "stage_vol", "scans", "scan_count", "prev_mgmt", "target_avg", "target_upside",
              "pct_change_1d"]
-json.dump({"order": old_order, "stage_columns_added": True, "stage_vol_added": True, "stage_export_columns_added": True,
+json.dump({"layout_121926_applied": True, "order": old_order, "stage_columns_added": True, "stage_vol_added": True, "stage_export_columns_added": True,
            "analyst_target_columns_added": True}, open("column_prefs.json", "w"))
 at = render()
 if run(at, "old layout render"):

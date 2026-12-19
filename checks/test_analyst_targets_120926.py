@@ -329,6 +329,9 @@ def _price(v):
     return f"{v:,.2f}" if abs(v) < 100 else f"{v:,.1f}" if abs(v) < 1000 else f"{v:,.0f}"
 
 
+# The owner's layout (column_layout.py, 2026-12-20) is applied once to any saved layout; marked as applied here so
+# these renders test this check's own one-time placement (checks/test_column_layout_122026.py tests the layout).
+json.dump({"layout_121926_applied": True}, open("column_prefs.json", "w"))
 at = render()
 if run(at, "fresh render"):
     html = first_table(at)
@@ -350,7 +353,7 @@ if run(at, "fresh render"):
 # a layout saved before the six existed (it already has the Stage columns, Stage Vol and the 2026-11-29 export columns)
 old_order = ["company_name", "fundamentals", "stage", "stage_mom", "cheat_entry", "pead", "stage_vol", "scans", "scan_count",
              "curr_result", "curr_mgmt", "prev_result", "prev_mgmt", "pct_change_1d"]
-json.dump({"order": old_order, "stage_columns_added": True, "stage_vol_added": True, "stage_export_columns_added": True},
+json.dump({"layout_121926_applied": True, "order": old_order, "stage_columns_added": True, "stage_vol_added": True, "stage_export_columns_added": True},
           open("column_prefs.json", "w"))
 at = render()
 if run(at, "old layout render"):

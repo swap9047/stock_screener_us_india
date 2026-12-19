@@ -161,6 +161,7 @@ from stage_analysis import (
     EXPORT_COLUMN_KEYS, TARGET_COLUMN_KEYS, wrap_scan_names,
     DEFAULT_HIDDEN_LABELS as STAGE_HIDDEN_LABELS,
 )
+from column_layout import reorder as reorder_columns, LAYOUT_FLAG
 from conviction import (
     normalize_groups as normalize_scan_groups, SCAN_GROUP_KEYS, SCAN_GROUP_LABELS, grouped_scans, conviction_hover,
 )
@@ -751,6 +752,19 @@ def wrap_list_cell(row, key):
                         + "\n".join(f"• {n}" for n in names), nowrap=True)
 
 
+def wrap_net_cell(row):
+    """Wrap Net (owner, 2026-12-20): the signed net count, its Bullish / Bearish split on hover (the two count columns
+    are hidden since, column_layout.REPEAT_HIDDEN_LABELS). No Wrap data shows a dash."""
+    net = row.get("wrap_net")
+    if net is None:
+        return "—"
+    bull, bear = row.get("wrap_bullish"), row.get("wrap_bearish")
+    tip = (f"Bullish signals: {bull if bull is not None else '—'}\n"
+           f"Bearish signals: {bear if bear is not None else '—'}\n"
+           f"Net (bullish minus bearish): {net:+d}")
+    return with_tooltip(f"{net:+d}", tip, nowrap=True)
+
+
 def style_row(row, ema_labels):
     styles = [""] * len(row)
     # If there are duplicate 'Last' columns, row["Last"] might be a Series.
@@ -1257,7 +1271,7 @@ DIST_PCT_COLS = ["26WH Distance", "52WH Distance", "Overhead Supply", "5Y High D
 ONE_DECIMAL_COLS = ["Wrap RS Rank"]
 # A count of trading days, not a price or a ratio -- whole numbers only.
 COUNT_COLS = ["Breakout Window", "52W High Age", "S2 Weeks", "Scan Count", "Strength Scans", "Analysts",
-              "Wrap Match Count", "Wrap Extra Count", "Wrap Warning Count", "Wrap Bullish", "Wrap Bearish", "Wrap Net",
+              "Wrap Match Count", "Wrap Extra Count", "Wrap Warning Count", "Wrap Bullish", "Wrap Bearish",
               "Days Flagged"]
 # Stored as a raw ratio (e.g. 0.85), unlike PCT_COLS' ROE %/ROCE % which are
 # pre-multiplied by 100 at computation time (stock_data.py) -- formatted here
@@ -3525,6 +3539,15 @@ def render_shared_column_picker(labels, active_market=None, active_market_label=
             _prefs_now["conviction_added"] = True
             atomic_write_json(COLUMN_PREFS_FILE, _prefs_now)
 
+        # The owner's layout (2026-12-20, column_layout.py): the verdict and Stage columns first, then the agreed
+        # groups, six repeat columns hidden. Applied ONCE and recorded, like the placements above, so a column moved
+        # or hidden afterwards stays put. Runs last, so the one-time placements above cannot undo it.
+        if not _prefs_now.get(LAYOUT_FLAG):
+            st.session_state[SHARED_ORDER_KEY] = reorder_columns(st.session_state[SHARED_ORDER_KEY], key_by_label)
+            _prefs_now["order"] = st.session_state[SHARED_ORDER_KEY]
+            _prefs_now[LAYOUT_FLAG] = True
+            atomic_write_json(COLUMN_PREFS_FILE, _prefs_now)
+
         with st.sidebar.expander("Columns to show / reorder", expanded=False):
             st.caption(
                 "Applies to both the US and India tables. Ticker and Last always show first. "
@@ -5492,6 +5515,7 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
         raw_df["scans"] = [scans_cell(r, _scan_groups_now) for r in filtered]
         for _list_key in WRAP_LIST_CELLS:
             raw_df[_list_key] = [wrap_list_cell(r, _list_key) for r in filtered]
+        raw_df["wrap_net"] = [wrap_net_cell(r) for r in filtered]
         # Conviction (conviction.py): the grade, with what made it on hover.
         # The hover names Sentiment's own parts under its line (conviction_hover).
         raw_df["conviction"] = [

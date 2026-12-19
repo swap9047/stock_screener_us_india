@@ -147,13 +147,14 @@ def column_definitions(settings, labels):
         ),
         "Expert Take": (
             "ACCUMULATE, HOLD or CAUTION, decided live from Stage Analysis and the TA Rules flowchart; first match "
-            "wins. No Stage: Pending. S1 with Stage Mom Strong/Recovering ↑: an early Accumulate (TA not counted). "
+            "wins. No Stage: Pending. S1 with Stage Mom Accelerating or Recovering: an early Accumulate (TA not counted). "
             "TA Exit (under the 40W EMA, or a broken support) or Be Cautious (under the 20W): Caution. S2: Accumulate "
-            "on a Bullish Signal, or on Maintain/Add with the price within 3% of the 10W EMA (the buy zone); Hold "
-            "when further above it (extended: wait for a pullback) or under it, and on Momentum Fading or "
+            "on a Bullish Signal, or on Maintain/Add with the price within 3% of the 10W EMA (the buy zone) unless "
+            "Stage Mom is Losing momentum or Declining (then Hold); Hold when further above it (extended: wait for a pullback) or under it, and on Momentum Fading or "
             "Wait/Watch. S1: Accumulate on a Bullish Signal (base breakout), else Hold. S3: Hold (topping: don't "
             "add). S4: Hold on Maintain/Add or a Bullish Signal (an early turn), else Caution. Sentiment, Trend, "
-            "Tech Uptrend, Conviction, CE and PEAD are shown as context, not counted. The nightly AI explains it and writes a "
+            "Tech Uptrend, Conviction, CE, PEAD, the Stage 2 run and the export's RS rank are shown as context, not counted; "
+            "the export's warnings (a guidance cut, a distribution warning...) are an FYI line. The nightly AI explains it and writes a "
             f"trade plan, and reads the last {EXPERT_NEWS_WINDOW_DAYS} days of material news: a dated negative "
             "event (fraud, a regulator's action, a lost contract, dilution...) is shown as an FYI, marked ⚑, and "
             "never changes the verdict. "
@@ -308,7 +309,7 @@ def column_definitions(settings, labels):
         "Wrap Warning Count": "How many warnings the stock has (0 = none).",
         "Wrap Bullish": "How many of the TheWrap indicator's bullish signals the stock shows.",
         "Wrap Bearish": "How many of its bearish signals the stock shows.",
-        "Wrap Net": "Bullish minus bearish signals.",
+        "Wrap Net": "Bullish minus bearish signals. Hover a cell for the two counts.",
         "S2 Status": (
             "The Stage 2 run, from the TheWrap export: Continues trend, Resumed, Re-entry or Removed (the run ended). "
             "Blank = not in a Stage 2 run. Context in Expert Take's hover, not counted."
