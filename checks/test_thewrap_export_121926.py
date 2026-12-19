@@ -147,9 +147,8 @@ nums = ["wrap_rs_rank", "wrap_net", "wrap_s2_return", "wrap_delivery_pct", "wrap
         "wrap_warning_count", "stage_weeks"]
 check(all(k in metrics.values() for k in nums) and not set(nums) & (filters.TEXT_METRICS | set(filters.CATEGORICAL_METRICS)),
       "E4: the counts, ranks and percentages are numeric filters")
-new_labels = {lbl for _k, lbl in sa.COLUMN_DEFS[18:]}
-check(new_labels == sa.DEFAULT_HIDDEN_LABELS and len(new_labels) >= 20,
-      f"E4: every column after Target Upside % is hidden by default ({len(new_labels)})")
+check(sa.DEFAULT_HIDDEN_LABELS == {"Wrap Bullish", "Wrap Bearish", "Wrap Extra Count", "Wrap Warning Count", "S2 Weeks", "S2 Start"} and sa.DEFAULT_HIDDEN_LABELS <= {lbl for _k, lbl in sa.COLUMN_DEFS},
+      "E4: only the six columns another column shows are hidden by default (owner, 2026-12-20)")
 
 # --- E5 colours -------------------------------------------------------------------------------------------------
 src = (REPO / "app.py").read_text()

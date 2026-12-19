@@ -280,6 +280,9 @@ def render():
     return at
 
 
+# The owner's layout (column_layout.py, 2026-12-20) is applied once to any saved layout; marked as applied here so
+# these renders test this check's own one-time placement (checks/test_column_layout_122026.py tests the layout).
+json.dump({"layout_121926_applied": True}, open("column_prefs.json", "w"))
 at = render()
 check(not at.exception, f"C5: the app renders ({[str(e.value)[:200] for e in at.exception]})")
 html = next((b.value for b in at.markdown if "<table" in b.value), "")
@@ -329,7 +332,7 @@ sc_cell = cell("ACME.NS", i_sc - 1).replace("&#10;", "\n") if i_sc else ""
 check("Strength: Scan A, Scan B" in sc_cell, f"C5: the Scans hover is grouped ({sc_cell[:200]})")
 
 old_order = ["company_name", "expert_take", "trend", "scans", "scan_count", "pct_change_1d"]
-json.dump({"order": old_order, "stage_columns_added": True, "stage_vol_added": True,
+json.dump({"layout_121926_applied": True, "order": old_order, "stage_columns_added": True, "stage_vol_added": True,
            "stage_export_columns_added": True}, open("column_prefs.json", "w"))
 at = render()
 order = json.load(open("column_prefs.json"))["order"]

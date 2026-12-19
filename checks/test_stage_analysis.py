@@ -243,7 +243,7 @@ check(any(isinstance(n, ast.Starred) and getattr(n.value, "id", "") == "STAGE_CO
 check(sa.DEFAULT_VISIBLE_KEYS == ("stage", "stage_mom", "cheat_entry", "pead", "stage_vol", "scans", "scan_count",
                                   "strength_scans", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt",
                                   "target_avg", "target_median", "target_min", "target_max", "analysts", "target_upside")
-      and sa.DEFAULT_HIDDEN_LABELS == {l for k, l in sa.COLUMN_DEFS[18:]} and "S2 Weeks" in sa.DEFAULT_HIDDEN_LABELS
+      and sa.DEFAULT_HIDDEN_LABELS == {"Wrap Bullish", "Wrap Bearish", "Wrap Extra Count", "Wrap Warning Count", "S2 Weeks", "S2 Start"}
       and [k for k, _l in sa.COLUMN_DEFS[:18]] == list(sa.DEFAULT_VISIBLE_KEYS)
       and list(sa.EXPORT_COLUMN_KEYS) == [k for k, _l in sa.COLUMN_DEFS[5:12] if k not in sa.DERIVED_KEYS]
       and sa.DERIVED_KEYS == ("strength_scans",) and "strength_scans" not in sa.ROW_FIELDS,
