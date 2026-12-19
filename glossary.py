@@ -8,6 +8,8 @@ row and the settings: no Streamlit, no data files. app.py imports everything her
 names it always had.
 """
 
+from stage_analysis import EXPORT_EXTRA_SPEC
+
 
 def ema_col_labels(settings):
     """Column-header labels for the 6 SMA slots, reflecting the currently
@@ -166,6 +168,10 @@ def column_definitions(settings, labels):
             "job. \"No\" means neither was found: the verdict is the columns' alone."
         ),
         "10/30 W Golden Cross (weeks ago)": "Weeks since the 10-week EMA crossed above the 30-week EMA. Lower numbers mean a more recent bullish cross.",
+        "Thesis": ("Your investment thesis for this ticker (why you own or watch it), written in the sidebar's "
+                   "'Ticker Notes' panel; blank until you write one. Unlike Notes and Flag it is shared with Claude "
+                   "chat and the research library, so a question about the stock can weigh it. Hover/tap a truncated "
+                   "thesis to see the full text."),
         "Notes": "Your free-text note for this ticker, set via the sidebar 'Ticker Notes' panel. Hover/tap a truncated note to see the full text.",
         "Interested": "Whether you ticked this ticker as Interested in the watchlist editor.",
         "Sentiment": (
@@ -286,6 +292,10 @@ def column_definitions(settings, labels):
             "weekly uploads; the export's own figure (as of its Close) stands in only for a stock with no close "
             "of its own. Blank when there is no target. Context, not a signal the screener counts anywhere."
         ),
+        # The combined export's extra columns (2026-12-19), each the spec's own text plus where it comes from.
+        **{label: f"{desc} From the Stage Analysis upload (the combined export's {column!r} column), taken as exported; "
+                  "blank when the upload had none for the stock."
+           for _field, label, column, _kind, _vocab, _unit, desc in EXPORT_EXTRA_SPEC},
         "Prev Stage": "The stage before the current one, from the same upload as Stage.",
         "Stage Conf": (
             "How well-formed the current stage is (the indicator's confidence rating): New (recently identified, just "

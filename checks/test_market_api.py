@@ -119,9 +119,11 @@ check(set(picked) == {"price", "valuation"} and picked["price"] == {"last_close"
 check(set(ma.select_groups(rec, [])) == {"price", "momentum", "valuation", "trend", "explain", "ai_views"},
       "no groups asked means every group that has values")
 check("ai_views" not in ma.select_groups(dict(rec, ai={}), ["ai_views", "price"]), "no write-ups, no ai_views group")
-check(ma.with_companions(["price", "trend", "valuation"]) == ["price", "trend", "stage", "valuation"]
-      and ma.with_companions(["stage", "trend"]) == ["stage", "trend"] and ma.with_companions(["price"]) == ["price"],
-      "trend brings stage, right after it and only once; nothing else changes")
+# The owner's thesis (2026-12-19) comes along with trend and with stage.
+check(ma.with_companions(["price", "trend", "valuation"]) == ["price", "trend", "stage", "thesis", "valuation"]
+      and ma.with_companions(["stage", "trend"]) == ["stage", "thesis", "trend"]
+      and ma.with_companions(["price"]) == ["price"],
+      "trend brings stage and the thesis, right after it and only once; nothing else changes")
 _staged = dict(rec, metrics=dict(rec["metrics"], stage="S2 Advancing", pead="Mod"))
 check(ma.select_groups(_staged, ["trend"]).get("stage") == {"stage": "S2 Advancing", "pead": "Mod"}
       and "stage" not in ma.select_groups(_staged, ["price"]) and "stage" not in ma.select_groups(rec, ["trend"]),

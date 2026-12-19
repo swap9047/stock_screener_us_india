@@ -205,7 +205,7 @@ if run(at, "old layout render"):
     at2 = render()
     if run(at2, "render after hiding PEAD"):
         check("pead" not in json.load(open("column_prefs.json"))["order"]
-              and not any(c.startswith("PEAD") for c in headers(first_table(at2))),
+              and not any(c.startswith("PEAD") and not c.startswith("PEAD Drift") for c in headers(first_table(at2))),
               "R3: a column hidden on purpose is not put back on the next run")
 
 shutil.rmtree(APP, ignore_errors=True)
