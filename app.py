@@ -158,7 +158,7 @@ from stage_analysis import (
     load_stage_analysis, save_stage_analysis, parse_stage_csv, stage_label, match_to_universe, merge_upload,
     upload_status as stage_upload_status, late_upload_notice as stage_late_notice,
     STAGE_ANALYSIS_FILE, COLUMN_DEFS as STAGE_COLUMN_DEFS, DEFAULT_VISIBLE_KEYS as STAGE_VISIBLE_KEYS,
-    EXPORT_COLUMN_KEYS, TARGET_COLUMN_KEYS, EXTRA_COLUMN_KEYS, EXTRA_LIST_KEYS, EXPORT_EXTRA_SPEC,
+    EXPORT_COLUMN_KEYS, TARGET_COLUMN_KEYS, EXTRA_COLUMN_KEYS, EXTRA_LIST_KEYS, EXPORT_EXTRA_SPEC, shown_rs_weekly,
     DEFAULT_HIDDEN_LABELS as STAGE_HIDDEN_LABELS,
 )
 from conviction import (
@@ -5161,6 +5161,9 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
             return str(weeks)
 
         raw_df = pd.DataFrame(filtered)
+        # RS-W shows the export's weekly RS where the upload has one (owner, 2026-12-19: keep the export's version of a
+        # duplicate); filters, sort, Trend and alerts above used the row's own rs_weekly, which is left unchanged.
+        raw_df["rs_weekly"] = [shown_rs_weekly(r) for r in filtered]
         raw_df["vstop_change"] = [vstop_change_str(r) for r in filtered]
         # Trend / Vol Trend / Tech Uptrend cells carry a hover tooltip
         # (native <span title=...>, see with_tooltip's docstring for why)
@@ -5490,7 +5493,7 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
         # long this one has run and the upload date. A ticker no upload covers shows a
         # dash (a missing value, not a stage called None).
         raw_df["stage"] = [with_tooltip(stage_label(r), stage_tooltip(r), nowrap=True) for r in filtered]
-        for _stage_key in ("stage_mom", "cheat_entry", "pead", "stage_vol", "stage_prev", "stage_conf",
+        for _stage_key in ("stage_mom", "stage_vol", "stage_prev", "stage_conf",
                            "curr_result", "curr_mgmt", "prev_result", "prev_mgmt"):
             raw_df[_stage_key] = [r.get(_stage_key) or "—" for r in filtered]
         _scan_groups_now = settings.get("scan_groups")

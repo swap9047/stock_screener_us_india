@@ -164,15 +164,21 @@ check(json.loads(json.dumps(a)) == a, "E1: the record is plain JSON")
 keys = [k for k, _l in sa.COLUMN_DEFS]
 labels = dict(sa.COLUMN_DEFS)
 i = keys.index("target_upside")
-check(keys[i + 1:i + 1 + len(sa.EXTRA_KEYS)] == list(sa.EXTRA_KEYS)
-      and all(k in sa.DEFAULT_VISIBLE_KEYS and k in sa.ROW_FIELDS for k in sa.EXTRA_KEYS),
+check(keys[i + 1:i + 1 + len(sa.SHOWN_EXTRA_KEYS)] == list(sa.SHOWN_EXTRA_KEYS)
+      and all(k in sa.DEFAULT_VISIBLE_KEYS for k in sa.SHOWN_EXTRA_KEYS) and all(k in sa.ROW_FIELDS for k in sa.EXTRA_KEYS),
       "E2: the extras follow Target Upside %, are stored with the upload and show by default (owner: all shown)")
+# Duplicates (owner, 2026-12-19): the export's version kept, the screener's own copy dropped -- the export's RS is what
+# RS-W shows, CE / PEAD have no column (Wrap Cheat Entry and PEAD Drift do); all three are still stored.
+check(sa.REPLACED_KEYS == ("export_rs", "cheat_entry", "pead")
+      and not any(k in keys for k in sa.REPLACED_KEYS) and all(k in sa.ROW_FIELDS for k in sa.REPLACED_KEYS),
+      "E2: the replaced duplicates are stored, not shown")
 check(len(set(labels.values())) == len(labels), "E2: every Stage column label is unique")
 st_ = dict(sd.DEFAULT_SETTINGS)
 defs = glossary.column_definitions(st_, glossary.ema_col_labels(st_))
-check(all(len(defs.get(labels[k], "")) > 40 for k in sa.EXTRA_KEYS), "E2: every extra column has glossary text")
+check(all(len(defs.get(labels[k], "")) > 40 for k in sa.SHOWN_EXTRA_KEYS), "E2: every extra column has glossary text")
 metrics = sd.get_filterable_metrics(st_)
-check(all(metrics.get(labels[k]) == k for k in sa.EXTRA_KEYS if k not in sa.EXTRA_LIST_KEYS)
+check(all(metrics.get(labels[k]) == k for k in sa.SHOWN_EXTRA_KEYS if k not in sa.EXTRA_LIST_KEYS)
+      and not any(v in sa.REPLACED_KEYS for v in metrics.values())
       and not any(labels[k] in metrics for k in sa.EXTRA_LIST_KEYS),
       "E2: every extra is filterable but the three lists (Wrap Scans, Extra Scans, Warnings), display-only like Scans")
 check(filters.CATEGORICAL_METRICS.get("wrap_stage") == ["S1", "S2", "S3", "S4"]
@@ -189,10 +195,11 @@ check(pick([{"metric_a": "wrap_rs_rank", "operator": ">=", "compare_type": "valu
       and pick([{"metric_a": "wrap_new_stage2", "operator": "in", "compare_type": "value", "value": ["Yes"]}]) == ["ACME"]
       and pick([{"metric_a": "beta", "operator": "<", "compare_type": "value", "value": "1"}]) == ["BIG"],
       "E2: a filter (and so an alert rule) reads a rank, the wrap stage, a tick and Beta")
-check(all(labels[k].endswith("(Export)") for k in ("export_rs", "export_fast", "wrap_price", "wrap_mktcap",
-                                                    "wrap_return_1m", "wrap_return_3m"))
+check(all(labels[k].endswith("(Export)") for k in ("wrap_price", "wrap_mktcap", "wrap_return_1m", "wrap_return_3m"))
+      and [labels[k] for k in ("export_fast", "export_med", "export_slow")] == ["Fast %", "Med %", "Slow %"]
       and not any(k in sa.ROW_FIELDS for k in ("last_close", "rs_weekly", "market_cap")),
-      "E2: the screener's own Last, RS-W and market cap are untouched; the export's copies say (Export)")
+      "E2: the screener's own Last and market cap are kept (owner), the export's copies say (Export); Fast / Med / Slow % "
+      "are the EMA-distance columns now")
 
 # --- E3 published to Claude chat and the research library ----------------------------------------------
 import market_api  # noqa: E402
@@ -202,27 +209,27 @@ import publish_market  # noqa: E402
 stage_cat = [c for c in market_api.catalog(st_) if c["group"] == "stage"]
 by_field = {c["field"]: c for c in stage_cat}
 check(all(k in by_field and by_field[k]["label"] == labels[k] and by_field[k]["description"] == defs[labels[k]]
-          for k in sa.EXTRA_KEYS),
+          for k in sa.SHOWN_EXTRA_KEYS) and not any(k in by_field for k in sa.REPLACED_KEYS),
       "E3: the stage group carries every extra under the dashboard's label and glossary text (owner: all in stage)")
-check(all(k in market_lookup.STAGE_FIELDS for k in sa.EXTRA_KEYS), "E3: a live recompute keeps the stored extras")
+check(all(k in market_lookup.STAGE_FIELDS for k in sa.SHOWN_EXTRA_KEYS), "E3: a live recompute keeps the stored extras")
 snap = {"generated_at": "2026-12-19T05:00:00+00:00", "per_market": {"wl1": [
     {"ticker": "ACME.NS", "company_name": "Acme", "last_close": 40.0},
     {"ticker": "QUX", "company_name": "Qux", "last_close": 7.0}]}}
 back = {"meta": {}, "tickers": {"ACME.NS": {**a, "uploaded": "2026-12-19"}}}
 recs = {r["ticker"]: r for r in publish_market.screener_records(snap, {}, {}, st_, stage=back)}
 am, qm = recs["ACME.NS"]["metrics"], recs["QUX"]["metrics"]
-check(am["wrap_rs_rank"] == 71.7 and am["export_rs"] == 1.0 and am["wrap_sector"] == "FMCG"
+check(am["wrap_rs_rank"] == 71.7 and "export_rs" not in am and am["rs_weekly"] == 1.0 and am["wrap_sector"] == "FMCG"
       and am["wrap_combined_scans"] == ["New Stage 2", "Quiet accumulation"] and am["wrap_new_stage2"] == "Yes",
-      "E3: the screener publish takes the extras from stage_analysis.json")
+      "E3: the screener publish takes the extras from stage_analysis.json; rs_weekly is the export's RS")
 check(am.get("last_close") == 40.0 and am["wrap_price"] == 41.53,
       "E3: ...and the screener's own close stays beside the export's price")
-check(all(qm.get(k) is None for k in sa.EXTRA_KEYS), "E3: a stock no upload covers publishes none")
+check(all(qm.get(k) is None for k in sa.EXTRA_KEYS), "E3: a stock no upload covers publishes none (it has no EMAs here)")
 check(json.loads(json.dumps(recs["ACME.NS"])) == recs["ACME.NS"], "E3: the record is plain JSON")
 sel = market_api.select_groups(recs["ACME.NS"], ["trend"])
 check(sel.get("stage", {}).get("wrap_rs_rank") == 71.7 and sel["stage"].get("beta") == 1.11,
       "E3: asking for trend brings the stage group, the extras included (what get_market_metrics returns)")
 mcp_src = (REPO / "api" / "mcp.py").read_text()
-check(all(w in mcp_src for w in ("RS (Export)", "Beta", "Wrap Scans", "RS Rank", "warnings", "sector")),
+check(all(w in mcp_src for w in ("RS-W shows", "Beta", "Wrap Scans", "RS Rank", "warnings", "sector")),
       "E3: api/mcp.py's group help and tool text name the extras, so a client knows to ask the stage group")
 
 # --- E4 the rendered table -------------------------------------------------------------------------------
@@ -296,6 +303,7 @@ from streamlit.testing.v1 import AppTest  # noqa: E402
 
 breadth_charts.is_mobile = lambda ua: False
 LABELS = [lbl for k, lbl in sa2.COLUMN_DEFS if k in sa2.EXTRA_KEYS]
+GAP_LABELS = ["Fast %", "Med %", "Slow %"]
 
 
 def render():
@@ -331,7 +339,7 @@ def shown(cell):
 
 
 def label_of(h):
-    return next((lbl for lbl in sorted(LABELS + ["PEAD", "CE"], key=len, reverse=True)
+    return next((lbl for lbl in sorted(LABELS + ["PEAD", "CE", "RS-W"], key=len, reverse=True)
                  if h == lbl or h.startswith(lbl + " ")), h)
 
 
@@ -342,16 +350,27 @@ if run(at, "fresh render"):
     tu = next(n for n, h in enumerate(cols) if h.startswith("Target Upside %"))
     check(cols[tu + 1:tu + 1 + len(LABELS)] == LABELS, "E4: the extras follow Target Upside %, in the export's order")
     cell = lambda t, lbl: shown(row_cells(html, t)[cols.index(lbl)])
-    check(cell("ACME", "RS (Export)") == "+1.0%" and cell("ACME", "Fast % (Export)") == "-2.7%"
-          and cell("ACME", "Slow % (Export)") == "—", "E4: signed percents, a blank a dash")
+    check(cell("ACME", "Fast %") == "-2.7%", "E4: signed percents")
+    # The export left ACME's Slow % blank and covers QUX not at all: the screener's own weekly EMA distance stands in
+    # (40W EMA / close - 1, worked out here independently from the snapshot row).
+    _snap_rows = {r["ticker"]: r for rs_ in _per_market.values() for r in rs_}
+    _gap = lambda t, ema: f"{(_snap_rows[t][ema] / _snap_rows[t]['last_close'] - 1) * 100:+.1f}%"
+    check(cell("ACME", "Slow %") == _gap("ACME", "ema40") and cell("QUX", "Fast %") == _gap("QUX", "ema10"),
+          f"E4: a blank Fast / Med / Slow % falls back to the screener's EMA distance ({cell('ACME', 'Slow %')}, {cell('QUX', 'Fast %')})")
+    check(float(cell("ACME", "RS-W")) == 1.0,
+          f"E4: RS-W shows the export's RS ({cell('ACME', 'RS-W')})")
+    check(abs(float(cell("QUX", "RS-W")) - _snap_rows["QUX"]["rs_weekly"]) < 0.051,
+          f"E4: ...and the screener's own RS-W where the upload has none ({cell('QUX', 'RS-W')})")
     check(cell("ACME", "Wrap Match Count") == "2" and cell("ACME", "Wrap Net") == "11"
           and cell("ACME", "Delivery %") == "63.6%" and cell("ACME", "Beta") == "1.11",
           "E4: counts are whole numbers, delivery an unsigned percent, Beta 2 decimals")
     check(cell("ACME", "Wrap Scans") == "New Stage 2, Quiet accumulation" and cell("ACME", "New Stage 2") == "Yes"
           and cell("ACME", "Sector") == "FMCG" and cell("ACME", "Wrap Stage") == "S2",
           "E4: a list is joined, a tick reads Yes, words as stored")
-    check(cell("ACME", "PEAD") == "Strong" and cell("ACME", "CE") == "Yes", "E4: CE / PEAD filled from the wrap-up show")
-    check(all(cell("QUX", lbl) == "—" for lbl in LABELS), "E4: a stock no upload covers shows dashes, not None or nan")
+    check("PEAD" not in cols and "CE" not in cols and cell("ACME", "PEAD Drift") == "Strong positive"
+          and cell("ACME", "Wrap Cheat Entry") == "Yes", "E4: no CE / PEAD columns; the wrap-up's show")
+    check(all(cell("QUX", lbl) == "—" for lbl in LABELS if lbl not in GAP_LABELS),
+          "E4: a stock no upload covers shows dashes, not None or nan")
     check(json.load(open("column_prefs.json")).get("export_extra_columns_added") is True,
           "E4: a fresh install records that the extras are placed")
 
@@ -366,8 +385,8 @@ if run(at, "old layout render"):
     saved = json.load(open("column_prefs.json"))
     order = saved["order"]
     t = order.index("target_upside")
-    check(order[t + 1:t + 1 + len(sa2.EXTRA_KEYS)] == list(sa2.EXTRA_KEYS)
-          and [k for k in order if k in old_order] == old_order,
+    check(order[t + 1:t + 1 + len(sa2.SHOWN_EXTRA_KEYS)] == list(sa2.SHOWN_EXTRA_KEYS)
+          and [k for k in order if k in old_order] == [k for k in old_order if k != "pead"],
           f"E4: an old layout gets the extras once, right after Target Upside %, and nothing else moves ({[k for k in order if k not in sa2.EXTRA_KEYS]})")
     check(saved.get("export_extra_columns_added") is True, "E4: ...and the placement is recorded")
     picker = next(m for m in at.sidebar.multiselect if m.label == "Columns to show")

@@ -255,11 +255,11 @@ kept = ml.keep_previous(rec, {"ticker": "LOSS.NS", "company_name": "Loss Co", "m
 check(kept == ["roce"] and "trailing_pe" not in rec["metrics"] and rec["metrics"]["roce"] == 7.0,
       "details fine: a blank P/E is Yahoo's answer (a loss-making year) and stays blank; a blank statement figure is kept")
 check(ml.keep_previous({"ticker": "N", "company_name": "N", "metrics": {}}, None, True) == [], "nothing stored: nothing kept")
-_live = {"ticker": "ZED.NS", "company_name": "Zed Ltd", "metrics": {"last_close": 10.0, "stage": None, "pead": None}}
+_live = {"ticker": "ZED.NS", "company_name": "Zed Ltd", "metrics": {"last_close": 10.0, "stage": None, "wrap_pead_drift": None}}
 _kept = ml.keep_previous(_live, {"ticker": "ZED.NS", "company_name": "Zed Ltd",
-                                 "metrics": {"stage": "S2 Advancing", "pead": "Mod", "stage_uploaded": "2026-10-25"}}, False)
+                                 "metrics": {"stage": "S2 Advancing", "wrap_pead_drift": "Moderate", "stage_uploaded": "2026-10-25"}}, False)
 check(_live["metrics"]["stage"] == "S2 Advancing" and _live["metrics"]["stage_uploaded"] == "2026-10-25"
-      and {"stage", "pead", "stage_uploaded"} <= set(_kept),
+      and {"stage", "wrap_pead_drift", "stage_uploaded"} <= set(_kept),
       "a live recompute keeps the stored Stage Analysis fields (only the weekly upload has them)")
 _mc = {"ticker": "ZED.NS", "company_name": "ZED.NS", "metrics": {"last_close": 12.0, "market_cap": None}}
 _kept = ml.keep_previous(_mc, {"ticker": "ZED.NS", "company_name": "Zed Ltd",
@@ -461,7 +461,7 @@ _gw = next(t for t in listed["result"]["tools"] if t["name"] == "get_watchlist")
 check("stage" in _gmm["inputSchema"]["properties"]["groups"]["items"]["enum"]
       and "stage" in _gw["inputSchema"]["properties"]["groups"]["items"]["enum"]
       and "Stage Analysis" in _gmm["description"] and "Stage Analysis" in mcp.INSTRUCTIONS,
-      "the connector offers the stage group (Stage, Stage Mom, CE, PEAD) on both tools and says so")
+      "the connector offers the stage group (Stage, Stage Mom, Cheat Entry, PEAD Drift) on both tools and says so")
 tools = {t["name"]: t for t in listed["result"]["tools"]}
 desc = tools["get_market_metrics"]["description"]
 check(set(tools) == {"get_market_metrics", "metric_catalog", "list_watchlists", "get_watchlist", "get_market_breadth",

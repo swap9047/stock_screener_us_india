@@ -48,7 +48,7 @@ SERVER_INFO = {"name": "stock-screener", "title": "Stock screener market data", 
 INSTRUCTIONS = (
     "The user's own stock screener. For any question about a listed company's current share price, returns, "
     "moving averages, RSI, relative strength, trend signals (Trend, Tech Uptrend, TA Rules, Expert Take, Conviction), "
-    "Stage Analysis (Stage, Stage Mom, CE, PEAD, Stage Vol, scans passed, results and management tone this quarter and last, analyst price targets (mean, median, low, high, how many "
+    "Stage Analysis (Stage, Stage Mom, Cheat Entry, PEAD Drift, Stage Vol, scans passed, results and management tone this quarter and last, analyst price targets (mean, median, low, high, how many "
     "analysts) and the upside to the live price, the export's RS, Beta, sector and industry, its wrap-up scans, "
     "RS / momentum ranks and warnings, and the user's own written thesis for the stock: "
     "the stage group, weekly, say its upload date), volume, "
@@ -66,8 +66,8 @@ INSTRUCTIONS = (
 GROUP_HELP = ("price, returns, moving_averages, momentum (RSI, ADX), relative_strength (Mansfield RS vs Nifty 500 / "
               "S&P 500), trend (Trend, Tech Uptrend, TA Rules, Expert Take, Conviction, weekly VStop; always comes with stage), volume, range (52-week, "
               "5-year high, breakouts), valuation (P/E TTM and forward, P/B, EV/EBITDA, P/Cashflow, market cap at the last close, shares outstanding), quality_growth "
-              "(ROE, ROCE, cash conversion, latest quarter's growth), stage (Stage Analysis: Stage, Stage Mom, CE, "
-              "PEAD, Stage Vol, Scans, Scan Count and Strength Scans, Curr / Prev Result, Curr / Prev Mgmt, analyst target (Target Avg / Median / Min / Max, Analysts, Target Upside %), the combined export's own figures (RS (Export) and its band, Fast / Med / Slow %, Beta and its band, AvgVol Value), its wrap-up (the named scans each as Yes/No, Wrap Scans and Match Count, bullish / bearish / net, Wrap Stage, Stage 2 status and weeks, RS Rank, Mom Rank, RS trend, RS Band, Mom Phase, PEAD Drift, result date, delivery %, extra scans, warnings, sector, industry, surveillance, board, Stage 2 run return) and the export's price, 1M / 3M return and market cap marked (Export), never replacing the screener's own; previous stage, confidence, weeks in stage, "
+              "(ROE, ROCE, cash conversion, latest quarter's growth), stage (Stage Analysis: Stage, Stage Mom, "
+              "Stage Vol, Scans, Scan Count and Strength Scans, Curr / Prev Result, Curr / Prev Mgmt, analyst target (Target Avg / Median / Min / Max, Analysts, Target Upside %), the combined export's own figures (its weekly RS is what RS-W shows, the RS band, Fast / Med / Slow % = each weekly EMA's distance from the price, negative when the price is above it, Beta and its band, AvgVol Value), its wrap-up (the named scans each as Yes/No, Wrap Scans and Match Count, bullish / bearish / net, Wrap Stage, Stage 2 status and weeks, RS Rank, Mom Rank, RS trend, RS Band, Mom Phase, Wrap Cheat Entry, PEAD Drift with its direction, result date, delivery %, extra scans, warnings, sector, industry, surveillance, board, Stage 2 run return) and the export's price, 1M / 3M return and market cap marked (Export), never replacing the screener's own; previous stage, confidence, weeks in stage, "
               "upload date; screener stocks only, weekly), thesis (the owner's own investment thesis, hand-written; blank when none; comes with trend and stage), explain (why each signal reads as it does, "
               "condition by condition), ai_views (the screener's own Expert Take and Sentiment write-ups, watchlist "
               "stocks only)")
@@ -78,7 +78,7 @@ TOOLS = [
         "title": "Stock price, technicals and valuation",
         "description": (
             "Current share price, returns, moving averages, RSI, relative strength, trend signals (Trend, Tech Uptrend, "
-            "TA Rules, Expert Take, Conviction) with the reasons behind each, Stage Analysis (Stage, Stage Mom, CE, PEAD, Stage Vol, scans, results and management tone, analyst price targets and Target Upside %, export RS, Beta, sector, wrap-up scans, ranks and warnings; "
+            "TA Rules, Expert Take, Conviction) with the reasons behind each, Stage Analysis (Stage, Stage Mom, Cheat Entry, PEAD Drift, Stage Vol, scans, results and management tone, analyst price targets and Target Upside %, export RS, Beta, sector, wrap-up scans, ranks and warnings; "
             "watchlist stocks, uploaded weekly), volume, 52-week range, valuation multiples (P/E, P/B, "
             "EV/EBITDA), market cap and shares outstanding, ROE/ROCE and growth for any NSE, BSE or US listed stock, computed by the user's own stock "
             "screener from Yahoo Finance daily bars. Use this first for any question about a stock's price, technical "

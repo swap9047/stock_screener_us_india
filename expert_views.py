@@ -14,6 +14,7 @@ from datetime import date, datetime, timedelta, timezone
 import llm_util
 import model_settings
 from news_summary import market_window_date
+from stage_analysis import pead_drift
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 EXPERT_VIEWS_FILE = os.path.join(SCRIPT_DIR, "expert_views.json")
@@ -371,7 +372,10 @@ def decide_expert_verdict(row, sentiment=None):
     # publish_market attach it before the verdict; a row without it (a live lookup, the nightly prompt's row) omits it.
     if row.get("conviction"):
         context.append(f"Conviction {row['conviction']}")
-    context += [f"CE {row.get('cheat_entry') or 'n/a'}", f"PEAD {row.get('pead') or 'n/a'}"]
+    # The wrap-up's cheat entry and PEAD Drift (with its direction) replaced CE / PEAD (2026-12-19); the old fields
+    # stand in for an upload without the wrap-up.
+    context += [f"Cheat Entry {row.get('wrap_cheat') or row.get('cheat_entry') or 'n/a'}",
+                f"PEAD Drift {pead_drift(row) or 'n/a'}"]
     return verdict, [why] + reasons + ["Context, not counted: " + " · ".join(context)]
 
 
