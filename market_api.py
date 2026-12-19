@@ -91,9 +91,9 @@ METRIC_GROUPS = {
     # so the definitions come from the same glossary entries as the column tooltips.
     "stage": ("Stage Analysis (weekly upload)", [
         ("stage", "Stage", "", "Stage Analysis stage: S1 Accumulation, S2 Advancing, S3 Distribution, S4 Decline."),
-        ("stage_mom", "Stage Mom", "", "The indicator's momentum: Strong, Recovering, Weakening or Weak."),
+        ("stage_mom", "Stage Mom", "", "The indicator's momentum phase: Accelerating, Recovering, Losing momentum or Declining."),
         ("cheat_entry", "CE", "", "Cheat Entry: Yes or No."),
-        ("pead", "PEAD", "", "Post-earnings announcement drift: Strong, Mod, Weak or No."),
+        ("pead", "PEAD", "", "Post-earnings announcement drift: Strong / Moderate / Weak positive or negative (the export sometimes leaves the direction out); blank = none."),
         ("stage_vol", "Stage Vol", "", "The indicator's volume word: Explosive, Rising, Stable, Declining or Drying Up."),
         # The export's six columns of 2026-11-29 (owner: shown in the dashboard after Stage Vol AND published here).
         # India rows only: a US row has no scans and no count (blank, never 0); the four words may be blank.
@@ -113,9 +113,31 @@ METRIC_GROUPS = {
         ("target_max", "Target Max", "price", "The highest analyst price target."),
         ("analysts", "Analysts", "", "How many analysts the targets come from."),
         ("target_upside", "Target Upside %", "%", "The mean target above (+) or below (-) the last close, in percent."),
-        ("stage_prev", "Prev Stage", "", "The stage before the current one."),
-        ("stage_conf", "Stage Conf", "", "How well-formed the current stage is: New, Developing, Established, Mature."),
-        ("stage_weeks", "Stage Weeks", "", "Weeks the current stage has lasted."),
+        # The owner's own Wrap scans (2026-12-19), from the same weekly upload: the names matched and how many.
+        ("wrap_scans", "Wrap Scans", "", "The owner's own Wrap scans the stock matched in the weekly upload, as a list of names (empty = checked, matched none)."),
+        ("wrap_match_count", "Wrap Match Count", "", "How many of the Wrap scans it matched (0 = none; blank = not in an upload with Wrap scans)."),
+        # The rest of the TheWrap export of 2026-12-19 (stage_analysis.py lists the headers they come from).
+        ("wrap_extra_scans", "Wrap Extra Scans", "", "The export's further screens the stock is in (e.g. relative-strength leaders, institutional buying), as a list of names."),
+        ("wrap_extra_count", "Wrap Extra Count", "", "How many of those further screens it is in."),
+        ("wrap_warnings", "Wrap Warnings", "", "The export's warnings for the stock (e.g. a distribution warning, a guidance cut, a stage change this week), as a list."),
+        ("wrap_warning_count", "Wrap Warning Count", "", "How many warnings it has (0 = none)."),
+        ("wrap_bullish", "Wrap Bullish", "", "How many of the indicator's bullish signals the stock shows."),
+        ("wrap_bearish", "Wrap Bearish", "", "How many of its bearish signals the stock shows."),
+        ("wrap_net", "Wrap Net", "", "Bullish minus bearish signals."),
+        ("wrap_s2_status", "S2 Status", "", "The Stage 2 run: Continues trend, Resumed, Re-entry or Removed (blank = not in a Stage 2 run)."),
+        ("stage_weeks", "S2 Weeks", "", "Weeks the current Stage 2 run has lasted (blank outside Stage 2)."),
+        ("wrap_s2_start", "S2 Start", "", "The week the current Stage 2 run began."),
+        ("wrap_s2_return", "S2 Return %", "%", "The price return since the Stage 2 run began, in percent."),
+        ("wrap_rs_rank", "Wrap RS Rank", "", "The export's relative-strength percentile, 0-100 (separate from the screener's own RS columns)."),
+        ("wrap_rs_band", "Wrap RS Band", "", "That rank in words: Elite (90+), Strong, Above average, Below average, Weak, Very weak."),
+        ("wrap_rs_trend", "Wrap RS Trend", "", "Where the export's RS is heading: Sustained rise, Rising, Falling, Sustained fall."),
+        ("wrap_sector", "Sector", "", "The export's sector."),
+        ("wrap_industry", "Industry", "", "The export's industry."),
+        ("wrap_result_date", "Results Date", "", "The date of the latest (or next) quarterly results, as the export gave it."),
+        ("wrap_delivery_pct", "Delivery %", "%", "Delivery volume as a share of traded volume (India only)."),
+        ("wrap_asm", "ASM/ESM/GSM", "", "The exchange surveillance list and stage the stock is on, if any (India only)."),
+        ("wrap_days_flagged", "Days Flagged", "", "Days the stock has been on that surveillance list."),
+        ("wrap_board", "Board", "", "Main board or SME (India only)."),
         ("stage_uploaded", "Stage Uploaded", "", "When the CSV carrying these values was uploaded. Every value is the latest "
                                                   "full closed week as of then, so an older upload means older stages."),
     ]),

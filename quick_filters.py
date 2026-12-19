@@ -8,6 +8,9 @@ the result is a small "spec" kept in session state per tab. Four kinds:
 * ``num``   -- a number column (RSI, RS, P/E, returns...): an operator and one number.
 * ``ema``   -- "Price vs <average>": the close Above or Below one of the six moving averages.
 * ``stage`` -- the CURRENT Stage as S1..S4 (``stage_analysis.stage_code``), whatever the label's wording.
+* ``wrap``  -- one of the owner's Wrap scans (owner, 2026-12-19), Yes (matched it) or No: one menu entry per scan,
+               named from the uploaded export (``stage_analysis.wrap_scan_names``), never from the code. Evaluated
+               by ``filters.wrap_scan_matches``; saved as a ``{"type": "wrap_scan"}`` chain item.
 
 Specs are ANDed, except that a spec after the first can be joined to the one above with OR (owner, 2026-12-04):
 a run of OR-joined specs is a group, any one of which is enough, and the groups are ANDed -- ``Stage is S2 AND
@@ -22,7 +25,8 @@ engine). Stdlib only, no Streamlit, so the checks can run it directly.
 
 import uuid
 
-from filters import CATEGORICAL_METRICS, TEXT_METRICS, parse_number_text, passes_filter
+from filters import (CATEGORICAL_METRICS, TEXT_METRICS, WRAP_SCAN_PREFIX, parse_number_text, passes_filter,
+                     wrap_scan_matches)
 from stage_analysis import STAGE_CODES, stage_code
 
 # The six moving averages the old panel had Above / Below boxes for (row field names).
@@ -31,6 +35,9 @@ STAGE_KEY = "stage"
 WEEKS_KEY = "stage_weeks"
 NUM_OPERATORS = [">", ">=", "<", "<=", "=="]
 EMA_SIDES = ["Above", "Below"]
+WRAP_ANSWERS = ["Yes", "No"]
+WRAP_COUNT_KEY = "wrap_match_count"
+KINDS = ("cat", "num", "ema", "stage", "wrap")
 
 
 def new_id():
@@ -39,12 +46,15 @@ def new_id():
     return uuid.uuid4().hex[:8]
 
 
-def column_choices(filterable_metrics):
+def column_choices(filterable_metrics, wrap_names=()):
     """[(menu label, kind, metric key)] in the registry's order: one entry per filterable column.
 
     The six average levels become "Price vs <label>" (Above / Below) -- the level itself is rarely what
     anyone filters on; Stage becomes its S1..S4 form; text-only columns (notes, company name) are left
-    out, the ticker search covers them. Every other categorical is ``cat``, every remaining one ``num``."""
+    out, the ticker search covers them. Every other categorical is ``cat``, every remaining one ``num``.
+    Each Wrap scan in `wrap_names` is a ``wrap`` entry ("Wrap scan: <name>", the key being the scan's name),
+    right after Wrap Match Count (at the end when that column is not offered)."""
+    wraps = [(f"{WRAP_SCAN_PREFIX}{n}", "wrap", n) for n in dict.fromkeys(wrap_names or []) if str(n).strip()]
     out = []
     for label, key in filterable_metrics.items():
         if key in EMA_KEYS:
@@ -56,11 +66,15 @@ def column_choices(filterable_metrics):
         elif key in TEXT_METRICS:
             continue
         elif key == WEEKS_KEY:
-            # The column is headed "Stage Weeks"; the menu says what it counts (owner, 2026-12-04).
-            out.append((f"{label} (weeks in current stage)", "num", key))
+            # The menu says what it counts (owner, 2026-12-04): since the TheWrap export (2026-12-19) only a Stage 2
+            # run has a week count, so the column is headed "S2 Weeks".
+            out.append((f"{label} (weeks in the Stage 2 run)", "num", key))
         else:
             out.append((label, "num", key))
-    return out
+        if key == WRAP_COUNT_KEY:
+            out.extend(wraps)
+            wraps = []
+    return out + wraps
 
 
 def options_for(kind, key):
@@ -89,6 +103,16 @@ def make_num(label, key, operator, text):
             "join": "AND"}, None
 
 
+def make_wrap(label, name, answer):
+    """(spec, error) for one Wrap scan: Yes = matched it, No = was checked and did not."""
+    if answer not in WRAP_ANSWERS:
+        return None, "Pick Yes or No."
+    if not str(name or "").strip():
+        return None, "Pick a scan."
+    return {"kind": "wrap", "metric": "wrap_scans", "name": name, "label": label, "matched": answer == "Yes",
+            "id": new_id(), "join": "AND"}, None
+
+
 def make_ema(label, key, side):
     if side not in EMA_SIDES:
         return None, "Pick Above or Below."
@@ -106,6 +130,8 @@ def describe(spec):
         return f"{label} {spec.get('op')} {shown}"
     if kind == "ema":
         return f"{label}: {spec.get('side')}"
+    if kind == "wrap":
+        return f"{label} is {'Yes' if spec.get('matched', True) else 'No'}"
     return label
 
 
@@ -115,6 +141,8 @@ def passes(row, spec):
     key = spec.get("metric")
     if kind == "stage":
         return stage_code(row.get(STAGE_KEY)) in (spec.get("values") or [])
+    if kind == "wrap":
+        return wrap_scan_matches(row, spec.get("name"), spec.get("matched", True))
     if kind == "cat":
         return passes_filter(row, {"metric_a": key, "operator": "in", "compare_type": "value",
                                    "value": list(spec.get("values") or [])})
@@ -159,7 +187,7 @@ def normalize_joins(specs):
 def clean_specs(raw):
     """Session state is plain data a hand-edit or an older version could leave odd: keep only dicts of a known
     kind, give each an id (an older one has none), and normalise the joins. Returns copies."""
-    kept = [dict(s) for s in (raw or []) if isinstance(s, dict) and s.get("kind") in ("cat", "num", "ema", "stage")]
+    kept = [dict(s) for s in (raw or []) if isinstance(s, dict) and s.get("kind") in KINDS]
     for spec in kept:
         if not spec.get("id"):
             spec["id"] = new_id()
@@ -171,6 +199,8 @@ def _leaf(spec):
     kind, key = spec.get("kind"), spec.get("metric")
     if kind == "stage":
         return {"type": "stage", "values": list(spec.get("values") or [])}
+    if kind == "wrap":
+        return {"type": "wrap_scan", "name": spec.get("name"), "matched": bool(spec.get("matched", True))}
     if kind == "cat":
         return {"metric_a": key, "operator": "in", "compare_type": "value", "value": list(spec.get("values") or [])}
     if kind == "ema":

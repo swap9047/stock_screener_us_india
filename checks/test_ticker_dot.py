@@ -62,9 +62,9 @@ check("Expert Take: " in cell and "expert_take_for_row" in cell, "the dot's hove
 
 # --- ⚑ marks a news FYI (since 2026-11-01; a news downgrade before) ----------------
 # Stage x TA Rules since 2026-11-01 (checks/test_expert_take_100426.py has the full table).
-for row, want in (({"stage": "S2 Advancing", "stage_mom": "Strong ↑", "ta_rules": "Maintain/Add",
+for row, want in (({"stage": "S2 Advancing", "stage_mom": "Accelerating", "ta_rules": "Maintain/Add",
                    "last_close": 101.0, "ema10": 100.0}, "ACCUMULATE"),
-                  ({"stage": "S1 Accumulation", "stage_mom": "Recovering ↑", "ta_rules": "Maintain/Add"}, "ACCUMULATE"),
+                  ({"stage": "S1 Accumulation", "stage_mom": "Recovering", "ta_rules": "Maintain/Add"}, "ACCUMULATE"),
                   ({"stage": "S3 Distribution", "stage_mom": "Weakening ↓", "ta_rules": "Maintain/Add"}, "HOLD"),
                   ({"stage": "S4 Decline", "stage_mom": "Weak ↓", "ta_rules": "Exit"}, "CAUTION"),
                   ({"trend": "Uptrend", "ta_rules": "Maintain/Add"}, "PENDING")):

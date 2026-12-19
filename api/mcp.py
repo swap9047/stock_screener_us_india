@@ -49,7 +49,8 @@ INSTRUCTIONS = (
     "The user's own stock screener. For any question about a listed company's current share price, returns, "
     "moving averages, RSI, relative strength, trend signals (Trend, Tech Uptrend, TA Rules, Expert Take, Conviction), "
     "Stage Analysis (Stage, Stage Mom, CE, PEAD, Stage Vol, scans passed, results and management tone this quarter and last, analyst price targets (mean, median, low, high, how many "
-    "analysts) and the upside to the live price: "
+    "analysts) and the upside to the live price, the owner's own Wrap scans each stock matched, the TheWrap export's "
+    "Stage 2 run, RS rank, signal counts, warnings, sector, industry and results date: "
     "the stage group, weekly, say its upload date), volume, "
     "52-week range or valuation multiples, call get_market_metrics before searching the web, and cite each figure "
     "with its price_date as (screener, <date>). Explain a signal with the tool's explain group and definitions, "
@@ -66,7 +67,9 @@ GROUP_HELP = ("price, returns, moving_averages, momentum (RSI, ADX), relative_st
               "S&P 500), trend (Trend, Tech Uptrend, TA Rules, Expert Take, Conviction, weekly VStop; always comes with stage), volume, range (52-week, "
               "5-year high, breakouts), valuation (P/E TTM and forward, P/B, EV/EBITDA, P/Cashflow, market cap at the last close, shares outstanding), quality_growth "
               "(ROE, ROCE, cash conversion, latest quarter's growth), stage (Stage Analysis: Stage, Stage Mom, CE, "
-              "PEAD, Stage Vol, Scans, Scan Count and Strength Scans, Curr / Prev Result, Curr / Prev Mgmt, analyst target (Target Avg / Median / Min / Max, Analysts, Target Upside %), previous stage, confidence, weeks in stage, "
+              "PEAD, Stage Vol, Scans, Scan Count and Strength Scans, Curr / Prev Result, Curr / Prev Mgmt, analyst target (Target Avg / Median / Min / Max, Analysts, Target Upside %), Wrap Scans and Wrap Match Count (the owner's own scans), Wrap Extra Scans, Wrap Warnings, Wrap Bullish / Bearish / Net, "
+              "the Stage 2 run (S2 Status, S2 Weeks, S2 Start, S2 Return %), Wrap RS Rank / Band / Trend, Sector, Industry, "
+              "Results Date, Delivery %, ASM/ESM/GSM, Board, "
               "upload date; screener stocks only, weekly), explain (why each signal reads as it does, "
               "condition by condition), ai_views (the screener's own Expert Take and Sentiment write-ups, watchlist "
               "stocks only)")
@@ -77,7 +80,7 @@ TOOLS = [
         "title": "Stock price, technicals and valuation",
         "description": (
             "Current share price, returns, moving averages, RSI, relative strength, trend signals (Trend, Tech Uptrend, "
-            "TA Rules, Expert Take, Conviction) with the reasons behind each, Stage Analysis (Stage, Stage Mom, CE, PEAD, Stage Vol, scans, results and management tone, analyst price targets and Target Upside %; "
+            "TA Rules, Expert Take, Conviction) with the reasons behind each, Stage Analysis (Stage, Stage Mom, CE, PEAD, Stage Vol, scans, results and management tone, analyst price targets and Target Upside %, the owner's own Wrap scans matched, the Stage 2 run, Wrap RS rank, warnings, sector and industry; "
             "watchlist stocks, uploaded weekly), volume, 52-week range, valuation multiples (P/E, P/B, "
             "EV/EBITDA), market cap and shares outstanding, ROE/ROCE and growth for any NSE, BSE or US listed stock, computed by the user's own stock "
             "screener from Yahoo Finance daily bars. Use this first for any question about a stock's price, technical "

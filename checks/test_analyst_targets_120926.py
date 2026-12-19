@@ -52,25 +52,22 @@ def check(ok, label):
 
 
 # --- A1 parsing --------------------------------------------------------------------------------------------
-HEADER = ("Ticker,Exchange,Watchlists,Close,Stage,RS,Benchmark,MOM,AvgVol,MCap,Fast,Med,Slow,Beta,Bal,CE,PEAD,"
-          "Scans,Scan Count,Curr Mgmt Sentiment,Curr Results,Prev Mgmt Sentiment,Prev Results,"
-          "Target Avg,Target Median,Target Min,Target Max,Analysts,Target Upside %")
+# Since 2026-12-19 the columns come from the TradingView + TheWrap export (checks/wrap_export_fixture.py).
+sys.path.insert(0, str(REPO / "checks"))
+from wrap_export_fixture import HEADER as WRAP_HEADER, export_csv, row as wrow  # noqa: E402
 
 
-def line(ticker, exchange, avg, med, lo, hi, n, up, close="10.0"):
-    # the real export quotes a cell that holds a comma ("1,919.70")
-    avg, med, lo, hi, n = (f'"{c}"' if "," in c else c for c in (avg, med, lo, hi, n))
-    return (f'{ticker},{exchange},wl,{close},S3 - S2 (Developing 5P),+1% Strong,SPY,Strong ↑,10Cr Rising,1Cr,1%,1%,1%,'
-            f'1 Low,,No,No,,,Bullish,Excellent,Optimistic,Strong,{avg},{med},{lo},{hi},{n},{up}')
+def line(ticker, exchange, avg, med, lo, hi, n, up):
+    return wrow(ticker, exchange, cells={"Target Avg": avg, "Target Median": med, "Target Min": lo, "Target Max": hi,
+                                         "Analysts": n, "Target Upside %": up})
 
 
-CSV = "\n".join([
-    HEADER,
+CSV = export_csv([
     line("ACME", "NSE", "553.00", "553", "553", "553", "", "+4.4%"),
     line("BIG", "NASDAQ", "1,919.70", "1,895.50", "1,530", "2,332", "27", "+28.8%"),
     line("NONE", "NSE", "", "", "", "", "", ""),
     line("NEG", "NSE", "439.44", "440", "280", "560", "3", "-20.8%"),
-    line("ODD", "NSE", "n/a", "1105", "x", "1105", "many", "soon"),
+    line("ODD", "NSE", "tbd", "1105", "x", "1105", "many", "soon"),
     line("USD", "NYSE", "$257.57", "$250", "$200", "$300", "53", "+12.0%"),
     line("RUP", "NSE", "₹2,067.67", "2072.50", "1561", "2450", "10", "+6.5%"),
 ])
@@ -92,18 +89,16 @@ check(odd["target_avg"] is None and odd["target_min"] is None and odd["analysts"
       and odd["target_median"] == 1105.0,
       "A1: a cell that is not a number is dropped (the other cells of the row stay)")
 bad = report["bad_values"]
-check({"TARGET AVG", "TARGET MIN", "ANALYSTS", "TARGET UPSIDE %"} <= set(bad)
-      and bad["TARGET AVG"] == ["n/a"] and "many" in bad["ANALYSTS"],
+check({"target avg", "target min", "analysts", "target upside %"} <= set(bad)
+      and bad["target avg"] == ["tbd"] and "many" in bad["analysts"],
       f"A1: ...and named in the upload preview, so a changed layout upstream is visible ({bad})")
 check(report["rows"] == 7 and report["bad_stage"] == 0, "A1: nothing else about the upload changes")
-OLD = "\n".join([
-    "Ticker,Exchange,Stage,MOM,CE,PEAD",
-    "ACME,NSE,S1 - S2 (New 1P),Strong ↑,No,No"])
-old_rec, old_rep = sa.parse_stage_csv(OLD)
+lean = [h for h in WRAP_HEADER if not h.startswith(("Target", "Analysts"))]
+old_rec, old_rep = sa.parse_stage_csv(export_csv([wrow("ACME", "NSE")], header=lean))
 check(all(old_rec[("ACME", "NSE")][k] is None for k in TARGET_KEYS) and old_rep["bad_values"] == {},
-      "A1: an export from before the columns leaves them blank without a complaint")
+      "A1: an export without the columns leaves them blank without a complaint")
 # a lower-case / re-spaced header still matches (the screener reads headers case-insensitively)
-lc = "\n".join(["ticker,stage,target avg,TARGET UPSIDE %", "ACME,S2 - S2 (Established 9P),12.5,+3.0%"])
+lc = "\n".join(["ticker,WRAP_STAGE,target avg,TARGET UPSIDE %", "ACME,2,12.5,+3.0%"])
 lc_rec, _ = sa.parse_stage_csv(lc)
 check(lc_rec[("ACME", "OTHER")]["target_avg"] == 12.5 and lc_rec[("ACME", "OTHER")]["target_upside"] == 3.0,
       "A1: headers match case-insensitively")
@@ -244,8 +239,7 @@ json.dump({"wl1": {"label": "List 1", "benchmark": "SPY"}}, open("markets.json",
 json.dump({"wl1": TICKERS}, open("watchlist.json", "w"))
 json.dump({"all_invested": ["wl1"], "all_watchlist": ["wl1"]}, open("watchlist_groups.json", "w"))
 json.dump({t: {"index": "S&P 500", "benchmark": "SPY"} for t in TICKERS}, open("ticker_index.json", "w"))
-base = {"stage_prev": "S3 Distribution", "stage_conf": "Developing", "stage_weeks": 5, "stage_mom": "Strong ↑",
-        "cheat_entry": "No", "pead": "No", "stage_vol": "Rising", "uploaded": "2026-12-08"}
+base = {"stage_weeks": 5, "stage_mom": "Accelerating", "cheat_entry": "No", "pead": None, "stage_vol": "Rising", "uploaded": "2026-12-08"}
 json.dump({"meta": {"uploaded_at": "2026-12-08T12:00:00Z", "source": "all.csv"}, "tickers": {
     "ACME": {**base, "stage": "S2 Advancing", "target_avg": 1919.7, "target_median": 1895.5, "target_min": 1530.0,
              "target_max": 2332.0, "analysts": 27, "target_upside": 1.0},

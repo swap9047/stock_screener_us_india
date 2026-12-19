@@ -55,10 +55,12 @@ decide = fn("decide_expert_verdict")
 
 
 S1, S2, S3, S4 = "S1 Accumulation", "S2 Advancing", "S3 Distribution", "S4 Decline"
-UP, REC, WKG, WEAK = "Strong ↑", "Recovering ↑", "Weakening ↓", "Weak ↓"
+# The TheWrap export's momentum phases (2026-12-19). The default row has no reading (None): neither up, which would open
+# the S1 early entry, nor fading, which keeps an S2 buy zone on Hold.
+UP, REC, WKG, WEAK = "Accelerating", "Recovering", "Losing momentum", "Declining"
 
 
-def row(stage=S2, ta="Maintain/Add", mom=WKG, d=1.0, ce="No", pead="No", trend="Uptrend", tu=1, **kw):
+def row(stage=S2, ta="Maintain/Add", mom=None, d=1.0, ce="No", pead="No", trend="Uptrend", tu=1, **kw):
     """A row with the Stage fields and a live close `d`% from a 10W EMA of 100 (d=None:
     no 10W EMA). trend / tu stay on it (the write-up's prompt reads them) but decide
     nothing."""
@@ -69,8 +71,8 @@ def row(stage=S2, ta="Maintain/Add", mom=WKG, d=1.0, ce="No", pead="No", trend="
 
 TAS = ("Bullish Signal", "Maintain/Add", "Wait/Watch", "Momentum Fading", "Be Cautious", "Exit")
 if decide:
-    # Every Stage x every TA value, worked out by hand from the table above (Stage Mom
-    # Weakening, so the S1 Mom route stays shut; the close 1% above the 10W).
+    # Every Stage x every TA value, worked out by hand from the table above (no Stage Mom
+    # reading, so the S1 Mom route stays shut; the close 1% above the 10W).
     WANT = {
         S2: ("ACCUMULATE", "ACCUMULATE", "HOLD", "HOLD", "CAUTION", "CAUTION"),
         S1: ("ACCUMULATE", "HOLD", "HOLD", "HOLD", "CAUTION", "CAUTION"),
@@ -92,10 +94,18 @@ if decide:
         (row(ta="Bullish Signal", d=12.0), "ACCUMULATE", "an S2 breakout needs no 10W test"),
         # S1: Stage Mom up is an early Accumulate whatever TA says; nowhere else
         (row(stage=S1, mom=REC, ta="Exit", d=-6.0), "ACCUMULATE", "S1 + Mom Recovering over a TA Exit"),
-        (row(stage=S1, mom=UP, ta="Be Cautious"), "ACCUMULATE", "S1 + Mom Strong over Be Cautious"),
+        (row(stage=S1, mom=UP, ta="Be Cautious"), "ACCUMULATE", "S1 + Mom Accelerating over Be Cautious"),
+        (row(stage=S1, mom=WKG, ta="Maintain/Add"), "HOLD", "S1 + Losing momentum is not a turn: Hold"),
+        (row(stage=S1, mom="Strong ↑", ta="Maintain/Add"), "HOLD", "the old export's 'Strong ↑' no longer opens the S1 entry"),
         (row(stage=S1, mom=WEAK, ta="Maintain/Add"), "HOLD", "S1 + Mom Weak, Maintain/Add: Hold"),
         (row(stage=S1, mom=WEAK, ta="Exit"), "CAUTION", "S1 + Mom Weak, Exit: Caution"),
-        (row(stage=S2, mom=WEAK, ta="Maintain/Add"), "ACCUMULATE", "Stage Mom does not count in S2"),
+        (row(stage=S2, mom=UP, ta="Maintain/Add"), "ACCUMULATE", "S2 buy zone, Accelerating: Accumulate"),
+        (row(stage=S2, mom=REC, ta="Maintain/Add"), "ACCUMULATE", "S2 buy zone, Recovering: Accumulate"),
+        # Owner, 2026-12-19: an S2 buy zone whose momentum is fading stays on Hold -- only the buy zone
+        (row(stage=S2, mom=WEAK, ta="Maintain/Add"), "HOLD", "S2 buy zone, Declining: Hold"),
+        (row(stage=S2, mom=WKG, ta="Maintain/Add", d=-2.0), "HOLD", "S2 buy zone, Losing momentum: Hold"),
+        (row(stage=S2, mom=WEAK, ta="Bullish Signal", d=12.0), "ACCUMULATE", "an S2 breakout is not the buy zone: Stage Mom does not count"),
+        (row(stage=S2, mom=WEAK, ta="Maintain/Add", d=8.0), "HOLD", "S2 extended and Declining: Hold, as extended"),
         (row(stage=S3, mom=UP, ta="Maintain/Add"), "HOLD", "...nor in S3"),
         (row(stage=S4, mom=UP, ta="Wait/Watch"), "CAUTION", "...nor in S4"),
         # no Stage
@@ -113,21 +123,32 @@ if decide:
             others = {decide(row(stage=stage, ta=ta, trend=t, tu=u, ce=c, pead=pd), sent)[0]
                       for sent in ("Positive", "Negative", "Unknown", None)
                       for t, u in (("Strong Downtrend", 0), ("Strong Uptrend", 1))
-                      for c, pd in (("Yes", "Strong"), ("No", "No"))}
+                      for c, pd in (("Yes", "Strong positive"), ("No", None))}
             if others != {base}:
                 check(False, f"{stage[:2]} + {ta}: Sentiment/Trend/Tech Uptrend/CE/PEAD changed the verdict ({others})")
     check(True, "Sentiment, Trend, Tech Uptrend, CE and PEAD never change the verdict (every Stage x TA)")
     v, reasons = decide(row(ta="Exit", ta_rules_detail={"decided_by": {"test": "slow"}}), "Negative")
     check(v == "CAUTION" and reasons[0] == "Exit signal in S2" and "TA Rules: Exit (broke the 40W EMA)" in reasons
-          and reasons[-1].startswith("Context, not counted: Stage Mom Weakening ↓ · Sentiment Negative"),
+          and reasons[-1].startswith("Context, not counted: Stage Mom n/a · Sentiment Negative"),
           f"an S2 40W break says so, and lists the context it did not count ({reasons})")
     v, reasons = decide(row(d=1.5), "Positive")
     check(reasons[0] == "S2 buy zone: +1.5% from the 10W EMA", f"the buy zone names the distance ({reasons[0]})")
     v, reasons = decide(row(d=8.0), "Positive")
     check(reasons[0].startswith("S2 extended: +8.0% above the 10W EMA"), f"extended says so ({reasons[0]})")
     v, reasons = decide(row(stage=S1, mom=REC, ta="Exit"), "Positive")
-    check(reasons[0].startswith("Early Accumulate: an S1 base turning (Stage Mom Recovering ↑; TA Rules not counted"),
+    check(reasons[0].startswith("Early Accumulate: an S1 base turning (Stage Mom Recovering; TA Rules not counted"),
           f"the S1 early Accumulate says why ({reasons[0]})")
+    v, reasons = decide(row(mom=WEAK, d=0.7), "Positive")
+    check(v == "HOLD" and reasons[0] == "S2 buy zone (+0.7% from the 10W EMA) but Stage Mom Declining: wait",
+          f"a fading buy zone says why it is a Hold ({reasons[0]})")
+    v, reasons = decide(row(wrap_s2_status="Continues trend", stage_weeks=14, wrap_rs_rank=93.0, wrap_rs_band="Elite",
+                            wrap_warnings=["Guidance cut", "Distribution warning"]), "Positive")
+    check(v == "ACCUMULATE" and "S2 run Continues trend (14w)" in reasons[-2] and "Wrap RS rank 93 (Elite)" in reasons[-2]
+          and reasons[-1] == "FYI, not counted: Guidance cut; Distribution warning",
+          f"the TheWrap readings are context and the warnings an FYI line, neither counted ({reasons[-2:]})")
+    check(decide(row(wrap_warnings=["Guidance cut"]), "Positive")[0] == decide(row(), "Positive")[0] == "ACCUMULATE"
+          and decide(row(), "Positive")[1][-1].startswith("Context, not counted"),
+          "a warning never changes the verdict, and a row with none has no FYI line")
     v, reasons = decide(row(stage=None), "Positive")
     check(reasons == [ev.NO_STAGE_REASON], f"a Pending names the missing upload ({reasons})")
     check(abs(ev.distance_to_10w({"last_close": 103.0, "ema10": 100.0}) - 3.0) < 1e-9
@@ -210,7 +231,8 @@ check("news_risk" in p and "material_negative" in p and '"verdict"' not in p.spl
       "the schema asks for news_risk, not a verdict")
 check("does NOT change it" in p and "lowered" not in p.lower(),
       "the prompt says a material negative event is FYI and does not change the verdict")
-check("within 3% of the 10W EMA" in p and "Sentiment, Trend, Tech Uptrend, CE and PEAD are context" in p,
+check("within 3% of the 10W EMA" in p and "unless Stage Mom is Losing momentum or Declining" in p
+      and "Sentiment, Trend, Tech Uptrend, CE, PEAD" in p and "are context for the write-up" in p,
       "the prompt states the Stage x TA rule, with the 10W buy zone, and what is only context")
 for c in ev.NEWS_RISK_CATEGORIES:
     check(c in p, f"the prompt lists the category '{c}'")

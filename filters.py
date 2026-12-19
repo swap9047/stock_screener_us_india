@@ -48,6 +48,7 @@ import os
 import re
 
 from stage_analysis import CATEGORICAL_FIELDS as STAGE_CATEGORICAL_METRICS
+from stage_analysis import TEXT_FIELDS as STAGE_TEXT_FIELDS
 from stage_analysis import stage_code
 from ticker_notes import FLAG_CHOICES
 
@@ -67,6 +68,9 @@ OPERATORS = {
 # "is this operator one we implement?". Leaving it out silently rejected every
 # categorical condition (flag in [Green], trend in [Uptrend, ...]).
 VALID_OPERATORS = set(OPERATORS) | {"in"}
+
+# How a {"type": "wrap_scan"} item is named in a description and in the Filters panel's menu: "Wrap scan: <name>".
+WRAP_SCAN_PREFIX = "Wrap scan: "
 
 # "==" is approx-equal: most metrics (RSI, RS, returns, ratios) are stored to 1 decimal. Price levels are stored
 # to 2+ decimals since 2026-11-22 (stock_data.round_price), so on a low-priced stock this tolerance is coarse --
@@ -108,7 +112,7 @@ CATEGORICAL_METRICS = {
     # instead of a dropdown and sorted alphabetically -- Negative first.
     "net_volume_10d_dir": ["Positive", "Negative"],
     # Stage Analysis, uploaded from the indicator's CSV export
-    # (stage_analysis.py): Stage / Prev Stage / Stage Conf / Stage Mom / CE / PEAD.
+    # (stage_analysis.py): Stage / Stage Mom / CE / PEAD / Stage Vol and the TheWrap words.
     # Declared best-first there. Stage Periods is a count, so it is not here.
     **STAGE_CATEGORICAL_METRICS,
 }
@@ -174,6 +178,8 @@ def leaf_metrics(cond):
     flatten_conditions, so a group's inner metrics are never missed."""
     if cond.get("type") == "stage":
         return ["stage"]
+    if cond.get("type") == "wrap_scan":
+        return ["wrap_scans"]
     if cond.get("type") == "rule":
         return []
     out = [cond.get("metric_a")]
@@ -190,6 +196,7 @@ def leaf_metrics(cond):
 TEXT_METRICS = (
     {k for k in CATEGORICAL_METRICS if k not in ("tech_uptrend", "interested")}
     | {"net_volume_10d_dir", "note", "index_name", "company_name", "data_end", "reported_qtr"}
+    | set(STAGE_TEXT_FIELDS)
 )
 
 
@@ -493,7 +500,24 @@ def _passes_item(row, cond, rule_truth):
         values = cond.get("values")
         code = stage_code(row.get("stage"))
         return isinstance(values, list) and code is not None and code in values
+    if kind == "wrap_scan":
+        return wrap_scan_matches(row, cond.get("name"), cond.get("matched", True))
     return passes_filter(row, cond)
+
+
+def wrap_scan_matches(row, name, matched=True):
+    """The {"type": "wrap_scan", "name": ..., "matched": true|false} item (owner, 2026-12-19): one of the owner's
+    Wrap scans as a Yes / No filter. Yes = the row's Wrap Scans list names it (case and spacing ignored); No = the
+    row was in an upload that carried the Wrap columns (its Wrap Match Count is set, 0 included) and the list does
+    not. A row with no Wrap data fails both, like any missing value; so does a malformed item."""
+    if not isinstance(name, str) or not name.strip() or not isinstance(matched, bool):
+        return False
+    if row.get("wrap_match_count") is None:
+        return False
+    want = " ".join(name.split()).lower()
+    names = row.get("wrap_scans") or []
+    hit = any(isinstance(n, str) and " ".join(n.split()).lower() == want for n in names)
+    return hit == matched
 
 
 def passes_filter_chain(row, conditions, rule_truth=None):
@@ -573,6 +597,8 @@ def describe_filter(filt, metric_labels, rule_by_id=None):
     if filt.get("type") == "stage":
         values = filt.get("values")
         return "Stage is " + " / ".join(str(v) for v in (values if isinstance(values, list) else []))
+    if filt.get("type") == "wrap_scan":
+        return f"{WRAP_SCAN_PREFIX}{filt.get('name') or '(no scan)'} is {'No' if filt.get('matched') is False else 'Yes'}"
     metric_a = filt.get("metric_a")
     label_a = metric_labels.get(metric_a, metric_a) if metric_a else "(no metric)"
     operator_symbol = filt.get("operator") or "(no operator)"
@@ -591,7 +617,7 @@ def describe_chain(conditions, metric_labels, rule_by_id=None):
 
 def _item_with_values(row, cond, metric_labels, rule_by_id):
     """One item of describe_chain_with_values: a group shows each inner item with its values, in parentheses."""
-    if cond.get("type") in ("rule", "stage"):
+    if cond.get("type") in ("rule", "stage", "wrap_scan"):
         return describe_filter(cond, metric_labels, rule_by_id)
     if cond.get("type") == "any":
         members = cond.get("conditions")
