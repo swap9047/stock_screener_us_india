@@ -361,7 +361,13 @@ check(calls[0][1]["rsi_period"] == 9 and "not_a_setting" not in calls[0][1],
 zed = out[1]["record"]
 check(out[1]["live"] and out[2]["record"] is zed and zed["source"] == "live" and zed["as_of"] > old_rec["as_of"],
       "a stale row is computed now")
-check(zed["ai"] == old_rec["ai"] and zed["metrics"]["expert_take"] == ma.columns_verdict(dict(row, sentiment="Negative")),
+# The stored write-up (stored the old way, verdict under "verdict") comes back with its verdict note worked out
+# against the verdict just recomputed (market_api.expert_write_up, 2026-12-18).
+check(zed["ai"]["sentiment"] == old_rec["ai"]["sentiment"]
+      and zed["ai"]["expert"] == ma.expert_write_up(old_rec["ai"]["expert"], zed["metrics"]["expert_take"])
+      and zed["ai"]["expert"]["write_up_verdict"] == "AVOID" and "verdict" not in zed["ai"]["expert"]
+      and zed["metrics"]["expert_take"] in zed["ai"]["expert"]["verdict_note"]
+      and zed["metrics"]["expert_take"] == ma.columns_verdict(dict(row, sentiment="Negative")),
       "a recomputed screener ticker keeps its AI write-ups and its guarded Sentiment, so Expert Take matches the dashboard")
 # Expert Take is Stage-led (2026-10-31): a recomputed screener ticker takes its stored Stage
 # Analysis (only the screener's publish has it) before the verdict, or it would read Pending.
@@ -422,7 +428,7 @@ check(lab["metrics"]["price"][labels["last_close"]] == 101.5 and lab["price_date
 check(labels["last_close"] in lab["definitions"] and not any(labels[f] in lab["definitions"] for f in lab["metrics"]["explain"]
                                                              if f in labels) and "trend_why" not in lab["definitions"],
       "a definition for every metric shown, none for the explain text")
-check(lab["ai_views"] == old_rec["ai"] and "ai_views" not in ml.labelled(out[1], ["price"], catalog=cat),
+check(lab["ai_views"] == zed["ai"] and "ai_views" not in ml.labelled(out[1], ["price"], catalog=cat),
       "AI write-ups only when asked")
 check("matched_by" not in lab and "Yahoo" in ml.labelled(dict(out[1], how="yahoo"), ["price"], catalog=cat)["matched_by"],
       "a Yahoo or closest-name match asks the reader to check the company")

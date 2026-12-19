@@ -1186,7 +1186,25 @@ def kept_previous(store, before):
     return sum(1 for tk, old in before.items() if old is not None and store.get(tk) is old)
 
 
-def leftover_warning(job, analysed, kept, no_source=0, kept_what="view"):
+def still_missing(store, before, is_valid):
+    """How many of `before`'s tickers had no view when the run started and still have no
+    valid one at the end: a stock new to the watchlists whose search or model failed, or
+    that the run never reached (2026-12-18: kept_previous leaves these out, so such a stock
+    was named nowhere but the per-stock lines)."""
+    return sum(1 for tk, old in before.items() if old is None and not is_valid(store.get(tk)))
+
+
+def unfinished(planned, processed, retried, queued):
+    """(not_started, not_retried) for a nightly job's summary: planned stocks the first pass
+    never reached, and first-pass timeouts the retry pass never reached -- both because the
+    FailureFuse tripped. `processed` counts every analysis that ran, `retried` the retry-pass
+    ones among them, `queued` the timeouts the first pass put on the retry queue. Until
+    2026-12-18 a run that stopped early printed "Processed 15 analyses (11 of them retries)"
+    and "Final failures: 0" when no retry ran and 11 stocks had timed out."""
+    return max(0, planned - (processed - retried)), max(0, queued - retried)
+
+
+def leftover_warning(job, analysed, kept, no_source=0, kept_what="view", missing=0):
     """The one line a nightly AI job ends with when some stocks did not get a fresh
     result, as a GitHub `::warning::` annotation (shown on the run's summary page);
     None when every stock did.
@@ -1202,6 +1220,8 @@ def leftover_warning(job, analysed, kept, no_source=0, kept_what="view"):
                      "(the search or the model failed for them)")
     if no_source:
         parts.append(f"{no_source} were written with no news (the search failed)")
+    if missing:
+        parts.append(f"{missing} stock(s) that had no {kept_what} still have none")
     if not parts:
         return None
     return f"::warning::{job}: " + "; ".join(parts) + "."

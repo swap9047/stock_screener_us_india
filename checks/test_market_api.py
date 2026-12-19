@@ -63,7 +63,8 @@ check(not any(p in rec["metrics"] for p in PRIVATE) and "india_invested" not in 
 check(rec["metrics"]["pct_change_1d"] is None and rec["metrics"]["rsi14_weekly"] == 61.2346,
       "NaN becomes None and floats are rounded")
 check((rec["exchange"], rec["currency"]) == ("NSE", "INR") and rec["source"] == "screener", "identity and provenance")
-check(rec["ai"] == {"expert": {"verdict": "ACCUMULATE", "headline": "Base breakout"},
+# The row carries no live expert_take, so no verdict_note; the write-up's verdict is write_up_verdict (2026-12-18).
+check(rec["ai"] == {"expert": {"write_up_verdict": "ACCUMULATE", "headline": "Base breakout"},
                     "sentiment": {"sentiment": "Positive", "reasoning": "internal", "future_guidance": "20% growth"}},
       "AI views keep only the listed write-up fields: Sentiment's reasoning, never the model names")
 check(ma.ai_views(None, {}) == {}, "a ticker without write-ups has no AI views")

@@ -209,7 +209,9 @@ def catalog(settings=None):
                         "description": defs.get(GLOSSARY_LABELS.get(field, label)) or description, "ord": len(out)})
     out.append({"field": AI_GROUP, "group": AI_GROUP, "label": "Expert Take and Sentiment write-ups", "unit": "",
                 "description": "The screener's nightly AI write-ups: Expert Take (headline, technical and catalyst "
-                               "summaries, trade plan) and Sentiment (earnings, guidance, outlook, analyst actions). "
+                               "summaries, trade plan; write_up_verdict is the verdict when it was written -- the "
+                               "current one is expert_take, and verdict_note says when they differ) and Sentiment "
+                               "(earnings, guidance, outlook, analyst actions). "
                                "Sentiment's label is sentiment, decided as sentiment_basis and sentiment_drivers say; "
                                "its reasoning is the AI rule's own case, and when that rule reached another label "
                                "(ai_rule_sentiment) reasoning_note says so -- report the label, not the reasoning's "
@@ -246,12 +248,45 @@ def public_metrics(row):
     return {f: _clean(row.get(f)) for f in PUBLIC_FIELDS if f in row}
 
 
-def ai_views(expert_view, fundamental):
+def expert_write_up(expert, live_verdict):
+    """The published Expert Take write-up with its verdict under write_up_verdict and, when the live
+    Expert Take (expert_take, decided from the columns on every run) is another, verdict_note saying so.
+
+    Owner, 2026-12-18: the write-up's verdict is the one decided when the nightly job wrote it, and it
+    was published as "verdict" -- on that day 8 of 146 published write-ups carried a verdict the live
+    column no longer had (one stock had since lost its Stage), and a reader takes a field called
+    verdict as the current one. A copy; also reads a block stored before then (verdict under "verdict")."""
+    if not isinstance(expert, dict) or not expert:
+        return expert
+    out = {k: v for k, v in expert.items() if k not in ("verdict", "verdict_note")}
+    own = expert.get("write_up_verdict") or expert.get("verdict")
+    if own:
+        out["write_up_verdict"] = own
+        live = str(live_verdict or "").strip()
+        if live and live.upper() != str(own).strip().upper():
+            out["verdict_note"] = (f"The write-up was written when Expert Take was {str(own).strip().title()} "
+                                   f"({expert.get('as_of') or 'undated'}); Expert Take is {live} now (expert_take, "
+                                   f"decided live from Stage and TA Rules) -- report {live}, and read the write-up "
+                                   f"as of its date.")
+    return out
+
+
+def ai_views(expert_view, fundamental, live_verdict=None):
     """{"expert": {...}, "sentiment": {...}} from the two write-up files, only the listed fields,
-    or {} when the ticker has neither."""
+    or {} when the ticker has neither. `live_verdict` is the row's expert_take (expert_write_up)."""
+    from expert_views import _is_valid_view
     out = {}
     if isinstance(expert_view, dict) and expert_view:
-        out["expert"] = {f: expert_view.get(f) for f in AI_EXPERT_FIELDS if expert_view.get(f) not in (None, "")}
+        if _is_valid_view(expert_view):
+            out["expert"] = expert_write_up(
+                {f: expert_view.get(f) for f in AI_EXPERT_FIELDS if expert_view.get(f) not in (None, "")},
+                live_verdict)
+        else:
+            # A pending or failed placeholder (expert_views.stale_view_fallback): its HOLD fills a field, it
+            # is not a verdict, and its summaries are boilerplate. Its headline says why there is no
+            # write-up ("Analysis pending -- ..."), and keeps a live lookup from putting the stored,
+            # older write-up back (market_lookup.lookup refills only an empty ai block).
+            out["expert"] = {f: expert_view.get(f) for f in ("headline", "as_of") if expert_view.get(f)}
     if isinstance(fundamental, dict) and fundamental:
         out["sentiment"] = {f: fundamental.get(f) for f in AI_SENTIMENT_FIELDS if fundamental.get(f) not in (None, "")}
     return {k: v for k, v in out.items() if v}
@@ -295,7 +330,7 @@ def public_record(row, source, expert_view=None, fundamental=None, as_of=None, s
             "currency": currency, "source": source, "data_end": row.get("data_end"),
             "as_of": as_of or datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "metrics": public_metrics(row) | explanations(row, settings, expert_view),
-            "ai": ai_views(expert_view, fundamental)}
+            "ai": ai_views(expert_view, fundamental, row.get("expert_take"))}
 
 
 # A group that always comes with another: a caller asking for the technical picture names "trend" and

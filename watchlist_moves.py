@@ -18,6 +18,8 @@ rules `plan_changes` applies:
   - a NEW stock (typed into the grid's add box) ticked nowhere is simply not added (`skipped_new`).
 """
 
+import re
+
 INDIA_SUFFIXES = (".NS", ".BO")
 
 
@@ -25,8 +27,19 @@ def is_india(ticker):
     return str(ticker).upper().endswith(INDIA_SUFFIXES)
 
 
+# Every space, line break and invisible character inside a ticker, not only at its ends (2026-12-18):
+# a cell pasted into the watchlist editor saved a ticker as "NAME" + line break + ".NS". Yahoo still
+# priced it, but the Stage upload never matched it (no Stage, so Expert Take stayed Pending) and the
+# research library held the stock twice. A real ticker never contains whitespace.
+_TICKER_JUNK = re.compile(r"[\s\u200b-\u200d\u2060\ufeff]+")
+
+
 def clean_ticker(text):
-    return str(text or "").strip().upper()
+    """A ticker as typed or pasted, upper-cased, with every space, line break and zero-width
+    character removed (inside it too). The editor, the file upload and this grid all use it."""
+    if text is None:
+        return ""
+    return _TICKER_JUNK.sub("", str(text)).upper()
 
 
 def parse_tickers(text):

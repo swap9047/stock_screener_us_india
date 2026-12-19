@@ -56,6 +56,24 @@ from conviction import conviction_for_row
 # rather than deleted from the database.
 MIN_SNAPSHOT_ROWS = 10
 
+# A library company's row is deleted only when the library names the company nowhere -- in no view, fact
+# or relation (owner, 2026-12-18: "make sure we dont drop comp from library") -- and the row has not been
+# published for LIBRARY_ORPHAN_GRACE_DAYS. The library job used to only add and update these rows, so a
+# company that left the library (its session deleted, or re-extracted without it) kept a row priced as of
+# the day it left: 54 on 2026-12-18, 5 of them over a month old, and 5 more named only in a relation, which
+# this keeps. The research library's store grants this role the key columns read here
+# (knowledge_store._grant_market_writer); until it has, the query is refused and nothing is deleted.
+LIBRARY_ORPHAN_GRACE_DAYS = 3
+LIBRARY_ORPHAN_WHERE = (
+    "m.source = 'library' AND m.updated_at::timestamptz < now() - make_interval(days => %s) "
+    "AND NOT EXISTS (SELECT 1 FROM kg_views v WHERE v.ticker = m.ticker) "
+    "AND NOT EXISTS (SELECT 1 FROM kg_facts f WHERE f.ticker = m.ticker OR f.company_key = m.ticker) "
+    "AND NOT EXISTS (SELECT 1 FROM kg_relations r WHERE r.from_key = m.ticker OR r.to_key = m.ticker)")
+# More than this share of the library's rows at once is a reading problem (a policy gone, so a table
+# reads empty), not companies leaving: nothing is deleted and the run says so.
+LIBRARY_PRUNE_MAX_SHARE = 0.5
+LIBRARY_PRUNE_FLOOR = 20
+
 
 # A statement that runs longer than this is cancelled (2026-11-22): a lock wait or a stuck query used
 # to hang the step until the job's timeout, and every later hourly run queued behind it. Every statement
@@ -233,6 +251,44 @@ def library_published_minutes_ago(conn, now=None):
     return ((now or datetime.now(timezone.utc)) - last).total_seconds() / 60
 
 
+def prune_library_rows(conn, grace_days=LIBRARY_ORPHAN_GRACE_DAYS):
+    """Delete the rows of library companies the library no longer names (LIBRARY_ORPHAN_WHERE). Returns
+    how many went, or None when nothing was deleted because the check could not be trusted: the role
+    cannot read the key columns yet, sees none of their rows, or more than LIBRARY_PRUNE_MAX_SHARE of
+    the rows would go. Counts only in the log (library tickers are not in log_redact.py's lists)."""
+    try:
+        with conn.transaction():
+            with conn.cursor() as cur:
+                # Every kg_* table has Row Level Security on: a grant without its read policy shows the role
+                # no rows at all, and an empty kg_facts would make every company only a fact names look
+                # unnamed. The library always has views, facts and relations, so seeing none of one means
+                # the policy is missing, not that the library is empty.
+                cur.execute("SELECT EXISTS (SELECT 1 FROM kg_views WHERE ticker IS NOT NULL), "
+                            "EXISTS (SELECT 1 FROM kg_facts WHERE company_key IS NOT NULL), "
+                            "EXISTS (SELECT 1 FROM kg_relations WHERE from_key IS NOT NULL)")
+                if not all(cur.fetchall()[0]):
+                    print("::warning::Library rows not pruned: this role sees no rows of the library's views, facts "
+                          "or relations -- a read policy is missing.")
+                    return None
+                cur.execute("SELECT count(*) FROM kg_market WHERE source = 'library'")
+                total = cur.fetchall()[0][0] or 0
+                cur.execute(f"SELECT count(*) FROM kg_market m WHERE {LIBRARY_ORPHAN_WHERE}", (grace_days,))
+                gone = cur.fetchall()[0][0] or 0
+                if not gone:
+                    return 0
+                if gone > max(LIBRARY_PRUNE_FLOOR, LIBRARY_PRUNE_MAX_SHARE * total):
+                    print(f"::warning::Library rows not pruned: {gone} of {total} would go, more than "
+                          f"{LIBRARY_PRUNE_MAX_SHARE:.0%} -- check the library's tables and this role's policies.")
+                    return None
+                cur.execute(f"DELETE FROM kg_market m WHERE {LIBRARY_ORPHAN_WHERE}", (grace_days,))
+                return cur.rowcount
+    except Exception as e:
+        # A refused read (the store has not granted the key columns yet) or an unreadable updated_at:
+        # the type only, since a database message can quote a value.
+        print(f"Library rows not pruned ({type(e).__name__}); nothing deleted.")
+        return None
+
+
 def publish_library(conn, min_gap=None):
     """Compute and publish the library's companies; with min_gap (minutes), skip when they were published
     more recently than that -- the hourly step in data-refresh.yml and the 7/17 fallback job both ask."""
@@ -274,10 +330,13 @@ def publish_library(conn, min_gap=None):
                                 {t: row.get("eps_history_loaded") for t, row in rows.items()})
     n = upsert(conn, records) if records else 0
     write_catalog_and_settings(conn, settings)
+    # Only after a run that priced something: one Yahoo refused computed nothing and proves nothing.
+    pruned = prune_library_rows(conn) if n else None
     failures = sum(1 for line in log.getvalue().splitlines()
                    if any(w in line.lower() for w in ("error", "failed", "delisted", "rate limit")))
     print(f"Published {n} of {len(tickers)}; {len(tickers) - n} returned no data from Yahoo ({failures} error line(s) suppressed); "
-          f"{kept} kept earlier values for fields Yahoo left blank.")
+          f"{kept} kept earlier values for fields Yahoo left blank"
+          + (f"; removed {pruned} the library no longer names." if pruned else "."))
     # Nothing at all computed means Yahoo refused the run: fail, so the slot gate tries again.
     return 0 if n else 1
 
