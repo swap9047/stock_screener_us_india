@@ -9,6 +9,8 @@ Two consumers, one set of rules:
 Only fields named in METRIC_GROUPS ever leave this repo -- a whitelist, so a field added to the
 row dict later stays private until someone adds it here on purpose. Never add the watchlist a
 ticker sits in (`market`), notes, flags, `interested` or custom columns: those say what is held.
+The one hand-written field published is the owner's thesis (`thesis` group, 2026-12-20), by the
+owner's choice.
 
 Computation is stock_data.fetch_snapshot itself, the same function the dashboard's snapshot comes
 from, so a number here can never drift from the one on screen. Nothing in this module imports
@@ -140,6 +142,13 @@ METRIC_GROUPS = {
         ("wrap_board", "Board", "", "Main board or SME (India only)."),
         ("stage_uploaded", "Stage Uploaded", "", "When the CSV carrying these values was uploaded. Every value is the latest "
                                                   "full closed week as of then, so an older upload means older stages."),
+    ]),
+    # The owner's thesis (2026-12-20): hand-written in the dashboard (Ticker Notes panel or the Edit theses grid,
+    # ticker_notes.json), blank until written. The one hand-written field published -- the owner chose to let
+    # Claude chat read it; notes, flags, Interested and custom columns stay private.
+    "thesis": ("Owner's thesis", [
+        ("thesis", "Thesis", "text", "The owner's own investment thesis for the stock, written by hand; blank when "
+                                     "none is written."),
     ]),
     "volume": ("Volume", [
         ("avg_volume_10d", "Vol 10D", "", "Average daily volume, last 10 sessions."),
@@ -358,7 +367,9 @@ def public_record(row, source, expert_view=None, fundamental=None, as_of=None, s
 # A group that always comes with another: a caller asking for the technical picture names "trend" and
 # leaves "stage" out (Claude chat did, 2026-10-25: "technical data" got every signal but Stage
 # Analysis), so trend brings stage along. A stock outside the weekly upload just has no stage block.
-COMPANION_GROUPS = {"trend": ("stage",)}
+# The owner's thesis (2026-12-20) comes along with trend and with stage: a question about a stock's setup gets the
+# owner's own case for it too.
+COMPANION_GROUPS = {"trend": ("stage", "thesis"), "stage": ("thesis",)}
 
 
 def with_companions(groups):

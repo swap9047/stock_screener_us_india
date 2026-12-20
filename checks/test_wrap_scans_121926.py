@@ -358,7 +358,7 @@ if run(at, "fresh render"):
 
 # A layout that places them after Target Upside %.
 placed = ["company_name", "stage", "stage_vol", "target_upside", "wrap_scans", "wrap_match_count", "pct_change_1d"]
-json.dump({"layout_121926_applied": True, "order": placed, "stage_columns_added": True, "stage_vol_added": True, "stage_export_columns_added": True,
+json.dump({"layout_121926_applied": True, "thesis_added": True, "order": placed, "stage_columns_added": True, "stage_vol_added": True, "stage_export_columns_added": True,
            "analyst_target_columns_added": True}, open("column_prefs.json", "w"))
 at = render()
 if run(at, "placed render"):
@@ -391,7 +391,7 @@ if run(at, "count filter"):
 
 old_order = ["company_name", "stage", "stage_vol", "scans", "scan_count", "prev_mgmt", "target_avg", "target_upside",
              "pct_change_1d"]
-json.dump({"layout_121926_applied": True, "order": old_order, "stage_columns_added": True, "stage_vol_added": True, "stage_export_columns_added": True,
+json.dump({"layout_121926_applied": True, "thesis_added": True, "order": old_order, "stage_columns_added": True, "stage_vol_added": True, "stage_export_columns_added": True,
            "analyst_target_columns_added": True}, open("column_prefs.json", "w"))
 at = render()
 if run(at, "old layout render"):

@@ -167,6 +167,10 @@ def column_definitions(settings, labels):
             "job. \"No\" means neither was found: the verdict is the columns' alone."
         ),
         "10/30 W Golden Cross (weeks ago)": "Weeks since the 10-week EMA crossed above the 30-week EMA. Lower numbers mean a more recent bullish cross.",
+        "Thesis": ("Your investment thesis for this stock (why you own or watch it), written in the sidebar's "
+                   "'Ticker Notes' panel or the 'Edit theses' grid; blank until you write one. Unlike Notes and Flag "
+                   "it is shared with Claude chat and the research library, so a question about the stock can weigh "
+                   "it. Hover/tap a truncated thesis to see the full text."),
         "Notes": "Your free-text note for this ticker, set via the sidebar 'Ticker Notes' panel. Hover/tap a truncated note to see the full text.",
         "Interested": "Whether you ticked this ticker as Interested in the watchlist editor.",
         "Sentiment": (

@@ -175,8 +175,8 @@ from custom_columns import (
     FORMAT_CHOICES, CUSTOM_COLUMNS_FILE, apply_custom_columns_to_rows,
 )
 from ticker_notes import (
-    load_ticker_notes, save_ticker_notes, set_ticker_note, get_ticker_note, get_ticker_flag,
-    apply_notes_to_rows, FLAG_CHOICES, FLAG_EMOJI, TICKER_NOTES_FILE,
+    load_ticker_notes, save_ticker_notes, set_ticker_note, get_ticker_note, get_ticker_flag, get_ticker_thesis,
+    thesis_changes, apply_theses, apply_notes_to_rows, FLAG_CHOICES, FLAG_EMOJI, TICKER_NOTES_FILE,
 )
 import json
 import os
@@ -2361,6 +2361,103 @@ def move_stocks_dialog():
                 _save()
 
 
+
+# ---------- Edit theses (owner, 2026-12-20) ----------
+#
+# A grid for writing many theses at once: a row per stock of the watchlist picked at the top, the Thesis column
+# editable. Like the Move stocks grid it is a st.dialog (a FRAGMENT: typing reruns the dialog alone) and nothing is
+# written until "Save theses". Every cell typed is copied into th_edits at the end of each fragment run, so picking
+# another watchlist or filtering keeps what was typed; the editor's key carries a per-visit number, the watchlist
+# and the filter, so a new visit never inherits an old one's cells. What is saved is
+# ticker_notes.thesis_changes(notes, th_edits), worked out again on the file as it is at the click, so a cell left
+# as it was never rewrites an entry. The note and the flag are kept (apply_theses). A cell is one line: a long
+# thesis is easier in the sidebar's Ticker Notes box.
+
+THESIS_STATE_KEYS = ("th_edits", "th_ver", "th_names", "th_search")
+
+
+def reset_thesis_state():
+    """Forgets a previous visit to the grid: it opens from the saved theses every time."""
+    for k in THESIS_STATE_KEYS:
+        st.session_state.pop(k, None)
+    st.session_state["th_open_n"] = st.session_state.get("th_open_n", 0) + 1
+
+
+@st.dialog("Edit theses", width="large")
+def edit_theses_dialog():
+    import pandas as pd
+
+    registry = load_markets_registry()
+    watchlists = load_watchlists()
+    markets = [m for m in registry if m in watchlists]
+    if not markets:
+        st.info("No watchlists yet.")
+        return
+    labels = {m: (registry[m] or {}).get("label", m) for m in markets}
+    ss = st.session_state
+    notes = load_ticker_notes()
+    if "th_edits" not in ss:
+        ss["th_edits"] = {}
+        ss["th_ver"] = ss.get("th_open_n", 0) * 1000
+        snap = load_data_snapshot() or {}
+        ss["th_names"] = {r.get("ticker"): r.get("company_name") or ""
+                          for rows in (snap.get("per_market") or {}).values() for r in rows}
+    edits, names, ver = ss["th_edits"], ss["th_names"], ss["th_ver"]
+
+    st.caption("Type each stock's thesis in the Thesis column. Nothing is saved until you press **Save theses**. "
+               "A thesis is shown in the Thesis column and shared with Claude chat (notes and flags are not). "
+               "For a long thesis, the sidebar's Ticker Notes box is easier.")
+    c1, c2 = st.columns([2, 3], vertical_alignment="bottom")
+    if ss.get("th_market") not in markets:
+        ss.pop("th_market", None)
+    market = c1.selectbox("Watchlist", markets, format_func=lambda m: labels[m], key="th_market")
+    search = c2.text_input("Filter the list", key="th_search", placeholder="Ticker or company name").strip().upper()
+
+    shown = [t for t in dict.fromkeys(watchlists.get(market) or [])
+             if not search or search in t.upper() or search in (names.get(t) or "").upper()]
+    if shown:
+        df = pd.DataFrame([{"Ticker": t, "Company": names.get(t) or "",
+                            "Thesis": edits.get(t, get_ticker_thesis(notes, t))} for t in shown],
+                          columns=["Ticker", "Company", "Thesis"])
+        edited = st.data_editor(
+            df, hide_index=True, width="stretch", height=min(440, 40 + 35 * len(df)),
+            disabled=["Ticker", "Company"], key=f"th_editor_{ver}_{market}_{search}",
+            column_config={"Ticker": st.column_config.TextColumn("Ticker", pinned=True, width=125),
+                           "Company": st.column_config.TextColumn("Company", width=190),
+                           "Thesis": st.column_config.TextColumn("Thesis", width="large", max_chars=2000)},
+        )
+        for _, row in edited.iterrows():
+            edits[row["Ticker"]] = row["Thesis"] if isinstance(row["Thesis"], str) else ""
+    else:
+        st.info("No stock matches the filter." if search else "This watchlist has no stocks.")
+
+    changes = thesis_changes(notes, edits)
+    with st.expander(f"Review the changes ({len(changes)})", expanded=False):
+        if not changes:
+            st.caption("Nothing changed yet.")
+        for t, text in sorted(changes.items()):
+            st.markdown(f"**{t}** — " + (md_escape_preview(text) if text else "*(thesis cleared)*"))
+
+    if st.button(f"Save theses ({len(changes)})", type="primary", key="th_save", width="stretch",
+                 disabled=not changes):
+        fresh = load_ticker_notes()
+        saved = thesis_changes(fresh, edits)
+        apply_theses(fresh, saved)
+        save_ticker_notes(fresh)
+        reset_thesis_state()
+        st.session_state["_th_flash"] = ("ok", f"Saved {len(saved)} thesis change(s). They are pushed to the data "
+                                               "repo automatically and reach Claude chat with the next data refresh.")
+        st.rerun()
+
+
+def md_escape_preview(text, limit=80):
+    """A thesis as one escaped Markdown line for the review list: cut at `limit` characters, Markdown and `$`
+    (Streamlit's LaTeX) escaped so the text shows as typed."""
+    one = " ".join(str(text).split())
+    one = (one[:limit] + "…") if len(one) > limit else one
+    return re.sub(r"([\\`*_{}\[\]()#+\-.!|$<>~])", r"\\\1", one)
+
+
 OPERATOR_CHOICES = [">", "<", ">=", "<=", "=="]
 
 
@@ -2824,6 +2921,7 @@ def build_column_defs(labels, custom_columns=None):
         ("ta_rules", "TA Rules"),
         ("flag", "Flag"),
         ("note", "Notes"),
+        ("thesis", "Thesis"),
         ("interested_label", "Interested"),
         ("matched_alerts", "Alerts"),
         ("pct_change_1d", "% Chg"),
@@ -3539,6 +3637,16 @@ def render_shared_column_picker(labels, active_market=None, active_market_label=
             _prefs_now["conviction_added"] = True
             atomic_write_json(COLUMN_PREFS_FILE, _prefs_now)
 
+        # Thesis (owner, 2026-12-20): placed once, right after Notes (else at the end), and recorded, so a layout
+        # saved before it gets it and hiding it afterwards sticks.
+        if not _prefs_now.get("thesis_added"):
+            order = st.session_state[SHARED_ORDER_KEY]
+            if "thesis" in label_by_key and "thesis" not in order:
+                order.insert(order.index("note") + 1 if "note" in order else len(order), "thesis")
+            _prefs_now["order"] = order
+            _prefs_now["thesis_added"] = True
+            atomic_write_json(COLUMN_PREFS_FILE, _prefs_now)
+
         # The owner's layout (2026-12-20, column_layout.py): the verdict and Stage columns first, then the agreed
         # groups, six repeat columns hidden. Applied ONCE and recorded, like the placements above, so a column moved
         # or hidden afterwards stays put. Runs last, so the one-time placements above cannot undo it.
@@ -4021,7 +4129,8 @@ def render_ticker_notes_manager():
             "Jot a note and/or pick a flag color for any ticker -- the note shows up "
             "in the Notes column, and the flag color marks the ticker symbol itself. "
             "Saved to ticker_notes.json and pushed to the data repo automatically, so the "
-            "nightly jobs see a flag the same night."
+            "nightly jobs see a flag the same night. The Thesis shows in its own column and is shared with "
+            "Claude chat; notes and flags are not. To write many theses at once, use **📝 Edit theses**."
         )
         picked = st.selectbox("Ticker", all_tickers, key="tn_picked_ticker")
         current_note = get_ticker_note(notes, picked)
@@ -4054,20 +4163,27 @@ def render_ticker_notes_manager():
         else:
             new_note = st.text_area("Note", value=current_note, key=f"tn_note_{picked}", height=80)
 
+        # Thesis (owner, 2026-12-20): the investment case, blank until written. Shown in the Thesis column and
+        # published with the stock's row, so Claude chat can read it (market_api's thesis group).
+        new_thesis = st.text_area("Thesis", value=get_ticker_thesis(notes, picked), key=f"tn_thesis_{picked}",
+                                  height=120, help="Why you own or watch this stock. Claude chat can read it.")
+
         # Both buttons drop the three widgets' state before rerunning, so they
         # re-seed from ticker_notes.json. A keyed widget keeps its session_state
         # value over a changed `value=`/`index=`: after Clear the note box and the
         # flag still showed the cleared values, and the next Save wrote them
         # straight back (found 2026-11-22).
-        _tn_widget_keys = (f"tn_note_{picked}", f"tn_flag_{picked}", f"tn_note_sel_{picked}")
+        _tn_widget_keys = (f"tn_note_{picked}", f"tn_flag_{picked}", f"tn_note_sel_{picked}", f"tn_thesis_{picked}")
         scol1, scol2 = st.columns(2)
         if scol1.button("Save", key=f"tn_save_{picked}", width="stretch"):
-            set_ticker_note(notes, picked, new_note, new_flag)
+            set_ticker_note(notes, picked, new_note, new_flag, new_thesis)
             save_ticker_notes(notes)
             for _k in _tn_widget_keys:
                 st.session_state.pop(_k, None)
             st.rerun()
-        if scol2.button("Clear", key=f"tn_clear_{picked}", width="stretch"):
+        # Clear empties the note and the flag only: a long thesis is not lost to one click (empty its box and Save).
+        if scol2.button("Clear", key=f"tn_clear_{picked}", width="stretch",
+                        help="Clears the note and the flag. The thesis stays: empty its box and press Save to clear it."):
             set_ticker_note(notes, picked, "", "")
             save_ticker_notes(notes)
             for _k in _tn_widget_keys:
@@ -4075,11 +4191,11 @@ def render_ticker_notes_manager():
             st.rerun()
 
         if notes:
-            st.caption(f"{len(notes)} ticker(s) with notes/flags:")
+            st.caption(f"{len(notes)} ticker(s) with notes, flags or a thesis:")
             for tk in sorted(notes.keys()):
                 entry = notes[tk]
                 emoji = FLAG_EMOJI.get(entry.get("flag", ""), "")
-                note_text = entry.get("note", "")
+                note_text = entry.get("note", "") or ("Thesis: " + entry["thesis"] if entry.get("thesis") else "")
                 preview = (note_text[:60] + "…") if len(note_text) > 60 else note_text
                 line = f"{emoji} **{tk}**" if emoji else f"**{tk}**"
                 if preview:
@@ -5212,6 +5328,12 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
             with_tooltip(_note_preview(r["note"]), r["note"] if len(r["note"]) > 40 else "")
             for r in filtered
         ]
+        # Thesis (owner, 2026-12-20): the same preview-and-hover cell as the note; blank until written.
+        raw_df["thesis"] = [
+            with_tooltip(_note_preview(r.get("thesis") or ""),
+                         (r.get("thesis") or "") if len(r.get("thesis") or "") > 40 else "")
+            for r in filtered
+        ]
         raw_df["flag"] = [
             with_tooltip(
                 f"{FLAG_EMOJI[r['flag']]} {r['flag']}" if r["flag"] in FLAG_EMOJI else "—",
@@ -5907,6 +6029,13 @@ if st.sidebar.button("🔀 Move stocks between watchlists", key="mv_open", width
 _mv_flash = st.session_state.pop("_mv_flash", None)
 if _mv_flash:
     (st.sidebar.success if _mv_flash[0] == "ok" else st.sidebar.error)(_mv_flash[1])
+# Edit theses (owner, 2026-12-20): a grid of a watchlist's theses, see edit_theses_dialog.
+if st.sidebar.button("📝 Edit theses", key="th_open", width="stretch"):
+    reset_thesis_state()
+    edit_theses_dialog()
+_th_flash = st.session_state.pop("_th_flash", None)
+if _th_flash:
+    st.sidebar.success(_th_flash[1])
 _show_flash("sidebar", st.sidebar)   # the Settings dialog's watchlist rename / add
 
 # Send to Claude chat (owner, 2026-11-11): starts the workflow that publishes to the research library's database

@@ -51,7 +51,8 @@ INSTRUCTIONS = (
     "Stage Analysis (Stage, Stage Mom, CE, PEAD, Stage Vol, scans passed, results and management tone this quarter and last, analyst price targets (mean, median, low, high, how many "
     "analysts) and the upside to the live price, the owner's own Wrap scans each stock matched, the TheWrap export's "
     "Stage 2 run, RS rank, signal counts, warnings, sector, industry and results date: "
-    "the stage group, weekly, say its upload date), volume, "
+    "the stage group, weekly, say its upload date; and the user's own written thesis for the stock: the thesis group, "
+    "which comes with trend and stage), volume, "
     "52-week range or valuation multiples, call get_market_metrics before searching the web, and cite each figure "
     "with its price_date as (screener, <date>). Explain a signal with the tool's explain group and definitions, "
     "which are the screener's own rules. For the user's watchlists and holdings (how a list did today or this week, its "
@@ -70,7 +71,8 @@ GROUP_HELP = ("price, returns, moving_averages, momentum (RSI, ADX), relative_st
               "PEAD, Stage Vol, Scans, Scan Count and Strength Scans, Curr / Prev Result, Curr / Prev Mgmt, analyst target (Target Avg / Median / Min / Max, Analysts, Target Upside %), Wrap Scans and Wrap Match Count (the owner's own scans), Wrap Extra Scans, Wrap Warnings, Wrap Bullish / Bearish / Net, "
               "the Stage 2 run (S2 Status, S2 Weeks, S2 Start, S2 Return %), Wrap RS Rank / Band / Trend, Sector, Industry, "
               "Results Date, Delivery %, ASM/ESM/GSM, Board, "
-              "upload date; screener stocks only, weekly), explain (why each signal reads as it does, "
+              "upload date; screener stocks only, weekly; always comes with thesis), thesis (the owner's own investment "
+              "thesis for the stock, hand-written in the screener; blank when none; comes with trend and stage), explain (why each signal reads as it does, "
               "condition by condition), ai_views (the screener's own Expert Take and Sentiment write-ups, watchlist "
               "stocks only)")
 
@@ -81,7 +83,7 @@ TOOLS = [
         "description": (
             "Current share price, returns, moving averages, RSI, relative strength, trend signals (Trend, Tech Uptrend, "
             "TA Rules, Expert Take, Conviction) with the reasons behind each, Stage Analysis (Stage, Stage Mom, CE, PEAD, Stage Vol, scans, results and management tone, analyst price targets and Target Upside %, the owner's own Wrap scans matched, the Stage 2 run, Wrap RS rank, warnings, sector and industry; "
-            "watchlist stocks, uploaded weekly), volume, 52-week range, valuation multiples (P/E, P/B, "
+            "watchlist stocks, uploaded weekly), the owner's own written thesis for the stock, volume, 52-week range, valuation multiples (P/E, P/B, "
             "EV/EBITDA), market cap and shares outstanding, ROE/ROCE and growth for any NSE, BSE or US listed stock, computed by the user's own stock "
             "screener from Yahoo Finance daily bars. Use this first for any question about a stock's price, technical "
             "setup or valuation, before web search. Accepts company names as spoken or written ('Acme Industries') or "
@@ -128,7 +130,7 @@ TOOLS = [
             "properties": {
                 "name": {"type": "string", "description": "The watchlist, as named in list_watchlists or loosely."},
                 "groups": {"type": "array", "items": {"type": "string", "enum": list(market_api.METRIC_GROUPS)},
-                           "description": f"Metric groups per stock (default price, returns, trend and its stage): {GROUP_HELP}."},
+                           "description": f"Metric groups per stock (default price, returns, trend and its stage and thesis): {GROUP_HELP}."},
                 "sort_by": {"type": "string", "description": "A metric field or label to sort by, e.g. pct_change_1d, perf_1w, perf_ytd, rsi14_daily."},
                 "descending": {"type": "boolean", "description": "Largest first (default true)."},
                 "limit": {"type": "integer", "minimum": 1, "description": "Rows to return after sorting (default all)."},

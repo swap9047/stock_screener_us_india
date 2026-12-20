@@ -66,6 +66,8 @@ EPS_FIELDS = ("qtr_eps_growth", "qtr_eps_growth_basis")
 # Stage Analysis: uploaded weekly in the dashboard, never computed here, so a live recompute of a
 # screener ticker (a stored row past STALE_HOURS) keeps the stored values instead of blanking them.
 STAGE_FIELDS = tuple(f for f, *_ in market_api.METRIC_GROUPS["stage"][1])
+# The owner's thesis (2026-12-20): hand-written in the dashboard, never computed here; kept like the Stage.
+THESIS_FIELDS = tuple(f for f, *_ in market_api.METRIC_GROUPS["thesis"][1])
 # kg_market_meta key of {library ticker: Yahoo symbol} for BSE listings (see price_symbols).
 SYMBOLS_KEY = "yahoo_symbols"
 _EXCHANGE_RANK = {"NSE": 0, "BSE": 1}
@@ -137,6 +139,11 @@ class MarketDB:
     def known_tickers(self, tickers):
         rows = self._all("SELECT ticker FROM kg_market WHERE ticker = ANY(%s) "
                          "UNION SELECT ticker FROM kg_companies WHERE ticker = ANY(%s)", (tickers, tickers))
+        return {r["ticker"] for r in rows}
+
+    def held_tickers(self, tickers):
+        """The tickers among `tickers` that one of the screener's watchlists holds (kg_watchlist_members)."""
+        rows = self._all("SELECT DISTINCT ticker FROM kg_watchlist_members WHERE ticker = ANY(%s)", (list(tickers),))
         return {r["ticker"] for r in rows}
 
     def alias_ticker(self, key):
@@ -399,6 +406,9 @@ def keep_previous(record, old, details_missing, eps_loaded=False):
         return []
     new, prev = record["metrics"], old.get("metrics") or {}
     statement = tuple(f for f in STATEMENT_FIELDS if not (eps_loaded and not details_missing and f in EPS_FIELDS))
+    # Never THESIS_FIELDS here: the screener publish takes the thesis from ticker_notes.json, so a blank one is a
+    # thesis the owner cleared, and refilling it from the stored row would bring it back. The live lookup keeps
+    # the stored thesis itself (lookup), as a recompute there has no notes file.
     fields = (INFO_FIELDS if details_missing else ()) + statement + STAGE_FIELDS
     kept = [f for f in fields if new.get(f) in (None, "") and prev.get(f) not in (None, "")]
     for f in kept:
@@ -422,9 +432,46 @@ def priced_record(ticker, row, source, settings=None, **record_kw):
     return record
 
 
+def _held(db, tickers):
+    """The tickers among `tickers` the screener's watchlists hold; none when the database cannot say (a check's
+    fake without the query, a failed read) -- the lookup then resolves as it did before."""
+    try:
+        return set(db.held_tickers(list(tickers)))
+    except Exception:
+        return set()
+
+
+def _prefer_held(db, ticker):
+    """The NSE / BSE listing of the same symbol that a watchlist holds, when the resolved one is not held.
+
+    A bare symbol or a name used to land on the NSE listing even when the owner holds the stock on BSE: the
+    connector then computed the NSE listing live, with no Stage Analysis and Expert Take Pending, while the
+    watchlist's BSE row had both (found 2026-12-20). Only the sibling under the same symbol is tried (SYMBOL.NS
+    <-> SYMBOL.BO): the library's BSE listings are scrip codes, which no watchlist holds. A ticker typed with its
+    suffix never comes here: that is the listing asked for."""
+    if db is None or not ticker:
+        return ticker
+    base, _dot, suffix = ticker.rpartition(".")
+    if not base or suffix not in ("NS", "BO"):
+        return ticker
+    siblings = [base + ".NS", base + ".BO"]
+    held = _held(db, siblings)
+    if not held or ticker in held:
+        return ticker
+    return next(t for t in siblings if t in held)
+
+
 def resolve(db, query, yahoo=yahoo_symbol):
     """(ticker or None, how): how one query was matched -- "ticker", "decision", "listing", "similar",
-    "yahoo" -- so a caller can say how sure the match is."""
+    "yahoo" -- so a caller can say how sure the match is. A listing a watchlist holds wins over another
+    listing of the same stock (`_prefer_held`, 2026-12-20)."""
+    ticker, how = _resolve(db, query, yahoo)
+    if how in ("decision", "listing", "similar", "yahoo"):
+        ticker = _prefer_held(db, ticker)
+    return ticker, how
+
+
+def _resolve(db, query, yahoo=yahoo_symbol):
     text = " ".join(str(query or "").split())
     if not text:
         return None, ""
@@ -437,7 +484,12 @@ def resolve(db, query, yahoo=yahoo_symbol):
         if TICKER_RE.match(up) and "." not in up:
             # A bare symbol is read as NSE first, like the library's own resolution (a company with
             # an NSE listing and a US ADR under one symbol gets the NSE one).
+            # A listing a watchlist holds comes first (2026-12-20): the owner's BSE holding over the NSE listing.
             order = [up + ".NS", up + ".BO", up]
+            held = _held(db, order)
+            for t in order:
+                if t in held:
+                    return t, "ticker"
             known = db.known_tickers(order)
             for t in order:
                 if t in known:
@@ -537,7 +589,8 @@ def lookup(queries, refresh=False, db=None, compute=None, yahoo=yahoo_symbol, se
             old = stored.get(t) or {}
             sentiment = ((old.get("ai") or {}).get("sentiment") or {}).get("sentiment")
             prev = old.get("metrics") or {}
-            stage = {f: prev[f] for f in STAGE_FIELDS if row.get(f) in (None, "") and prev.get(f) not in (None, "")}
+            stage = {f: prev[f] for f in STAGE_FIELDS + THESIS_FIELDS
+                     if row.get(f) in (None, "") and prev.get(f) not in (None, "")}
             if sentiment or stage:
                 # A screener ticker's guarded Sentiment and its Stage Analysis (only the screener's
                 # publish has those, from the weekly upload), so Expert Take and its reasons match the

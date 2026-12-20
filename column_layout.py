@@ -38,7 +38,7 @@ RECOMMENDED_LABELS = [
     "Wrap RS Rank", "Wrap RS Trend", "Wrap Net", "S2 Return %", "Sector", "Industry", "Wrap Extra Scans", "Delivery %",
     "ASM/ESM/GSM", "Days Flagged", "Board",
     # Reference
-    "Notes", "Data Thru", "VStop-W", "Breakout Window", "26WH Distance", "52WH Distance",
+    "Notes", "Thesis", "Data Thru", "VStop-W", "Breakout Window", "26WH Distance", "52WH Distance",
 ]
 
 # Shown inside another column, so hidden from the table (still filters): stage_analysis's default-hidden set.

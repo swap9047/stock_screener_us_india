@@ -141,7 +141,7 @@ def row_cells(html, ticker):
 # --- R1 / R2 / R4: a fresh layout -------------------------------------------------
 # The owner's layout (column_layout.py, 2026-12-20) is applied once to any saved layout; marked as applied here so
 # these renders test this check's own one-time placement (checks/test_column_layout_122026.py tests the layout).
-json.dump({"layout_121926_applied": True}, open("column_prefs.json", "w"))
+json.dump({"layout_121926_applied": True, "thesis_added": True}, open("column_prefs.json", "w"))
 at = render()
 if run(at, "fresh render"):
     html = first_table(at)
@@ -188,7 +188,7 @@ if run(at, "fresh render"):
 
 # --- R3: a layout saved before the columns existed ---------------------------------------
 old_order = ["company_name", "expert_take", "trend", "fundamentals", "pct_change_1d"]
-json.dump({"layout_121926_applied": True, "order": old_order}, open("column_prefs.json", "w"))
+json.dump({"layout_121926_applied": True, "thesis_added": True, "order": old_order}, open("column_prefs.json", "w"))
 at = render()
 if run(at, "old layout render"):
     saved = json.load(open("column_prefs.json"))
