@@ -41,6 +41,14 @@ check(not rev.written_since({"verdict": "PENDING", "headline": "Analysis pending
       "a pending placeholder written after the slot is not done")
 check(not rev.written_since(None, since) and not rev.written_since({**good, "as_of": "garbage"}, since),
       "no view, or an unreadable as_of, is not done")
+# Owner, 2026-12-18: a write-up made because the news search failed is searched for again on a top-up night.
+check(not rev.written_since({**good, "news_source": "⚪ No Source"}, since),
+      "a write-up made after its news search failed (No Source) is not done")
+check(rev.written_since({**good, "news_source": "🔍 Gemma-4-26B (Google Search)"}, since)
+      and rev.written_since({**good, "news_source": "🔍 3.6 Flash (Google Search)"}, since),
+      "one whose search answered -- news or none, Gemma or a backup -- is done")
+check(not rev.news_search_failed(None) and not rev.news_search_failed({"news_source": None}),
+      "no view, or no news_source, is not a failed search")
 
 # --- the job itself, stubbed
 WL = {"wl_a": [f"A{i}" for i in range(6)], "wl_b": ["A1"] + [f"B{i}" for i in range(4)]}
@@ -91,6 +99,15 @@ check(sorted(calls) == sorted(set(ALL) - {"A0", "A1", "B2"}),
       f"a scheduled full run skips the tickers done this slot and redoes the failure stub ({sorted(calls)})")
 check(peak == rev.MAX_CONCURRENT_TICKERS == 3, f"tickers are analysed 3 at a time (peak {peak})")
 check(len(calls) == len(set(calls)), "a ticker in two watchlists is analysed once")
+
+# A write-up done since the cut-off but made without news (the search failed) is redone; one whose search
+# answered stays done (owner, 2026-12-18).
+_s = store_with_done()
+_s["A1"] = {**_s["A1"], "news_source": "⚪ No Source"}
+_s["B2"] = {**_s["B2"], "news_source": "🔍 Gemma-4-26B (Google Search)"}
+calls, _ = run({"GITHUB_EVENT_NAME": "schedule"}, _s)
+check(sorted(calls) == sorted(set(ALL) - {"A0", "B2"}),
+      f"a scheduled run redoes a write-up made without news, not one whose search answered ({sorted(calls)})")
 
 calls, _ = run({"GITHUB_EVENT_NAME": "workflow_dispatch"}, store_with_done())
 check(sorted(calls) == ALL, "a manual dispatch redoes everything")
