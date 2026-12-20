@@ -181,17 +181,21 @@ def screener_records(snapshot, expert_views, fundamentals, settings=None, stage=
     return list(records.values())
 
 
-def keep_previous_values(conn, records, details_missing, eps_loaded=None):
+def keep_previous_values(conn, records, details_missing, eps_loaded=None, stage_covered=()):
     """Fill each record's blanks from the row already stored (market_lookup.keep_previous): a run whose
     calls to Yahoo for company details failed must not blank out the name, valuation and growth the
     last run stored. `eps_loaded` ({ticker: the row's eps_history_loaded}) keeps an honest blank EPS
-    growth blank. The number of tickers that kept something -- counts only, as everything here prints."""
+    growth blank. `stage_covered` (the tickers stage_analysis.json holds; the screener's publish only) keeps
+    an honest blank Stage field blank: for those the upload is the source, blanks included. The number of
+    tickers that kept something -- counts only, as everything here prints."""
     if not records:
         return 0
     eps_loaded = eps_loaded or {}
+    covered = set(stage_covered or ())
     stored = market_lookup.MarketDB(conn).rows([r["ticker"] for r in records])
     return sum(1 for r in records if market_lookup.keep_previous(r, stored.get(r["ticker"]), details_missing.get(r["ticker"]),
-                                                                 eps_loaded.get(r["ticker"])))
+                                                                 eps_loaded.get(r["ticker"]),
+                                                                 keep_stage=r["ticker"] not in covered))
 
 
 def publish_screener(conn):
@@ -202,11 +206,15 @@ def publish_screener(conn):
         print("No data_snapshot.json -- nothing to publish.")
         return 1
     settings = stock_data.load_settings()
-    records = screener_records(snapshot, load_expert_views(), load_fundamentals(), settings, load_stage_analysis())
+    stage = load_stage_analysis()
+    records = screener_records(snapshot, load_expert_views(), load_fundamentals(), settings, stage)
     eps_loaded = {row.get("ticker"): row.get("eps_history_loaded")
                   for rows in (snapshot.get("per_market") or {}).values() for row in rows}
+    # A ticker the upload covers publishes its Stage fields exactly as stage_analysis.json has them, blanks
+    # included (keep_previous_values' stage_covered); one it does not cover keeps the stored values, so a missing
+    # or emptied file never blanks the library's Stage.
     kept = keep_previous_values(conn, records, {r["ticker"]: r["company_name"] == r["ticker"] for r in records},
-                                eps_loaded)
+                                eps_loaded, stage_covered=(stage.get("tickers") or {}).keys())
     n = upsert(conn, records)
     removed = 0
     if len(records) >= MIN_SNAPSHOT_ROWS:

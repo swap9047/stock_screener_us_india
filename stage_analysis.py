@@ -51,8 +51,8 @@ not read is dropped and named. Stage is the exception: a cell that is not 1-4 is
          (`live_target_upside`), because the export's figure is as of its Close and goes stale between uploads; the
          export's figure stands in only for a row with no close of its own.
 
-The export carries bare symbols ("AARTIPHARM", "KMEW") and an exchange, while the
-screener's tickers carry Yahoo suffixes ("AARTIPHARM.NS", "KMEW.BO"). A row is matched
+The export carries bare symbols ("ACME", "ZED") and an exchange, while the
+screener's tickers carry Yahoo suffixes ("ACME.NS", "ZED.BO"). A row is matched
 against the tickers the watchlists actually hold -- NSE <-> .NS, BSE <-> .BO, any
 other exchange <-> no suffix -- instead of guessing a suffix, and what matches
 nothing is reported back, never dropped silently.
