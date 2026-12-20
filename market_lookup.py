@@ -393,15 +393,19 @@ def compute_priced(tickers, settings, db=None, compute=None, search=yahoo_search
             for t, s in symbols.items() if s in rows}
 
 
-def keep_previous(record, old, details_missing, eps_loaded=False):
+def keep_previous(record, old, details_missing, eps_loaded=False, keep_stage=True):
     """Fill what Yahoo didn't return this time from the stored row `old`, in place; the fields kept.
     Only when the company-details request failed (details_missing) are its name and fields taken
     from before -- otherwise a blank there is Yahoo's answer (no P/E for a loss-making year) and is
     left blank. A blank statement field is taken from before: each statement is fetched on its own,
     and these figures change once a quarter or a year -- except EPS_FIELDS when the quarterly statement
     came back (eps_loaded) and the details did too: then a blank is the answer (see EPS_FIELDS). The
-    Stage Analysis fields are always taken from before when blank: only the screener's publish has them
-    (from the weekly upload)."""
+    Stage Analysis fields are taken from before when blank (a live recompute or the library job has no upload) --
+    except with keep_stage=False, which the screener's publish passes for a ticker stage_analysis.json covers: there
+    a blank IS the upload's answer (no Stage, no drift, not in a Stage 2 run), and filling it from the stored row
+    kept the previous upload's values in the research library. The TheWrap export of 2026-12-19 leaves many fields
+    blank on purpose, so after its first upload Claude chat read an old S4 next to a Pending Expert Take, an "S2 Weeks"
+    for 97 stocks outside Stage 2 (the old weeks-in-any-stage figure) and the old PEAD word "No" (2026-12-20)."""
     if not old:
         return []
     new, prev = record["metrics"], old.get("metrics") or {}
@@ -409,7 +413,7 @@ def keep_previous(record, old, details_missing, eps_loaded=False):
     # Never THESIS_FIELDS here: the screener publish takes the thesis from ticker_notes.json, so a blank one is a
     # thesis the owner cleared, and refilling it from the stored row would bring it back. The live lookup keeps
     # the stored thesis itself (lookup), as a recompute there has no notes file.
-    fields = (INFO_FIELDS if details_missing else ()) + statement + STAGE_FIELDS
+    fields = (INFO_FIELDS if details_missing else ()) + statement + (STAGE_FIELDS if keep_stage else ())
     kept = [f for f in fields if new.get(f) in (None, "") and prev.get(f) not in (None, "")]
     for f in kept:
         new[f] = prev[f]
