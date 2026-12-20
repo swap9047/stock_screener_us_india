@@ -158,9 +158,10 @@ from stage_analysis import (
     load_stage_analysis, save_stage_analysis, parse_stage_csv, stage_label, match_to_universe, merge_upload,
     upload_status as stage_upload_status, late_upload_notice as stage_late_notice,
     STAGE_ANALYSIS_FILE, COLUMN_DEFS as STAGE_COLUMN_DEFS, DEFAULT_VISIBLE_KEYS as STAGE_VISIBLE_KEYS,
-    EXPORT_COLUMN_KEYS, TARGET_COLUMN_KEYS,
+    EXPORT_COLUMN_KEYS, TARGET_COLUMN_KEYS, wrap_scan_names,
     DEFAULT_HIDDEN_LABELS as STAGE_HIDDEN_LABELS,
 )
+from column_layout import reorder as reorder_columns, LAYOUT_FLAG
 from conviction import (
     normalize_groups as normalize_scan_groups, SCAN_GROUP_KEYS, SCAN_GROUP_LABELS, grouped_scans, conviction_hover,
 )
@@ -675,8 +676,17 @@ TA_RULES_COLORS = {
 # red for Stage 4 / weak, amber in between.
 STAGE_COLORS = {"S2 Advancing": "#1e8449", "S1 Accumulation": "#9a7d0a",
                 "S3 Distribution": "#d35400", "S4 Decline": "#c0392b"}
-STAGE_MOM_COLORS = {"Strong ↑": "#1e8449", "Recovering ↑": "#138d75",
-                    "Weakening ↓": "#d35400", "Weak ↓": "#c0392b"}
+STAGE_MOM_COLORS = {"Accelerating": "#1e8449", "Recovering": "#138d75",
+                    "Losing momentum": "#d35400", "Declining": "#c0392b"}
+# PEAD (the TheWrap export's signed drift, 2026-12-19): up green, down orange/red, a word with no direction amber.
+PEAD_COLORS = {"Strong positive": "#1e8449", "Moderate positive": "#138d75", "Weak positive": "#138d75",
+               "Strong": "#9a7d0a", "Moderate": "#9a7d0a", "Weak": "#9a7d0a",
+               "Weak negative": "#d35400", "Moderate negative": "#c0392b", "Strong negative": "#c0392b"}
+# The rest of the TheWrap export's words (2026-12-19), best-first like their value lists.
+S2_STATUS_COLORS = {"Continues trend": "#1e8449", "Resumed": "#138d75", "Re-entry": "#138d75", "Removed": "#c0392b"}
+RS_BAND_COLORS = {"Elite": "#1e8449", "Strong": "#138d75", "Above average": "#9a7d0a", "Below average": "#d35400",
+                  "Weak": "#c0392b", "Very weak": "#c0392b"}
+RS_TREND_COLORS = {"Sustained rise": "#1e8449", "Rising": "#138d75", "Falling": "#d35400", "Sustained fall": "#c0392b"}
 # Stage Vol (the indicator's volume word), best-first like the value list: a surge and
 # growing volume green, flat volume amber, shrinking volume orange, dried-up volume red.
 STAGE_VOL_COLORS = {"Explosive": "#1e8449", "Rising": "#138d75", "Stable": "#9a7d0a",
@@ -724,6 +734,35 @@ def scans_cell(row, groups=None):
     else:
         tip = f"{len(names)} scan(s) passed:\n" + "\n".join(f"• {n}" for n in names)
     return with_tooltip(shown, tip, nowrap=True)
+
+
+# The TheWrap export's list columns (2026-12-19) and how their hover names what the names are.
+WRAP_LIST_CELLS = {"wrap_scans": "Wrap scan(s) matched", "wrap_extra_scans": "further screen(s)",
+                   "wrap_warnings": "warning(s)"}
+
+
+def wrap_list_cell(row, key):
+    """A TheWrap list cell (Wrap Scans, Wrap Extra Scans, Wrap Warnings; 2026-12-19): the first two names and "+N"
+    for the rest, every name on hover. An empty list (checked, none) and a row with no Wrap data show a dash."""
+    names = row.get(key) or []
+    if not names:
+        return "—"
+    shown = ", ".join(names[:2]) + (f" +{len(names) - 2}" if len(names) > 2 else "")
+    return with_tooltip(shown, f"{len(names)} {WRAP_LIST_CELLS.get(key, 'item(s)')}:\n"
+                        + "\n".join(f"• {n}" for n in names), nowrap=True)
+
+
+def wrap_net_cell(row):
+    """Wrap Net (owner, 2026-12-20): the signed net count, its Bullish / Bearish split on hover (the two count columns
+    are hidden since, column_layout.REPEAT_HIDDEN_LABELS). No Wrap data shows a dash."""
+    net = row.get("wrap_net")
+    if net is None:
+        return "—"
+    bull, bear = row.get("wrap_bullish"), row.get("wrap_bearish")
+    tip = (f"Bullish signals: {bull if bull is not None else '—'}\n"
+           f"Bearish signals: {bear if bear is not None else '—'}\n"
+           f"Net (bullish minus bearish): {net:+d}")
+    return with_tooltip(f"{net:+d}", tip, nowrap=True)
 
 
 def style_row(row, ema_labels):
@@ -787,11 +826,11 @@ def style_row(row, ema_labels):
             color = net_colors.get(val)
             if color:
                 styles[i] = f"color:{color};font-weight:600"
-        elif col in ("Stage", "Prev Stage") and isinstance(val, str):
+        elif col == "Stage" and isinstance(val, str):
             # Stage 2 is the one worth owning, 4 the one to avoid; 1 and 3 are the
-            # transitions either side of it. The Stage cell reads "S1 → S2 Advancing
-            # · Developing 8w": it is coloured by the stage AFTER the arrow.
-            current = val.split("→")[-1].split("·")[0].strip()
+            # transitions either side of it. The cell reads "S2 Advancing · 14w" (weeks of a
+            # Stage 2 run): coloured by the stage before the dot.
+            current = val.split("·")[0].strip()
             color = next((c for name, c in STAGE_COLORS.items() if current.startswith(name)), None)
             if color:
                 styles[i] = f"color:{color};font-weight:700"
@@ -803,6 +842,11 @@ def style_row(row, ema_labels):
             color = STAGE_VOL_COLORS.get(val)
             if color:
                 styles[i] = f"color:{color};font-weight:600"
+        elif col in ("PEAD", "S2 Status", "Wrap RS Band", "Wrap RS Trend") and isinstance(val, str):
+            color = {"PEAD": PEAD_COLORS, "S2 Status": S2_STATUS_COLORS, "Wrap RS Band": RS_BAND_COLORS,
+                     "Wrap RS Trend": RS_TREND_COLORS}[col].get(val)
+            if color:
+                styles[i] = f"color:{color};font-weight:600"
         elif col in ("Curr Mgmt", "Prev Mgmt") and isinstance(val, str):
             color = MGMT_COLORS.get(val)
             if color:
@@ -811,11 +855,14 @@ def style_row(row, ema_labels):
             color = RESULT_COLORS.get(val)
             if color:
                 styles[i] = f"color:{color};font-weight:600"
+        elif col == "Wrap Match Count":
+            # The owner's own scans (2026-12-19), on Scan Count's old bands: 0 grey, 1-2 amber, 3+ green.
+            styles[i] = scan_count_style(val)
         elif col == "Strength Scans":
             # The colour bands moved here from Scan Count (2026-11-29): this is the count Conviction uses; Scan
             # Count is the export's plain total, growth and ownership scans included.
             styles[i] = scan_count_style(val)
-        elif col in ("CE", "PEAD") and val in ("Yes", "Strong"):
+        elif col == "CE" and val == "Yes":
             styles[i] = "color:#1e8449;font-weight:700"
         elif col == "Alerts" and isinstance(val, str) and val not in ("—", ""):
             styles[i] = "color:#8e44ad;font-weight:600"
@@ -1208,7 +1255,7 @@ def ratio_cols():
 
 VOLUME_COLS = ["Vol 10D", "Vol 20D", "Vol 100D"]
 PCT_COLS = ["% Chg", "Qtr Profit Growth %", "Qtr EPS Growth %", "Qtr Revenue Growth %", "ROE %", "ROCE %",
-            "PAT Growth TTM %", "Revenue Growth TTM %", "Target Upside %"]
+            "PAT Growth TTM %", "Revenue Growth TTM %", "Target Upside %", "S2 Return %"]
 PERF_PCT_COLS = ["Perf 1W %", "Perf YTD %", "Perf 1M %", "Perf 3M %", "Perf 6M %", "Perf 1Y %", "Perf 3Y %"]
 # Signed like PERF_PCT_COLS (+ = ahead of the benchmark) but kept at 1
 # decimal, not 0: these are scan inputs tested against thresholds as tight
@@ -1219,9 +1266,13 @@ REL_PCT_COLS = ["1D Ret vs Index", "1W Ret vs Index", "1M Ret vs Index", "6M Ret
 # PCT_COLS' "+12.5%" would read as 12.5% ABOVE the high for the distances,
 # the exact opposite of what they mean, and a signed share-of-volume makes
 # no sense either.
-DIST_PCT_COLS = ["26WH Distance", "52WH Distance", "Overhead Supply", "5Y High Distance"]
+DIST_PCT_COLS = ["26WH Distance", "52WH Distance", "Overhead Supply", "5Y High Distance", "Delivery %"]
+# One decimal, no unit: the TheWrap export's RS percentile (0-100).
+ONE_DECIMAL_COLS = ["Wrap RS Rank"]
 # A count of trading days, not a price or a ratio -- whole numbers only.
-COUNT_COLS = ["Breakout Window", "52W High Age", "Stage Weeks", "Scan Count", "Strength Scans", "Analysts"]
+COUNT_COLS = ["Breakout Window", "52W High Age", "S2 Weeks", "Scan Count", "Strength Scans", "Analysts",
+              "Wrap Match Count", "Wrap Extra Count", "Wrap Warning Count", "Wrap Bullish", "Wrap Bearish",
+              "Days Flagged"]
 # Stored as a raw ratio (e.g. 0.85), unlike PCT_COLS' ROE %/ROCE % which are
 # pre-multiplied by 100 at computation time (stock_data.py) -- formatted here
 # with Python's native "%" presentation type so the display multiplies by
@@ -2617,7 +2668,7 @@ def render_condition_list(conditions, key_prefix, metric_labels, filterable_metr
             swap = (i, i + 1)
         # An OR group or a Stage item (saved from the Filters panel) has no form in the single-condition builder:
         # remove and re-save it from the panel (owner, 2026-12-04).
-        _composite = cond.get("type") in ("any", "stage")
+        _composite = cond.get("type") in ("any", "stage", "wrap_scan")
         if c_ed.button("✏️", key=f"{key_prefix}_ed_{i}",
                        help="Remove and re-add to change this one" if _composite else "Edit this condition",
                        disabled=editing_idx is not None or _composite):
@@ -2654,8 +2705,11 @@ def _qf_add_click(market, kind, metric, label):
     picker's own widget state). Reads the value widgets of the column picked, appends the spec, and goes back to
     "nothing chosen"; a bad value leaves everything as it is and queues the message the panel shows."""
     ss = st.session_state
-    value_keys = [f"qf_val_{market}_{label}", f"qf_side_{market}_{label}", f"qf_op_{market}_{label}", f"qf_num_{market}_{label}"]
-    if kind in ("cat", "stage"):
+    value_keys = [f"qf_val_{market}_{label}", f"qf_side_{market}_{label}", f"qf_op_{market}_{label}", f"qf_num_{market}_{label}",
+                  f"qf_wrap_{market}_{label}"]
+    if kind == "wrap":
+        new, err = quick_filters.make_wrap(label, metric, ss.get(value_keys[4]))
+    elif kind in ("cat", "stage"):
         new, err = quick_filters.make_cat(label, metric, ss.get(value_keys[0]), kind=kind)
     elif kind == "ema":
         new, err = quick_filters.make_ema(label, metric, ss.get(value_keys[1]))
@@ -3082,6 +3136,10 @@ def _sort_label_to_field(sort_label, key_by_label):
         # Scans is a list of names, which has no order worth sorting by: sorting it sorts by how many
         # there are, the same number the Scan Count column holds.
         "Scans": "scan_count",
+        # The TheWrap lists likewise sort by how many (2026-12-19).
+        "Wrap Scans": "wrap_match_count",
+        "Wrap Extra Scans": "wrap_extra_count",
+        "Wrap Warnings": "wrap_warning_count",
     }.get(sort_label) or key_by_label.get(sort_label)
 
 
@@ -3481,6 +3539,15 @@ def render_shared_column_picker(labels, active_market=None, active_market_label=
             _prefs_now["conviction_added"] = True
             atomic_write_json(COLUMN_PREFS_FILE, _prefs_now)
 
+        # The owner's layout (2026-12-20, column_layout.py): the verdict and Stage columns first, then the agreed
+        # groups, six repeat columns hidden. Applied ONCE and recorded, like the placements above, so a column moved
+        # or hidden afterwards stays put. Runs last, so the one-time placements above cannot undo it.
+        if not _prefs_now.get(LAYOUT_FLAG):
+            st.session_state[SHARED_ORDER_KEY] = reorder_columns(st.session_state[SHARED_ORDER_KEY], key_by_label)
+            _prefs_now["order"] = st.session_state[SHARED_ORDER_KEY]
+            _prefs_now[LAYOUT_FLAG] = True
+            atomic_write_json(COLUMN_PREFS_FILE, _prefs_now)
+
         with st.sidebar.expander("Columns to show / reorder", expanded=False):
             st.caption(
                 "Applies to both the US and India tables. Ticker and Last always show first. "
@@ -3833,9 +3900,8 @@ def render_custom_columns_manager():
 
 
 def render_stage_analysis_upload():
-    """Sidebar 'Stage Analysis upload': import the CSV exported from the Stage
-    Analysis indicator (see stage_analysis.py) into the Stage, Stage Mom, CE, PEAD and Stage Vol
-    columns. Nothing is written until 'Import' is pressed, and the preview says what
+    """Sidebar 'Stage Analysis upload': import the TradingView + TheWrap CSV export (see stage_analysis.py) into
+    the Stage, Stage Mom, CE, PEAD, Stage Vol and TheWrap columns. Nothing is written until 'Import' is pressed, and the preview says what
     matched first -- the export carries bare symbols, so a ticker held under another
     exchange suffix would otherwise just stay blank."""
     stored = load_stage_analysis()
@@ -3857,8 +3923,8 @@ def render_stage_analysis_upload():
         else:
             st.caption("Nothing uploaded yet.")
         st.caption(
-            "Upload the CSV exported from the Stage Analysis indicator (columns Ticker, Exchange, "
-            "Stage, MOM, AvgVol, CE, PEAD...). Tickers it lists replace their stored values; the rest are kept. "
+            "Upload the TradingView + TheWrap CSV export (columns Ticker, Exchange, wrap_stage, "
+            "wrap_mom_phase, ...). Tickers it lists replace their stored values; the rest are kept. "
             "The indicator reads the latest full closed week, so upload once a week, after it closes. "
             "Saved to stage_analysis.json and pushed to the data repo."
         )
@@ -3881,18 +3947,30 @@ def render_stage_analysis_upload():
             _with_target = sum(1 for f in matched.values() if f.get("target_avg") is not None)
             st.caption(f"{_with_target} of them have an analyst target"
                        + ("" if _with_target else " (an export from before the Target columns would blank them)") + ".")
+        # The Wrap scans (2026-12-19): how many scan columns the file carries, and how many matched stocks hit one.
+        _wrap_names = report.get("wrap_scan_names") or []
+        if _wrap_names and matched:
+            _hit = sum(1 for f in matched.values() if f.get("wrap_match_count"))
+            st.caption(f"{len(_wrap_names)} Wrap scan(s) in the file; {_hit} of the matched tickers matched at least one.")
+        if report.get("wrap_mismatch"):
+            st.warning(f"{report['wrap_mismatch']} row(s): wrap_combined_scans and the tick columns disagree -- both "
+                       "were kept (every name from either).")
         if report["bad_stage"]:
-            st.warning(f"{report['bad_stage']} row(s) skipped: the Stage cell was not in the expected "
-                       "'S1 - S2 (Developing 8P)' form.")
+            st.warning(f"{report['bad_stage']} row(s) have a wrap_stage that is not 1-4: imported with no Stage "
+                       "(their Expert Take is Pending).")
+        _no_stage = sum(1 for f in matched.values() if not f.get("stage"))
+        if _no_stage:
+            st.caption(f"{_no_stage} matched ticker(s) have no Stage in the file: their Expert Take stays Pending.")
         for column, values in report["bad_values"].items():
-            st.warning(f"{column}: unrecognised value(s) {', '.join(values)} were left blank.")
+            st.warning(f"{column}: unrecognised value(s) {', '.join(values)} -- words are kept as written, "
+                       "numbers and dates that would not read were left blank.")
         if unmatched:
             st.caption("In the file but on none of your watchlists: " + ", ".join(unmatched))
         if missing:
             st.caption("On your watchlists but not in the file (kept as they were): " + ", ".join(missing))
         if st.button(f"Import {len(matched)} tickers", key="stage_upload_import", disabled=not matched,
                      type="primary"):
-            save_stage_analysis(merge_upload(stored, matched, uploaded.name))
+            save_stage_analysis(merge_upload(stored, matched, uploaded.name, wrap_names=report.get("wrap_scan_names")))
             st.session_state["stage_upload_nonce"] = nonce + 1
             gh_token, gh_repo, gh_branch = get_data_repo_config(st.secrets)
             if gh_token and gh_repo and not os.environ.get("SKIP_GITHUB_PULL"):
@@ -4918,7 +4996,9 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
     # engine, as custom filters and alerts do).
     qf_key = f"qf_specs_{market}"
     qf_specs = quick_filters.clean_specs(st.session_state.get(qf_key))
-    qf_choices = quick_filters.column_choices(filterable_metrics)
+    # Each Wrap scan the stored upload knows is its own Yes / No entry (2026-12-19), right after Wrap Match Count.
+    qf_choices = quick_filters.column_choices(filterable_metrics,
+                                              wrap_scan_names(globals().get("stage_analysis_now") or {}))
     qf_by_label = {lbl: (kind, key) for lbl, kind, key in qf_choices}
 
     with st.expander("Filters", expanded=False):
@@ -4959,6 +5039,11 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
                     label_visibility="collapsed", placeholder="Pick value(s)",
                     help="Matches if it is ANY of the picked values.",
                 )
+            elif qf_kind == "wrap":
+                qa_op.markdown("matched?")
+                qa_val.selectbox("Matched", quick_filters.WRAP_ANSWERS, key=f"qf_wrap_{market}_{qf_pick}",
+                                 label_visibility="collapsed",
+                                 help="Yes: the stock matched this scan in the latest upload. No: it was checked and did not.")
             elif qf_kind == "ema":
                 qa_op.selectbox("Close is", quick_filters.EMA_SIDES, key=f"qf_side_{market}_{qf_pick}",
                                 label_visibility="collapsed")
@@ -5421,11 +5506,16 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
         # long this one has run and the upload date. A ticker no upload covers shows a
         # dash (a missing value, not a stage called None).
         raw_df["stage"] = [with_tooltip(stage_label(r), stage_tooltip(r), nowrap=True) for r in filtered]
-        for _stage_key in ("stage_mom", "cheat_entry", "pead", "stage_vol", "stage_prev", "stage_conf",
-                           "curr_result", "curr_mgmt", "prev_result", "prev_mgmt"):
+        for _stage_key in ("stage_mom", "cheat_entry", "pead", "stage_vol",
+                           "curr_result", "curr_mgmt", "prev_result", "prev_mgmt",
+                           "wrap_s2_status", "wrap_rs_band", "wrap_rs_trend", "wrap_board", "wrap_sector",
+                           "wrap_industry", "wrap_asm", "wrap_s2_start", "wrap_result_date"):
             raw_df[_stage_key] = [r.get(_stage_key) or "—" for r in filtered]
         _scan_groups_now = settings.get("scan_groups")
         raw_df["scans"] = [scans_cell(r, _scan_groups_now) for r in filtered]
+        for _list_key in WRAP_LIST_CELLS:
+            raw_df[_list_key] = [wrap_list_cell(r, _list_key) for r in filtered]
+        raw_df["wrap_net"] = [wrap_net_cell(r) for r in filtered]
         # Conviction (conviction.py): the grade, with what made it on hover.
         # The hover names Sentiment's own parts under its line (conviction_hover).
         raw_df["conviction"] = [
@@ -5480,6 +5570,8 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
                 return stage_label(r) if r.get("stage") else ""
             if key == "scans":
                 return ", ".join(r.get("scans") or [])
+            if key in WRAP_LIST_CELLS:
+                return ", ".join(r.get(key) or [])
             if key == "interested_label":
                 return "Yes" if r.get("interested") else "No"
             if key == "vstop_change":
@@ -5568,6 +5660,9 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
         count_cs = [c for c in COUNT_COLS if c in df.columns]
         if count_cs:
             styled = styled.format("{:,.0f}", subset=count_cs, na_rep="—")
+        one_dec_cs = [c for c in ONE_DECIMAL_COLS if c in df.columns]
+        if one_dec_cs:
+            styled = styled.format("{:.1f}", subset=one_dec_cs, na_rep="—")
         # Built-in definitions last, so they win: a custom column hand-edited to a
         # built-in's name (A09) would otherwise relabel that column's tooltip.
         header_tooltips = {**custom_column_tooltips(custom_columns), **column_definitions(settings, labels)}

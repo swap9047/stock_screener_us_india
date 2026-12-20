@@ -96,7 +96,7 @@ _s2 = {"stage": "S2 Advancing", "stage_mom": "Strong ↑", "ta_rules": "Maintain
 check(ev.decide_expert_verdict({**_s2, "trend": "Mixed"}, "Positive")[0]
       == ev.decide_expert_verdict({**_s2, "trend": "Uptrend"}, "Positive")[0] == "ACCUMULATE",
       "L1: Trend (Mixed or not) no longer decides Expert Take")
-check("Sentiment, Trend, Tech Uptrend, CE and PEAD are context" in ev.VERDICT_RULES,
+check("Sentiment, Trend, Tech Uptrend, CE, PEAD" in ev.VERDICT_RULES and "are context for the write-up" in ev.VERDICT_RULES,
       "L1: the verdict rules tell the model Trend is context")
 # The Filters panel (2026-12-04) offers Trend's values from filters.CATEGORICAL_METRICS, the one list.
 import filters as _filters  # noqa: E402

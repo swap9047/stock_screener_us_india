@@ -146,12 +146,14 @@ def ref_expert(row, P=RULES):
     s = stage[:2]
     c, e = row.get("last_close"), row.get("ema10")
     d = round((c / e - 1) * 100, 4) if isinstance(c, (int, float)) and isinstance(e, (int, float)) and e else None
-    if s == "S1" and mom in ("Strong ↑", "Recovering ↑"):
+    # Since the TheWrap export (2026-12-19): up = Accelerating / Recovering, and a fading S2 buy zone stays on Hold.
+    if s == "S1" and mom in ("Accelerating", "Recovering"):
         return "ACCUMULATE"
     if ta in ("Exit", "Be Cautious"):
         return "CAUTION"
     if s == "S2":
-        if ta == "Bullish Signal" or (ta == "Maintain/Add" and d is not None and abs(d) <= P["band"]):
+        if ta == "Bullish Signal" or (ta == "Maintain/Add" and d is not None and abs(d) <= P["band"]
+                                      and mom not in ("Losing momentum", "Declining")):
             return "ACCUMULATE"
         return "HOLD"
     if s == "S1":
@@ -213,7 +215,7 @@ def cases(n, seed):
         groups = GROUPS if rng.random() < 0.85 else pick([{}, None, {"strength": []}, {"flow_buy": ["Flow X"]}])
         chart = {"stage": pick(["S1 Accumulation", "S2 Advancing", "S3 Distribution", "S4 Decline", "Unknown", None, "S2"]),
                  "ta_rules": pick(["Bullish Signal", "Maintain/Add", "Wait/Watch", "Momentum Fading", "Be Cautious", "Exit", None]),
-                 "stage_mom": pick(["Strong ↑", "Recovering ↑", "Weakening ↓", "Weak ↓", None]),
+                 "stage_mom": pick(["Accelerating", "Recovering", "Losing momentum", "Declining", "Strong ↑", None]),
                  "ema10": pick([100.0, 100.0, 0, None]),
                  "last_close": pick([103.0, 97.0, 103.0001, 96.9999, 100.0, 110.0, 80.0, None])}
         yield row, view, expert, prices, groups, chart

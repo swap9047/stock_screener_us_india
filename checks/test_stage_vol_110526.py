@@ -1,16 +1,15 @@
-"""Stage Vol: the volume WORD of the Stage Analysis export's AvgVol cell (owner, 2026-11-05).
+"""Stage Vol: the export's volume word (owner, 2026-11-05; read from TheWrap's wrap_vol_trend since 2026-12-19).
 
-V1 parse_avg_vol_label keeps only the word: the figure and its unit (Cr / M / B, a rupee or
-   dollar sign) and the arrows some labels carry are dropped; case does not matter.
-V2 parse_stage_csv fills stage_vol per row; a word outside the vocabulary is reported under
-   AVGVOL and left blank, not guessed at; an export without an AvgVol column still imports.
+V1 parse_word reads the word case-insensitively; the five words are declared best-first.
+V2 parse_stage_csv fills stage_vol per row; a word outside the vocabulary is kept as typed and named
+   in the preview under its header; a blank or "None" cell is blank and not reported.
 V3 The field travels like Stage Mom: stored by merge_upload, attached by apply_stage_to_rows
    (a ticker with no upload gets None, never a missing key).
 V4 It is a column, a filterable categorical with the five values best-first, in the glossary
    and in the market_api stage group, so the screen and the research library agree.
 V5 The cell is coloured by its word (the same map the table uses) and a blank is unstyled.
 
-Offline: invented tickers and an invented export.
+Offline: invented tickers and an invented export (checks/wrap_export_fixture.py).
 """
 
 import sys
@@ -18,8 +17,10 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
+sys.path.insert(0, str(REPO / "checks"))
 
 import stage_analysis as sa
+from wrap_export_fixture import export_csv, row
 
 fails = 0
 
@@ -30,39 +31,30 @@ def check(ok, label):
     print("PASS" if ok else "FAIL", label)
 
 
-# --- V1 the word only ---------------------------------------------------------------------------
-cases = {
-    "281.83Cr Stable": "Stable", "85.13M Rising": "Rising", "1.42B Declining": "Declining",
-    "12.4B Drying Up": "Drying Up", "66.97Cr Explosive ↑↑": "Explosive",
-    "₹3.5Cr Rising": "Rising", "$12.2B  stable": "Stable", "Drying Up": "Drying Up",
-    "5Cr Surging": None, "": None, None: None, "281.83Cr": None,
-}
-for text, want in cases.items():
-    check(sa.parse_avg_vol_label(text) == want, f"V1: {text!r} -> {want!r} (got {sa.parse_avg_vol_label(text)!r})")
+# --- V1 the word --------------------------------------------------------------------------------
+for text, want in {"Stable": "Stable", "rising": "Rising", "DRYING UP": "Drying Up", " Explosive ": "Explosive",
+                   "Surging": None, "": None}.items():
+    check(sa.parse_word(text, sa.STAGE_VOL_VALUES) == want, f"V1: {text!r} -> {want!r}")
 check(sa.STAGE_VOL_VALUES == ["Explosive", "Rising", "Stable", "Declining", "Drying Up"],
       "V1: the five words, best-first (a surge, growing, flat, shrinking, dried up)")
 
 # --- V2 the export ------------------------------------------------------------------------------
-HEADER = "Ticker,Exchange,Watchlists,Close,Stage,RS,Benchmark,MOM,AvgVol,MCap,Fast,Med,Slow,Beta,Bal,CE,PEAD\n"
-CSV = HEADER + "\n".join([
-    "ACME,NASDAQ,us_invested,10,S2 - S2 (Mature 20P),+1% Strong,SPY,Strong ↑,1.2B Rising,$1B,1%,2%,3%,1 Low,,No,No",
-    "ZED,NSE,india_invested,20,S1 - S2 (Developing 8P),+1% Strong,CNX500,Weak ↓,66.97Cr Explosive ↑↑,₹1Cr,1%,2%,3%,1 Low,,No,Weak",
-    "QUX,BSE,india_watchlist,30,S3 - S4 (New 2P),-1% Weak,CNX500,Weak ↓,3Cr Drying Up,₹1Cr,1%,2%,3%,1 Low,,No,No",
-    "ODD,NSE,india_watchlist,40,S2 - S3 (New 1P),-1% Weak,CNX500,Weak ↓,3Cr Surging,₹1Cr,1%,2%,3%,1 Low,,No,No",
-    "NOVOL,NSE,india_watchlist,50,S2 - S3 (New 1P),-1% Weak,CNX500,Weak ↓,,₹1Cr,1%,2%,3%,1 Low,,No,No",
-]) + "\n"
+CSV = export_csv([
+    row("ACME", "NASDAQ", wrap_vol_trend="Rising"),
+    row("ZED", "NSE", wrap_vol_trend="Explosive"),
+    row("QUX", "BSE", wrap_vol_trend="drying up"),
+    row("ODD", "NSE", wrap_vol_trend="Surging"),
+    row("NOVOL", "NSE", wrap_vol_trend=""),
+    row("NONE", "NSE", wrap_vol_trend="None"),
+])
 records, report = sa.parse_stage_csv(CSV)
 check(records[("ACME", "OTHER")]["stage_vol"] == "Rising" and records[("ZED", "NSE")]["stage_vol"] == "Explosive"
-      and records[("QUX", "BSE")]["stage_vol"] == "Drying Up", "V2: the word is read off each row, arrows and figures dropped")
-check(records[("ODD", "NSE")]["stage_vol"] is None and report["bad_values"].get("AVGVOL") == ["Surging"],
-      f"V2: an unknown word is left blank and named in the preview ({report['bad_values']})")
-check(records[("NOVOL", "NSE")]["stage_vol"] is None and "AVGVOL" in report["bad_values"] and report["bad_values"]["AVGVOL"] == ["Surging"],
-      "V2: an empty AvgVol cell is blank and not reported as a bad value")
-no_col = "Ticker,Exchange,Stage,MOM,CE,PEAD\nACME,NASDAQ,S2 - S2 (Mature 20P),Strong ↑,No,No\n"
-rec2, rep2 = sa.parse_stage_csv(no_col)
-check(rec2[("ACME", "OTHER")]["stage_vol"] is None and not rep2["bad_values"], "V2: an export without AvgVol still imports, Stage Vol blank")
-check(not any(c.isdigit() for v in records.values() for c in str(v["stage_vol"] or "")),
-      "V2: no digits survive in any stored Stage Vol")
+      and records[("QUX", "BSE")]["stage_vol"] == "Drying Up", "V2: the word is read off each row, in its canonical case")
+check(records[("ODD", "NSE")]["stage_vol"] == "Surging" and report["bad_values"].get("wrap_vol_trend") == ["Surging"],
+      f"V2: an unknown word is kept as typed and named in the preview ({report['bad_values']})")
+check(records[("NOVOL", "NSE")]["stage_vol"] is None and records[("NONE", "NSE")]["stage_vol"] is None
+      and report["bad_values"].get("wrap_vol_trend") == ["Surging"],
+      "V2: a blank or None cell is blank and not reported as a bad value")
 
 # --- V3 stored and attached ---------------------------------------------------------------------
 matched, _unmatched, _missing = sa.match_to_universe(records, ["ACME", "ZED.NS", "QUX.BO"])
@@ -87,7 +79,7 @@ metrics = get_filterable_metrics(DEFAULT_SETTINGS)
 check(any(v == "stage_vol" for v in (metrics.values() if isinstance(metrics, dict) else [m[0] for m in metrics])) or "Stage Vol" in str(metrics),
       "V4: it is offered in the condition builder")
 defs = glossary.column_definitions(dict(DEFAULT_SETTINGS), glossary.ema_col_labels(dict(DEFAULT_SETTINGS)))
-check("Stage Vol" in defs and "without the figure" in defs["Stage Vol"], "V4: the glossary explains it")
+check("Stage Vol" in defs and "separate from Vol Trend" in defs["Stage Vol"], "V4: the glossary explains it")
 grp = dict(market_api.METRIC_GROUPS)["stage"][1]
 check(any(f == "stage_vol" and lbl == "Stage Vol" for f, lbl, *_ in grp), "V4: the research library's stage group carries it")
 

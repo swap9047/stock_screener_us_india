@@ -5,8 +5,8 @@ synthetic prices (yfinance stubbed, as in test_phone_render.py), with a stage_an
 that covers all but one ticker:
 
   R1  the Stage, Stage Mom, CE and PEAD columns show by default, in that order, right
-      after Sentiment; the three parts of the Stage cell (Prev Stage, Stage Conf, Stage
-      Periods) are offered but hidden;
+      after Sentiment; the six columns another column already shows (S2 Weeks, S2 Start,
+      Wrap Bullish / Bearish, the two list counts) are offered but hidden;
   R2  the cells carry the stored values, the Stage cell its hover text, and the ticker
       the upload does not cover shows dashes rather than "None";
   R3  a layout saved BEFORE these columns existed gets them once, after Sentiment -- and
@@ -56,11 +56,11 @@ json.dump({"all_invested": ["wl1"], "all_watchlist": ["wl1"]}, open("watchlist_g
 json.dump({t: {"index": "S&P 500", "benchmark": "SPY"} for t in TICKERS}, open("ticker_index.json", "w"))
 json.dump({"meta": {"uploaded_at": "2026-10-25T12:00:00Z", "source": "all.csv"},
            "tickers": {
-               "ACME": {"stage": "S2 Advancing", "stage_prev": "S4 Decline", "stage_conf": "Mature",
-                        "stage_weeks": 24, "stage_mom": "Weakening ↓", "cheat_entry": "No", "pead": "Strong",
-                        "uploaded": "2026-10-25"},
-               "ZED": {"stage": "Unknown", "stage_prev": "Unknown", "stage_conf": None, "stage_weeks": None,
-                       "stage_mom": "Weak ↓", "cheat_entry": "Yes", "pead": "No", "uploaded": "2026-10-25"},
+               "ACME": {"stage": "S2 Advancing", "stage_weeks": 24, "wrap_s2_status": "Resumed",
+                        "wrap_s2_start": "2026-05-01", "wrap_s2_return": 12.5, "stage_mom": "Losing momentum",
+                        "cheat_entry": "No", "pead": "Strong positive", "uploaded": "2026-10-25"},
+               "ZED": {"stage": "Unknown", "stage_weeks": None, "stage_mom": "Declining", "cheat_entry": "Yes",
+                       "pead": "Weak negative", "uploaded": "2026-10-25"},
            }}, open("stage_analysis.json", "w"))
 
 import numpy as np
@@ -139,6 +139,9 @@ def row_cells(html, ticker):
 
 
 # --- R1 / R2 / R4: a fresh layout -------------------------------------------------
+# The owner's layout (column_layout.py, 2026-12-20) is applied once to any saved layout; marked as applied here so
+# these renders test this check's own one-time placement (checks/test_column_layout_122026.py tests the layout).
+json.dump({"layout_121926_applied": True}, open("column_prefs.json", "w"))
 at = render()
 if run(at, "fresh render"):
     html = first_table(at)
@@ -151,7 +154,9 @@ if run(at, "fresh render"):
     check(order[0].startswith("Stage") and order[1].startswith("Stage Mom") and order[2].startswith("CE")
           and order[3].startswith("PEAD"), f"R1: Stage, Stage Mom, CE, PEAD follow Sentiment ({[o.split(chr(32))[0] + (chr(32) + o.split(chr(32))[1] if o.startswith('Stage Mom') else '') for o in order]})")
     check(not any(c.startswith(("Prev Stage", "Stage Conf", "Stage Weeks")) for c in cols),
-          "R1: Prev Stage / Stage Conf / Stage Weeks are hidden by default")
+          "R1: the old export's Prev Stage / Stage Conf / Stage Weeks columns are gone")
+    check(not any(c.startswith(("S2 Weeks", "S2 Start", "Wrap Bullish", "Wrap Bearish")) for c in cols),
+          "R1: the columns another column shows (S2 Weeks, S2 Start, Wrap Bullish / Bearish) are hidden by default")
 
     # A cell's visible text: the <summary> of a hover-wrapped cell, else the cell itself.
     def shown(cell):
@@ -162,16 +167,16 @@ if run(at, "fresh render"):
         """The four default Stage Analysis cells of a row, as displayed."""
         return [shown(c) for c in row_cells(html, ticker)[s + 1:s + 5]]
 
-    check(stage_cells("ACME") == ["S4 → S2 Advancing · Mature 24w", "Weakening ↓", "No", "Strong"],
+    check(stage_cells("ACME") == ["S2 Advancing · 24w", "Losing momentum", "No", "Strong positive"],
           f"R2: ACME shows its stored stage, momentum, CE and PEAD ({stage_cells('ACME')})")
-    check(stage_cells("ZED") == ["Unknown", "Weak ↓", "Yes", "No"],
+    check(stage_cells("ZED") == ["Unknown", "Declining", "Yes", "Weak negative"],
           f"R2: an Unknown stage, and CE Yes, render ({stage_cells('ZED')})")
     check(stage_cells("QUX") == ["—", "—", "—", "—"],
           f"R2: the ticker no upload covers shows dashes, not 'None' or 'nan' ({stage_cells('QUX')})")
     raw_acme = " ".join(row_cells(html, "ACME")).replace("&#10;", "\n")
-    check("Previous stage: S4 Decline" in raw_acme and "24 weeks (Mature)" in raw_acme
-          and "Uploaded: 2026-10-25" in raw_acme,
-          "R2: the Stage cell's hover carries the previous stage, how long it has run and the upload date")
+    check("Stage 2 run: Resumed" in raw_acme and "In Stage 2 for 24 weeks (since 2026-05-01)" in raw_acme
+          and "+12.5%" in raw_acme and "Uploaded: 2026-10-25" in raw_acme,
+          "R2: the Stage cell's hover carries the Stage 2 run, its weeks and return, and the upload date")
 
     labels = [e.label for e in at.sidebar.expander]
     check("Stage Analysis upload" in labels, f"R4: the sidebar has the upload panel ({labels})")
@@ -183,7 +188,7 @@ if run(at, "fresh render"):
 
 # --- R3: a layout saved before the columns existed ---------------------------------------
 old_order = ["company_name", "expert_take", "trend", "fundamentals", "pct_change_1d"]
-json.dump({"order": old_order}, open("column_prefs.json", "w"))
+json.dump({"layout_121926_applied": True, "order": old_order}, open("column_prefs.json", "w"))
 at = render()
 if run(at, "old layout render"):
     saved = json.load(open("column_prefs.json"))

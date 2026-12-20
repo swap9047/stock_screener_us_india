@@ -54,17 +54,18 @@ def check(ok, label):
 
 
 # --- X1 parsing --------------------------------------------------------------------------------------------
-HEADER = ("Ticker,Exchange,Watchlists,Close,Stage,RS,Benchmark,MOM,AvgVol,MCap,Fast,Med,Slow,Beta,Bal,CE,PEAD,"
-          "Scans,Scan Count,Curr Mgmt Sentiment,Curr Results,Prev Mgmt Sentiment,Prev Results")
+# Since 2026-12-19 the columns come from the TradingView + TheWrap export (stockscans_scans /
+# stockscans_scan_count; the sentiment and results headers unchanged): checks/wrap_export_fixture.py.
+sys.path.insert(0, str(REPO / "checks"))
+from wrap_export_fixture import HEADER as WRAP_HEADER, export_csv, row as wrow  # noqa: E402
 
 
-def line(ticker, exchange, scans, count, cm, cr, pm, pr, stage="S3 - S2 (Developing 5P)"):
-    scans_cell = f'"{scans}"' if scans else ""
-    return f"{ticker},{exchange},wl,10.0,{stage},+1% Strong,SPY,Strong ↑,10Cr Rising,1Cr,1%,1%,1%,1 Low,,No,No,{scans_cell},{count},{cm},{cr},{pm},{pr}"
+def line(ticker, exchange, scans, count, cm, cr, pm, pr):
+    return wrow(ticker, exchange, cells={"Curr Mgmt Sentiment": cm, "Curr Results": cr, "Prev Mgmt Sentiment": pm,
+                                         "Prev Results": pr}, stockscans_scans=scans, stockscans_scan_count=count)
 
 
-CSV = "\n".join([
-    HEADER,
+CSV = export_csv([
     line("ACME", "NSE", "Scan A, Scan B, Scan C, Scan D", "4", "Bullish", "Excellent", "Optimistic", "Strong"),
     line("ZED", "NSE", "", "0", "Cautious", "Weak", "Neutral", "pending"),
     line("USCO", "NASDAQ", "", "", "Bullish", "Average", "Optimistic", "Strong"),
@@ -82,18 +83,19 @@ check(zed["scans"] is None and zed["scan_count"] == 0 and zed["prev_result"] == 
 check(us["scans"] is None and us["scan_count"] is None and us["curr_mgmt"] == "Bullish",
       "X1: a US row has no scans and no count (None, not 0), yet keeps its sentiment and results")
 check(all(blank[k] is None for k in ("curr_mgmt", "curr_result", "prev_mgmt", "prev_result")) and blank["scan_count"] == 1
-      and "CURR MGMT SENTIMENT" not in sa.parse_stage_csv("\n".join([HEADER, line("BLANK", "NSE", "Scan A", "1", "", "", "", "")]))[1]["bad_values"],
+      and "curr mgmt sentiment" not in sa.parse_stage_csv(export_csv([line("BLANK", "NSE", "Scan A", "1", "", "", "", "")]))[1]["bad_values"],
       "X1: blank sentiment / results cells are None and are not reported as bad values")
 check(odd["curr_mgmt"] == "Euphoric" and odd["curr_result"] == "Strong" and odd["prev_mgmt"] == "Poor" and odd["prev_result"] == "Neutral"
-      and report["bad_values"].get("CURR MGMT SENTIMENT") == ["Euphoric"],
+      and report["bad_values"].get("curr mgmt sentiment") == ["Euphoric"],
       f"X1: a word outside the list is kept as typed and named in the preview, 'STRONG' is read case-insensitively ({report['bad_values']})")
 check(odd["scans"] == ["Scan A", "Scan B"] and odd["scan_count"] == 2,
       "X1: duplicate scan names are dropped, and a count that is not a number falls back to the list's length")
-old_export = "Ticker,Exchange,Stage,MOM,CE,PEAD\nACME,NASDAQ,S2 - S2 (Mature 9P),Strong ↑,No,Mod\n"
-old_rec, old_rep = sa.parse_stage_csv(old_export)
+lean = [h for h in WRAP_HEADER if h.lower() not in ("stockscans_scans", "stockscans_scan_count", "curr mgmt sentiment",
+                                                     "curr results", "prev mgmt sentiment", "prev results")]
+old_rec, old_rep = sa.parse_stage_csv(export_csv([wrow("ACME", "NASDAQ")], header=lean))
 a = old_rec[("ACME", "OTHER")]
 check(all(a[k] is None for k in sa.EXPORT_COLUMN_KEYS) and old_rep["bad_values"] == {} and a["stage"] == "S2 Advancing",
-      "X1: an export from before these columns still parses, the six fields empty and nothing reported")
+      "X1: an export without these columns still parses, the six fields empty and nothing reported")
 check(sa.parse_word(" excellent ", sa.RESULT_VALUES) == "Excellent" and sa.parse_word("", sa.RESULT_VALUES) is None
       and sa.parse_scans(" a , ,b,a ") == ["a", "b"] and sa.parse_scans(None) == [],
       "X1: parse_word / parse_scans trim, ignore case and blanks")
@@ -128,8 +130,9 @@ check(keys[i + 1:i + 7] == ["scans", "scan_count", "curr_result", "curr_mgmt", "
       and all(k in sa.DEFAULT_VISIBLE_KEYS for k in sa.EXPORT_COLUMN_KEYS),
       "X3: Scans, Scan Count, Curr Result, Curr Mgmt, Prev Result, Prev Mgmt follow Stage Vol and show by default")
 metrics = sd.get_filterable_metrics(dict(sd.DEFAULT_SETTINGS))
-check("Scans" not in metrics and all(metrics.get(lbl) == k for k, lbl in sa.COLUMN_DEFS if k != "scans"),
-      "X3: every new column but Scans is filterable; Scans (a list of names) is display-only")
+check("Scans" not in metrics and all(metrics.get(lbl) == k for k, lbl in sa.COLUMN_DEFS if k not in sa.DISPLAY_ONLY_KEYS)
+      and sa.DISPLAY_ONLY_KEYS == ("scans", "wrap_scans", "wrap_extra_scans", "wrap_warnings"),
+      "X3: every new column but the name lists (Scans, Wrap Scans, Extra Scans, Warnings) is filterable; the lists are display-only")
 check(filters.CATEGORICAL_METRICS["curr_mgmt"] == ["Bullish", "Optimistic", "Neutral", "Cautious", "Bearish", "Poor"]
       and filters.CATEGORICAL_METRICS["prev_mgmt"] == filters.CATEGORICAL_METRICS["curr_mgmt"]
       and filters.CATEGORICAL_METRICS["curr_result"] == ["Excellent", "Strong", "Average", "Neutral", "Weak", "Poor", "Pending"]
@@ -270,8 +273,7 @@ json.dump({"wl1": {"label": "List 1", "benchmark": "SPY"}}, open("markets.json",
 json.dump({"wl1": TICKERS}, open("watchlist.json", "w"))
 json.dump({"all_invested": ["wl1"], "all_watchlist": ["wl1"]}, open("watchlist_groups.json", "w"))
 json.dump({t: {"index": "S&P 500", "benchmark": "SPY"} for t in TICKERS}, open("ticker_index.json", "w"))
-base = {"stage_prev": "S3 Distribution", "stage_conf": "Developing", "stage_weeks": 5, "stage_mom": "Strong ↑",
-        "cheat_entry": "No", "pead": "No", "stage_vol": "Rising", "uploaded": "2026-11-29"}
+base = {"stage_weeks": 5, "stage_mom": "Accelerating", "cheat_entry": "No", "pead": None, "stage_vol": "Rising", "uploaded": "2026-11-29"}
 json.dump({"meta": {"uploaded_at": "2026-11-29T12:00:00Z", "source": "all.csv"}, "tickers": {
     "ACME": {**base, "stage": "S2 Advancing", "scans": ["Scan A", "Scan B", "Scan C", "Scan D"],
              "scan_count": 4, "curr_result": "Excellent", "curr_mgmt": "Bullish", "prev_result": "Strong", "prev_mgmt": "Optimistic"},
@@ -356,6 +358,9 @@ def shown(cell):
     return re.sub(r"<[^>]+>", "", m.group(1) if m else cell).strip()
 
 
+# The owner's layout (column_layout.py, 2026-12-20) is applied once to any saved layout; marked as applied here so
+# these renders test this check's own one-time placement (checks/test_column_layout_122026.py tests the layout).
+json.dump({"layout_121926_applied": True}, open("column_prefs.json", "w"))
 at = render()
 if run(at, "fresh render"):
     html = first_table(at)
@@ -406,7 +411,7 @@ if run(at, "fresh render"):
 
 # a layout saved before the six columns existed (it already has the Stage columns and Stage Vol)
 old_order = ["company_name", "fundamentals", "stage", "stage_mom", "cheat_entry", "pead", "stage_vol", "pct_change_1d"]
-json.dump({"order": old_order, "stage_columns_added": True, "stage_vol_added": True}, open("column_prefs.json", "w"))
+json.dump({"layout_121926_applied": True, "order": old_order, "stage_columns_added": True, "stage_vol_added": True}, open("column_prefs.json", "w"))
 at = render()
 if run(at, "old layout render"):
     saved = json.load(open("column_prefs.json"))

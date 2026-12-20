@@ -156,7 +156,8 @@ def wrapup_columns(rule, rules_by_id):
 
 def _column_labels(kind, keys, metric_labels, rules_by_id):
     if kind == "metric":
-        return [metric_labels.get(k, k) for k in keys]
+        # Wrap Scans is display-only, so it is not in the filterable labels; a {"type": "wrap_scan"} rule reads it.
+        return [metric_labels.get(k) or {"wrap_scans": "Wrap Scans"}.get(k, k) for k in keys]
     return [(rules_by_id.get(k, {}).get("name") or k) for k in keys]
 
 
