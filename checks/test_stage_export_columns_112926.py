@@ -360,7 +360,7 @@ def shown(cell):
 
 # The owner's layout (column_layout.py, 2026-12-20) is applied once to any saved layout; marked as applied here so
 # these renders test this check's own one-time placement (checks/test_column_layout_122026.py tests the layout).
-json.dump({"layout_121926_applied": True, "thesis_added": True}, open("column_prefs.json", "w"))
+json.dump({"layout_121926_applied": True, "thesis_122026_added": True}, open("column_prefs.json", "w"))
 at = render()
 if run(at, "fresh render"):
     html = first_table(at)
@@ -411,7 +411,7 @@ if run(at, "fresh render"):
 
 # a layout saved before the six columns existed (it already has the Stage columns and Stage Vol)
 old_order = ["company_name", "fundamentals", "stage", "stage_mom", "cheat_entry", "pead", "stage_vol", "pct_change_1d"]
-json.dump({"layout_121926_applied": True, "thesis_added": True, "order": old_order, "stage_columns_added": True, "stage_vol_added": True}, open("column_prefs.json", "w"))
+json.dump({"layout_121926_applied": True, "thesis_122026_added": True, "order": old_order, "stage_columns_added": True, "stage_vol_added": True}, open("column_prefs.json", "w"))
 at = render()
 if run(at, "old layout render"):
     saved = json.load(open("column_prefs.json"))

@@ -3638,13 +3638,16 @@ def render_shared_column_picker(labels, active_market=None, active_market_label=
             atomic_write_json(COLUMN_PREFS_FILE, _prefs_now)
 
         # Thesis (owner, 2026-12-20): placed once, right after Notes (else at the end), and recorded, so a layout
-        # saved before it gets it and hiding it afterwards sticks.
-        if not _prefs_now.get("thesis_added"):
+        # saved before it gets it and hiding it afterwards sticks. The flag is NOT "thesis_added": a Thesis change
+        # that was live for a few hours on 2026-12-19 and then reverted wrote that flag, the reverted code's next
+        # save dropped the column from the order and kept the flag, so the placement was skipped and the owner's
+        # layout had no Thesis column (found 2026-12-20). A one-time flag name is never reused.
+        if not _prefs_now.get("thesis_122026_added"):
             order = st.session_state[SHARED_ORDER_KEY]
             if "thesis" in label_by_key and "thesis" not in order:
                 order.insert(order.index("note") + 1 if "note" in order else len(order), "thesis")
             _prefs_now["order"] = order
-            _prefs_now["thesis_added"] = True
+            _prefs_now["thesis_122026_added"] = True
             atomic_write_json(COLUMN_PREFS_FILE, _prefs_now)
 
         # The owner's layout (2026-12-20, column_layout.py): the verdict and Stage columns first, then the agreed
