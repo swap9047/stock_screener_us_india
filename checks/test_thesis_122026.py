@@ -196,7 +196,7 @@ if run(at, "fresh render"):
     ni = next(n for n, h in enumerate(cols) if h == "Notes" or h.startswith("Notes "))
     check(cols[ni + 1] == "Thesis" or cols[ni + 1].startswith("Thesis "), f"T4: the Thesis column follows Notes ({cols[ni:ni + 2]})")
     check("A long-runway compounder" in html, "T4: the table shows the stored thesis (preview, full text on hover)")
-    check(json.load(open("column_prefs.json")).get("thesis_added") is True, "T4: a fresh install records the placement")
+    check(json.load(open("column_prefs.json")).get("thesis_122026_added") is True, "T4: a fresh install records the placement")
     box = next((t for t in at.sidebar.text_area if t.label == "Thesis"), None)
     check(box is not None, "T4: the Ticker Notes panel has a Thesis box")
     if box is not None:
@@ -222,6 +222,24 @@ at = render()
 if run(at, "old layout render"):
     order = json.load(open("column_prefs.json"))["order"]
     check(order[order.index("note") + 1] == "thesis", "T4: an old layout gets Thesis once, right after Notes")
+
+# The owner's real layout on 2026-12-20: a Thesis change live for a few hours on 2026-12-19 (then reverted) had set
+# "thesis_added", and the reverted code's next save dropped "thesis" from the order but kept that flag. The placement
+# must still happen: it records its own flag, never the old one.
+json.dump({"order": ["company_name", "note", "pct_change_1d"], "stage_columns_added": True, "stage_vol_added": True,
+           "stage_export_columns_added": True, "analyst_target_columns_added": True, "strength_scans_added": True,
+           "conviction_added": True, "layout_121926_applied": True, "thesis_added": True,
+           "export_extra_columns_added": True}, open("column_prefs.json", "w"))
+at = render()
+if run(at, "reverted-flag layout render"):
+    saved = json.load(open("column_prefs.json"))
+    order = saved["order"]
+    check("thesis" in order and order[order.index("note") + 1] == "thesis",
+          "T4: a layout carrying the reverted change's thesis_added flag (and no Thesis) still gets Thesis after Notes")
+    check(saved.get("thesis_122026_added") is True, "T4: the placement records its own flag")
+    html = next(b.value for b in at.markdown if "<table" in b.value)
+    cols = headers(html)
+    check(any(h == "Thesis" or h.startswith("Thesis ") for h in cols), "T4: ... and the table shows the Thesis column")
 
 # --- T5 the Edit theses grid ----------------------------------------------------------------------------------
 import ticker_notes as tn2  # noqa: E402
