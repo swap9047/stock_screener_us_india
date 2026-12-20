@@ -158,7 +158,7 @@ want = [kbl[l] for l in cl.RECOMMENDED_LABELS if l in kbl] + ["company_name"]
 check(got == want, "L1: the agreed columns first in order, the missing custom column skipped, the outside column "
       "kept after them, the repeat columns dropped")
 check(cl.reorder(got, kbl) == got, "L1: applying it twice changes nothing")
-check(len(cl.RECOMMENDED_LABELS) == len(set(cl.RECOMMENDED_LABELS)) == 75, "L1: 75 agreed columns, none twice")
+check(len(cl.RECOMMENDED_LABELS) == len(set(cl.RECOMMENDED_LABELS)) == 76, "L1: 76 agreed columns (Thesis since 2026-12-20), none twice")
 
 # --- L3 a fresh layout -------------------------------------------------------------------------------------
 at = render()

@@ -146,6 +146,31 @@ check(ml.resolve(None, "acme", no_yahoo) == ("ACME", "ticker") and ml.resolve(No
       "without a database a ticker is taken as typed, and a name needs Yahoo")
 
 
+# --- a listing a watchlist holds wins (2026-12-20) -------------------------------------------------------------
+class HeldDB(FakeDB):
+    def __init__(self, *a, held=(), **kw):
+        super().__init__(*a, **kw)
+        self.held = set(held)
+
+    def held_tickers(self, tickers):
+        return {t for t in tickers if t in self.held}
+
+
+LISTINGS_HELD = LISTINGS + [{"ticker": "ZED.BO", "name": "Zed Industries Ltd", "exchange": "BSE"}]
+hdb = HeldDB(LISTINGS_HELD, aliases={"zeddy": "ZED.NS"}, held={"ZED.BO"})
+check(ml.resolve(hdb, "zed", no_yahoo) == ("ZED.BO", "ticker"),
+      "a bare symbol: the BSE listing the watchlist holds, over the NSE listing")
+check(ml.resolve(hdb, "Zed Industries", no_yahoo) == ("ZED.BO", "listing")
+      and ml.resolve(hdb, "Zeddy", no_yahoo) == ("ZED.BO", "decision"),
+      "a name or a library decision on the NSE listing moves to the held BSE listing of the same symbol")
+check(ml.resolve(hdb, "zed.ns", no_yahoo) == ("ZED.NS", "ticker"), "a suffix typed is still the listing asked for")
+check(ml.resolve(HeldDB(LISTINGS_HELD, held={"ZED.NS", "ZED.BO"}), "Zed Industries", no_yahoo) == ("ZED.NS", "listing"),
+      "both listings held: the NSE one, as before")
+check(ml.resolve(HeldDB(LISTINGS, held={"ZED"}), "Brand New", {"Brand New": "BNW.NS"}.get) == ("BNW.NS", "yahoo")
+      and ml.resolve(HeldDB(LISTINGS_HELD), "zed", no_yahoo) == ("ZED.NS", "ticker"),
+      "nothing held: resolved as before")
+check(ml.resolve(db, "zed", no_yahoo) == ("ZED.NS", "ticker"), "a database that cannot say what is held: as before")
+
 class Broken(FakeDB):
     def listings_similar(self, key):
         raise RuntimeError("function similarity(text, text) does not exist")

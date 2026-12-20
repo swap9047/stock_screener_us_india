@@ -195,7 +195,7 @@ def leaf_metrics(cond):
 # builder offers it and the condition quietly never matches -- not a crash.
 TEXT_METRICS = (
     {k for k in CATEGORICAL_METRICS if k not in ("tech_uptrend", "interested")}
-    | {"net_volume_10d_dir", "note", "index_name", "company_name", "data_end", "reported_qtr"}
+    | {"net_volume_10d_dir", "note", "thesis", "index_name", "company_name", "data_end", "reported_qtr"}
     | set(STAGE_TEXT_FIELDS)
 )
 
