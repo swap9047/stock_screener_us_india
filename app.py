@@ -158,7 +158,7 @@ from stage_analysis import (
     load_stage_analysis, save_stage_analysis, parse_stage_csv, stage_label, match_to_universe, merge_upload,
     upload_status as stage_upload_status, late_upload_notice as stage_late_notice,
     STAGE_ANALYSIS_FILE, COLUMN_DEFS as STAGE_COLUMN_DEFS, DEFAULT_VISIBLE_KEYS as STAGE_VISIBLE_KEYS,
-    EXPORT_COLUMN_KEYS, TARGET_COLUMN_KEYS, wrap_scan_names,
+    EXPORT_COLUMN_KEYS, TARGET_COLUMN_KEYS, wrap_scan_names, column_notice as stage_column_notice,
     DEFAULT_HIDDEN_LABELS as STAGE_HIDDEN_LABELS,
 )
 from column_layout import reorder as reorder_columns, LAYOUT_FLAG
@@ -752,19 +752,6 @@ def wrap_list_cell(row, key):
                         + "\n".join(f"• {n}" for n in names), nowrap=True)
 
 
-def wrap_net_cell(row):
-    """Wrap Net (owner, 2026-12-20): the signed net count, its Bullish / Bearish split on hover (the two count columns
-    are hidden since, column_layout.REPEAT_HIDDEN_LABELS). No Wrap data shows a dash."""
-    net = row.get("wrap_net")
-    if net is None:
-        return "—"
-    bull, bear = row.get("wrap_bullish"), row.get("wrap_bearish")
-    tip = (f"Bullish signals: {bull if bull is not None else '—'}\n"
-           f"Bearish signals: {bear if bear is not None else '—'}\n"
-           f"Net (bullish minus bearish): {net:+d}")
-    return with_tooltip(f"{net:+d}", tip, nowrap=True)
-
-
 def style_row(row, ema_labels):
     styles = [""] * len(row)
     # If there are duplicate 'Last' columns, row["Last"] might be a Series.
@@ -1271,8 +1258,7 @@ DIST_PCT_COLS = ["26WH Distance", "52WH Distance", "Overhead Supply", "5Y High D
 ONE_DECIMAL_COLS = ["Wrap RS Rank"]
 # A count of trading days, not a price or a ratio -- whole numbers only.
 COUNT_COLS = ["Breakout Window", "52W High Age", "S2 Weeks", "Scan Count", "Strength Scans", "Analysts",
-              "Wrap Match Count", "Wrap Extra Count", "Wrap Warning Count", "Wrap Bullish", "Wrap Bearish",
-              "Days Flagged"]
+              "Wrap Match Count", "Wrap Extra Count", "Wrap Warning Count", "Days Flagged"]
 # Stored as a raw ratio (e.g. 0.85), unlike PCT_COLS' ROE %/ROCE % which are
 # pre-multiplied by 100 at computation time (stock_data.py) -- formatted here
 # with Python's native "%" presentation type so the display multiplies by
@@ -4063,6 +4049,10 @@ def render_stage_analysis_upload():
         if _wrap_names and matched:
             _hit = sum(1 for f in matched.values() if f.get("wrap_match_count"))
             st.caption(f"{len(_wrap_names)} Wrap scan(s) in the file; {_hit} of the matched tickers matched at least one.")
+        # A column the export dropped or wrote empty blanks what is stored, so say so before the import.
+        _column_notice = stage_column_notice(report)
+        if _column_notice:
+            st.warning(_column_notice)
         if report.get("wrap_mismatch"):
             st.warning(f"{report['wrap_mismatch']} row(s): wrap_combined_scans and the tick columns disagree -- both "
                        "were kept (every name from either).")
@@ -5640,7 +5630,6 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
         raw_df["scans"] = [scans_cell(r, _scan_groups_now) for r in filtered]
         for _list_key in WRAP_LIST_CELLS:
             raw_df[_list_key] = [wrap_list_cell(r, _list_key) for r in filtered]
-        raw_df["wrap_net"] = [wrap_net_cell(r) for r in filtered]
         # Conviction (conviction.py): the grade, with what made it on hover.
         # The hover names Sentiment's own parts under its line (conviction_hover).
         raw_df["conviction"] = [

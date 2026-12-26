@@ -73,7 +73,7 @@ want = {"stage": "S2 Advancing", "stage_weeks": 14, "stage_mom": "Accelerating",
         "curr_mgmt": "Neutral", "curr_result": "Average", "target_avg": 120.0, "analysts": 4,
         "wrap_scans": ["Scan Alpha", "Scan Gamma"], "wrap_match_count": 2,
         "wrap_extra_scans": ["Extra A", "Extra B"], "wrap_extra_count": 2, "wrap_warnings": ["Warn One"],
-        "wrap_warning_count": 1, "wrap_bullish": 10, "wrap_bearish": 2, "wrap_net": 8,
+        "wrap_warning_count": 1,
         "wrap_s2_status": "Continues trend", "wrap_s2_start": "2026-09-11", "wrap_s2_return": 23.8,
         "wrap_rs_rank": 80.5, "wrap_rs_band": "Strong", "wrap_rs_trend": "Rising", "wrap_sector": "Healthcare",
         "wrap_industry": "Pharma", "wrap_result_date": "2026-11-04", "wrap_delivery_pct": 45.5,
@@ -143,12 +143,12 @@ check(filters.CATEGORICAL_METRICS["stage_mom"] == ["Accelerating", "Recovering",
       and filters.CATEGORICAL_METRICS["pead"][0] == "Strong positive" and filters.CATEGORICAL_METRICS["pead"][-1] == "Strong negative",
       "E4: the word fields are dropdowns declared best-first")
 metrics = sd.get_filterable_metrics(settings)
-nums = ["wrap_rs_rank", "wrap_net", "wrap_s2_return", "wrap_delivery_pct", "wrap_days_flagged", "wrap_extra_count",
+nums = ["wrap_rs_rank", "wrap_s2_return", "wrap_delivery_pct", "wrap_days_flagged", "wrap_extra_count",
         "wrap_warning_count", "stage_weeks"]
 check(all(k in metrics.values() for k in nums) and not set(nums) & (filters.TEXT_METRICS | set(filters.CATEGORICAL_METRICS)),
       "E4: the counts, ranks and percentages are numeric filters")
-check(sa.DEFAULT_HIDDEN_LABELS == {"Wrap Bullish", "Wrap Bearish", "Wrap Extra Count", "Wrap Warning Count", "S2 Weeks", "S2 Start"} and sa.DEFAULT_HIDDEN_LABELS <= {lbl for _k, lbl in sa.COLUMN_DEFS},
-      "E4: only the six columns another column shows are hidden by default (owner, 2026-12-20)")
+check(sa.DEFAULT_HIDDEN_LABELS == {"Wrap Extra Count", "Wrap Warning Count", "S2 Weeks", "S2 Start"} and sa.DEFAULT_HIDDEN_LABELS <= {lbl for _k, lbl in sa.COLUMN_DEFS},
+      "E4: only the four columns another column shows are hidden by default (owner, 2026-12-20)")
 
 # --- E5 colours -------------------------------------------------------------------------------------------------
 src = (REPO / "app.py").read_text()

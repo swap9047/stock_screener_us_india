@@ -106,7 +106,7 @@ z = records[("ZED", "NSE")]
 check(z["stage"] == "S2 Advancing" and z["stage_weeks"] == 8 and z["stage_mom"] == "Declining" and z["stage_vol"] == "Rising"
       and z["wrap_s2_status"] == "Continues trend" and z["wrap_s2_start"] == "2026-09-11" and z["wrap_s2_return"] == 23.8
       and z["wrap_rs_rank"] == 80.5 and z["wrap_rs_band"] == "Strong" and z["wrap_rs_trend"] == "Rising"
-      and z["wrap_bullish"] == 10 and z["wrap_bearish"] == 2 and z["wrap_net"] == 8 and z["wrap_sector"] == "Healthcare"
+      and z["wrap_sector"] == "Healthcare"
       and z["wrap_industry"] == "Pharma" and z["wrap_result_date"] == "2026-11-04" and z["wrap_delivery_pct"] == 45.5
       and z["wrap_asm"] is None and z["wrap_days_flagged"] is None and z["wrap_board"] == "Main board"
       and z["wrap_extra_scans"] == [] and z["wrap_extra_count"] == 0 and z["wrap_warnings"] == []
@@ -193,8 +193,7 @@ for key, label in sa.COLUMN_DEFS:
 check(set(sa.CATEGORICAL_FIELDS) <= set(filters.CATEGORICAL_METRICS)
       and all(filters.CATEGORICAL_METRICS[k] == v for k, v in sa.CATEGORICAL_FIELDS.items()),
       "every categorical Stage field has its dropdown")
-_numeric = ("stage_weeks", "wrap_rs_rank", "wrap_s2_return", "wrap_bullish", "wrap_bearish", "wrap_net",
-            "wrap_delivery_pct", "wrap_days_flagged", "wrap_extra_count", "wrap_warning_count", "wrap_match_count")
+_numeric = ("stage_weeks", "wrap_rs_rank", "wrap_s2_return", "wrap_delivery_pct", "wrap_days_flagged", "wrap_extra_count", "wrap_warning_count", "wrap_match_count")
 check(not any(k in filters.CATEGORICAL_METRICS or k in filters.TEXT_METRICS for k in _numeric)
       and "stage" in filters.TEXT_METRICS and all(k in filters.TEXT_METRICS for k in sa.TEXT_FIELDS),
       "the counts and numbers stay numeric (filterable with > / <), the words and dates are text")
@@ -243,7 +242,7 @@ check(any(isinstance(n, ast.Starred) and getattr(n.value, "id", "") == "STAGE_CO
 check(sa.DEFAULT_VISIBLE_KEYS == ("stage", "stage_mom", "cheat_entry", "pead", "stage_vol", "scans", "scan_count",
                                   "strength_scans", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt",
                                   "target_avg", "target_median", "target_min", "target_max", "analysts", "target_upside")
-      and sa.DEFAULT_HIDDEN_LABELS == {"Wrap Bullish", "Wrap Bearish", "Wrap Extra Count", "Wrap Warning Count", "S2 Weeks", "S2 Start"}
+      and sa.DEFAULT_HIDDEN_LABELS == {"Wrap Extra Count", "Wrap Warning Count", "S2 Weeks", "S2 Start"}
       and [k for k, _l in sa.COLUMN_DEFS[:18]] == list(sa.DEFAULT_VISIBLE_KEYS)
       and list(sa.EXPORT_COLUMN_KEYS) == [k for k, _l in sa.COLUMN_DEFS[5:12] if k not in sa.DERIVED_KEYS]
       and sa.DERIVED_KEYS == ("strength_scans",) and "strength_scans" not in sa.ROW_FIELDS,

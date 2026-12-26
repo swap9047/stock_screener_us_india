@@ -1,14 +1,13 @@
-"""The owner's column layout (2026-12-20, column_layout.py) and Wrap Net's hover.
+"""The owner's column layout (2026-12-20, column_layout.py).
 
   L1  reorder: the agreed labels first in their order, a label the install lacks skipped, every other column the
-      layout showed kept after them in its own order, the six repeat columns dropped; applying it twice changes nothing
-  L2  every agreed label is a real column (the two custom columns aside), and the six repeat columns are the ones
+      layout showed kept after them in its own order, the four repeat columns dropped; applying it twice changes nothing
+  L2  every agreed label is a real column (the two custom columns aside), and the four repeat columns are the ones
       stage_analysis hides by default
   L3  a fresh layout renders in the agreed order, without the repeat columns, and records the flag
   L4  a saved layout (with repeat columns, a column outside the list and a key no longer known) is laid out once:
       the agreed order, the outside column kept after it, the repeat and unknown keys gone
   L5  once applied, a column the owner moves stays where they put it (never laid out again)
-  L6  Wrap Net shows the signed net and, on hover, the Bullish / Bearish split; no Wrap data is a dash
   L7  the Expert Take tooltip names the current momentum words and the S2 fading rule
 
 Offline: a throwaway copy of the repo, synthetic prices, invented tickers.
@@ -53,10 +52,8 @@ json.dump({"all_invested": ["wl1"], "all_watchlist": ["wl1"]}, open("watchlist_g
 json.dump({t: {"index": "S&P 500", "benchmark": "SPY"} for t in TICKERS}, open("ticker_index.json", "w"))
 json.dump({"meta": {"uploaded_at": "2026-12-19T12:00:00Z", "source": "all.csv"},
            "tickers": {
-               "ACME": {"stage": "S2 Advancing", "stage_weeks": 14, "stage_mom": "Accelerating", "wrap_bullish": 10,
-                        "wrap_bearish": 2, "wrap_net": 8, "uploaded": "2026-12-19"},
-               "ZED": {"stage": "S4 Decline", "stage_mom": "Declining", "wrap_bullish": 1, "wrap_bearish": 6,
-                       "wrap_net": -5, "uploaded": "2026-12-19"},
+               "ACME": {"stage": "S2 Advancing", "stage_weeks": 14, "stage_mom": "Accelerating", "uploaded": "2026-12-19"},
+               "ZED": {"stage": "S4 Decline", "stage_mom": "Declining", "uploaded": "2026-12-19"},
            }}, open("stage_analysis.json", "w"))
 
 import numpy as np
@@ -151,14 +148,14 @@ import glossary  # noqa: E402
 
 # --- L1 reorder ---------------------------------------------------------------------------------------------
 kbl = {lbl: f"k{n}" for n, lbl in enumerate(cl.RECOMMENDED_LABELS) if lbl != "% Off 52W High"}
-kbl.update({"Company Name": "company_name", "Wrap Bullish": "wrap_bullish", "Wrap Extra Count": "wrap_extra_count"})
-saved = ["company_name", kbl["Stage"], "wrap_bullish", kbl["Expert Take"], "wrap_extra_count"]
+kbl.update({"Company Name": "company_name", "Wrap Warning Count": "wrap_warning_count", "Wrap Extra Count": "wrap_extra_count"})
+saved = ["company_name", kbl["Stage"], "wrap_warning_count", kbl["Expert Take"], "wrap_extra_count"]
 got = cl.reorder(saved, kbl)
 want = [kbl[l] for l in cl.RECOMMENDED_LABELS if l in kbl] + ["company_name"]
 check(got == want, "L1: the agreed columns first in order, the missing custom column skipped, the outside column "
       "kept after them, the repeat columns dropped")
 check(cl.reorder(got, kbl) == got, "L1: applying it twice changes nothing")
-check(len(cl.RECOMMENDED_LABELS) == len(set(cl.RECOMMENDED_LABELS)) == 76, "L1: 76 agreed columns (Thesis since 2026-12-20), none twice")
+check(len(cl.RECOMMENDED_LABELS) == len(set(cl.RECOMMENDED_LABELS)) == 75, "L1: 75 agreed columns (Thesis since 2026-12-20, no Wrap Net since 2026-12-26), none twice")
 
 # --- L3 a fresh layout -------------------------------------------------------------------------------------
 at = render()
@@ -168,26 +165,15 @@ if run(at, "fresh render"):
     missing = [l for l in cl.RECOMMENDED_LABELS if l not in options and l not in ("% Off 52W High", "% above 52W Low")]
     check(not missing, f"L2: every agreed label is a real column ({missing})")
     check(cl.REPEAT_HIDDEN_LABELS == sa.DEFAULT_HIDDEN_LABELS and cl.REPEAT_HIDDEN_LABELS <= options,
-          "L2: the six repeat columns are real columns and the ones stage_analysis hides by default")
+          "L2: the four repeat columns are real columns and the ones stage_analysis hides by default")
     cols = [bare(h) for h in headers(first_table(at))][2:]
     agreed = [l for l in cl.RECOMMENDED_LABELS if l in options]
     check(cols[:len(agreed)] == agreed, f"L3: a fresh layout renders the agreed order first ({cols[:8]} ...)")
-    check(not set(cols) & cl.REPEAT_HIDDEN_LABELS, "L3: ...without the six repeat columns")
+    check(not set(cols) & cl.REPEAT_HIDDEN_LABELS, "L3: ...without the four repeat columns")
     check(json.load(open("column_prefs.json")).get(cl.LAYOUT_FLAG) is True, "L3: the layout is recorded as applied")
 
-    # --- L6 Wrap Net -------------------------------------------------------------------------------------------
-    html = first_table(at)
-    raw_cols = [bare(h) for h in headers(html)]
-    wn = raw_cols.index("Wrap Net")
-    a, z, q = (row_cells(html, t)[wn] for t in ("ACME", "ZED", "QUX"))
-    a_tip = a.replace("&#10;", "\n")
-    check(shown(a) == "+8" and "Bullish signals: 10" in a_tip and "Bearish signals: 2" in a_tip,
-          f"L6: Wrap Net shows +8 and its split on hover ({shown(a)})")
-    check(shown(z) == "-5" and "Bearish signals: 6" in z.replace("&#10;", "\n"), f"L6: a negative net keeps its sign ({shown(z)})")
-    check(shown(q) == "—", f"L6: no Wrap data is a dash ({shown(q)})")
-
 # --- L4 a saved layout ---------------------------------------------------------------------------------------
-json.dump({"order": ["company_name", "stage", "wrap_bullish", "wrap_extra_count", "no_such_column", "expert_take"],
+json.dump({"order": ["company_name", "stage", "wrap_warning_count", "wrap_extra_count", "no_such_column", "expert_take"],
            "stage_columns_added": True, "stage_vol_added": True, "stage_export_columns_added": True,
            "analyst_target_columns_added": True, "strength_scans_added": True, "conviction_added": True},
           open("column_prefs.json", "w"))
@@ -197,7 +183,7 @@ if run(at, "saved layout"):
     order = prefs["order"]
     check(order[-1] == "company_name" and order[0] == "expert_take" and order[order.index("expert_take") + 1] == "conviction",
           f"L4: laid out in the agreed order, the outside column (Company Name) kept last ({order[:4]} ... {order[-2:]})")
-    check(not {"wrap_bullish", "wrap_extra_count", "no_such_column"} & set(order),
+    check(not {"wrap_warning_count", "wrap_extra_count", "no_such_column"} & set(order),
           "L4: the repeat columns and a key no longer known are gone")
     check(prefs.get(cl.LAYOUT_FLAG) is True, "L4: recorded as applied")
 
@@ -214,7 +200,6 @@ defs = glossary.column_definitions(dict(sd2.DEFAULT_SETTINGS), glossary.ema_col_
 et = defs["Expert Take"]
 check("Accelerating or Recovering" in et and "Losing momentum or Declining" in et and "Strong/Recovering" not in et,
       "L7: the Expert Take tooltip names the current momentum words and the S2 fading rule")
-check("Bullish" in defs["Wrap Net"] and "Hover" in defs["Wrap Net"], "L7: the Wrap Net glossary says the split is on hover")
 
 shutil.rmtree(APP, ignore_errors=True)
 print(f"FAILURES: {fails}")
