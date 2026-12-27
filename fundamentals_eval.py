@@ -894,7 +894,8 @@ def _scan_signals(row, scan_groups, result_known=True):
     """[(points, text)] for the row's ownership and growth scans (owner, 2026-11-29): any scan in the owner's
     flow_buy group ("Ownership buying") +1, any in the bearish group ("Ownership selling") -1, each at most once; any
     in the growth group +1 only when Curr Result has no word (`result_known` False: Curr Result already rates the
-    quarter). Strength scans are left out (they feed Conviction). The groups are the owner's (settings.json
+    quarter). The ownership groups read the Wrap scans and further screens too (owner, 2026-12-26), still one point at
+    most however many lists name the stock. Strength scans are left out (they feed Conviction). The groups are the owner's (settings.json
     `scan_groups`, edited in Settings; conviction.py) -- no scan name is in this code. The driver text uses the
     groups' names in Settings (conviction.SCAN_GROUP_SHORT)."""
     from conviction import scans_in_group
