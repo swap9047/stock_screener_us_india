@@ -934,14 +934,15 @@ def _not_counted(view, expert_view, today=None):
     out = []
     for key in ("news_upside", "news_risk"):
         e = (expert_view or {}).get(key) or {}
-        told = {**e, "date": e.get("said_date") or e.get("date"), "check": None}
+        told = {**e, "date": e.get("said_date") or e.get("date")}
         if countable_news({key: told}, today) and key not in _confirmed_news(expert_view, today):
             why = {"confirmed": f"first announced {e.get('date')}", "wrong": "not what the report says"}
             out.append(f"{e['category']}, {told['date']} ({why.get(e.get('check'), 'not confirmed')})")
     if not counted_analyst(view)[0]:
         said = (view or {}).get("analyst_said") or " by ".join(x for x in analyst_change(view) if x)
         if said:
-            out.append(f"{said} ({'no rating change found' if view.get('analyst_check') == 'wrong' else 'not confirmed'})")
+            why = "no broker's rating change found" if view.get("analyst_check") == "wrong" else "not confirmed"
+            out.append(f"{said} ({why})")
     return out
 
 

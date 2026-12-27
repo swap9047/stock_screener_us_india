@@ -393,8 +393,8 @@ check(got == ["very large order or contract win, 2026-12-20 (first announced 202
               "plant or operations disruption, 2026-12-22 (not what the report says)"], f"N10: an old story and a wrong one ({got})")
 v = {**copy.deepcopy(FACTS), "search_window_days": 60}
 nc.settle_analyst(v, nc.read_broker_answer("Zed Securities | NONE | Buy | Buy | UNKNOWN | BROKER"), DAY)
-check(left_out(v, {}) == ["downgrade by Zed Securities (no rating change found)"], f"N10: a broker that changed nothing ({left_out(v, {})})")
-check(left_out(v, {}, {}) == ["downgrade by Zed Securities (no rating change found)"], "N10: ...on the AI rule too")
+check(left_out(v, {}) == ["downgrade by Zed Securities (no broker's rating change found)"], f"N10: a broker that changed nothing ({left_out(v, {})})")
+check(left_out(v, {}, {}) == ["downgrade by Zed Securities (no broker's rating change found)"], "N10: ...on the AI rule too")
 nc.settle_analyst(v, nc.read_broker_answer(QUX), DAY)
 check(left_out(v, {}) == [] and left_out(sure, {"news_upside": {**UP, **yes}}) == [], "N10: nothing to say when all that was found counts")
 check(left_out({}, {"news_upside": {**nc.settle_event(UP, (date(2026, 8, 27), True, ""), DAY), "said_date": "2026-12-01"}, "news_risk": None}) == [],
