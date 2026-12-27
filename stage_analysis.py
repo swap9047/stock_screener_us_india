@@ -24,7 +24,6 @@ export when it has a Ticker and a wrap_stage column. Columns read (header -> row
   one tick column per Wrap scan, Wrap Match Count, wrap_combined_scans   wrap_scans, wrap_match_count
   wrap_extra_scans, wrap_extra_count   wrap_extra_scans, wrap_extra_count
   wrap_warnings, wrap_warning_count    wrap_warnings, wrap_warning_count
-  wrap_bullish, wrap_bearish, wrap_net wrap_bullish, wrap_bearish, wrap_net   the indicator's signal counts
   wrap_stage2_status, wrap_stage2_run_start, wrap_return_stage2_run
                                        wrap_s2_status, wrap_s2_start, wrap_s2_return   the Stage 2 run
   wrap_rs_rank, wrap_rs_band, wrap_rs_trend   wrap_rs_rank, wrap_rs_band, wrap_rs_trend   the export's RS percentile
@@ -34,7 +33,8 @@ export when it has a Ticker and a wrap_stage column. Columns read (header -> row
   wrap_delivery_pct, wrap_asm_esm_gsm, wrap_days_flagged, wrap_board   (India only)
 
 Not read, on purpose: Watchlists, Fast, Med, Slow, Beta (the screener computes its own), wrap_mktcap (a bare number
-with no unit: crores for India, $ billions for the US) and wrap_avg_wkly_value.
+with no unit: crores for India, $ billions for the US), wrap_avg_wkly_value, and wrap_bullish / wrap_bearish /
+wrap_net (the signal counts: the export writes them empty since 2026-12-23 and the owner dropped them on 2026-12-26).
 
 A word outside a column's list is kept as typed (shown uncoloured) and named in the upload preview, never guessed at,
 so a label renamed upstream stays visible (owner, 2026-11-29: "keep as typed, colour by meaning"); a number that will
@@ -146,8 +146,8 @@ ROW_FIELDS = ("stage", "stage_weeks", "stage_mom", "cheat_entry", "pead", "stage
               "scans", "scan_count", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt",
               "target_avg", "target_median", "target_min", "target_max", "analysts", "target_upside",
               "wrap_scans", "wrap_match_count", "wrap_extra_scans", "wrap_extra_count",
-              "wrap_warnings", "wrap_warning_count", "wrap_bullish", "wrap_bearish", "wrap_net",
-              "wrap_s2_status", "wrap_s2_start", "wrap_s2_return", "wrap_rs_rank", "wrap_rs_band", "wrap_rs_trend",
+              "wrap_warnings", "wrap_warning_count", "wrap_s2_status", "wrap_s2_start", "wrap_s2_return",
+              "wrap_rs_rank", "wrap_rs_band", "wrap_rs_trend",
               "wrap_sector", "wrap_industry", "wrap_result_date", "wrap_delivery_pct", "wrap_asm",
               "wrap_days_flagged", "wrap_board")
 
@@ -185,9 +185,6 @@ COLUMN_DEFS = [
     ("wrap_extra_count", "Wrap Extra Count"),
     ("wrap_warnings", "Wrap Warnings"),
     ("wrap_warning_count", "Wrap Warning Count"),
-    ("wrap_bullish", "Wrap Bullish"),
-    ("wrap_bearish", "Wrap Bearish"),
-    ("wrap_net", "Wrap Net"),
     ("wrap_s2_status", "S2 Status"),
     ("stage_weeks", "S2 Weeks"),
     ("wrap_s2_start", "S2 Start"),
@@ -209,11 +206,10 @@ DEFAULT_VISIBLE_KEYS = ("stage", "stage_mom", "cheat_entry", "pead", "stage_vol"
 # Strength Scans (2026-11-29) is not in the export: it is how many of the row's scans are in the owner's strength
 # group (conviction.strength_scan_count), attached by stock_data.apply_view_fields_to_rows, not by apply_stage_to_rows.
 DERIVED_KEYS = ("strength_scans",)
-# Hidden by default (owner, 2026-12-20; column_layout.py lays out the rest): the six columns another column already
-# shows -- Wrap Net's hover splits it into Bullish / Bearish, a list cell shows its "+N" count, the Stage cell carries
-# the Stage 2 run's weeks and its hover the start. Until 2026-12-20 every TheWrap column started hidden.
-DEFAULT_HIDDEN_LABELS = {"Wrap Bullish", "Wrap Bearish", "Wrap Extra Count", "Wrap Warning Count", "S2 Weeks",
-                         "S2 Start"}
+# Hidden by default (owner, 2026-12-20; column_layout.py lays out the rest): the four columns another column already
+# shows -- a list cell shows its "+N" count, the Stage cell carries the Stage 2 run's weeks and its hover the start.
+# Until 2026-12-20 every TheWrap column started hidden.
+DEFAULT_HIDDEN_LABELS = {"Wrap Extra Count", "Wrap Warning Count", "S2 Weeks", "S2 Start"}
 # The columns added after Stage Vol on 2026-11-29, in display order (a saved column layout gets them once).
 EXPORT_COLUMN_KEYS = ("scans", "scan_count", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt")
 # The columns added after Prev Mgmt on 2026-12-09, in display order (a saved column layout gets them once).
@@ -244,15 +240,23 @@ def parse_word(text, vocab):
     return None
 
 
-def parse_scans(text):
+def parse_scans(text, known=()):
     """The scan names of a "Scans" cell as a list, in the order written ("Scan A, Scan B" ->
-    ["Scan A", "Scan B"]); a blank cell is an empty list. Names carry no commas of their own
-    (checked on the 2026-11-29 export, 35 names), so a comma separates them. Duplicates are dropped."""
-    names = []
-    for part in str(text or "").split(","):
-        name = _clean(part)
-        if name and name not in names:
+    ["Scan A", "Scan B"]); a blank cell is an empty list. A comma separates them. Duplicates are dropped.
+
+    `known` are names that may hold a comma themselves (the Wrap scans' own column headers): neighbouring parts that
+    together spell one are that one name, spelt as `known` has it, the longest match first. Without it three of the
+    export's Wrap scans were each stored as two scans that do not exist (2026-12-26: 61 of 165 rows)."""
+    spelt = {re.sub(r"\s*,\s*", ", ", _clean(k)).lower(): _clean(k) for k in known}
+    parts = [p for p in (_clean(p) for p in str(text or "").split(",")) if p]
+    names, i = [], 0
+    while i < len(parts):
+        size = next((n for n in range(len(parts) - i, 1, -1) if ", ".join(parts[i:i + n]).lower() in spelt), 1)
+        whole = ", ".join(parts[i:i + size])
+        name = spelt.get(whole.lower(), whole)
+        if name not in names:
             names.append(name)
+        i += size
     return names
 
 
@@ -518,9 +522,6 @@ _NUMBER_COLUMNS = (
     ("target_max", "target max", parse_target_price),
     ("analysts", "analysts", parse_analysts),
     ("target_upside", "target upside %", parse_signed_percent),
-    ("wrap_bullish", "wrap_bullish", parse_int),
-    ("wrap_bearish", "wrap_bearish", parse_int),
-    ("wrap_net", "wrap_net", parse_int),
     ("wrap_s2_start", "wrap_stage2_run_start", parse_iso_date),
     ("wrap_s2_return", "wrap_return_stage2_run", parse_number),
     ("wrap_rs_rank", "wrap_rs_rank", parse_number),
@@ -535,6 +536,54 @@ _LIST_COLUMNS = (
 # Text kept as written (a dash or "none" is no value).
 _TEXT_COLUMNS = (("wrap_sector", "wrap_sector"), ("wrap_industry", "wrap_industry"), ("wrap_asm", "wrap_asm_esm_gsm"))
 
+# Every column a full export carries, by its lower-cased header, for the preview's "missing or empty" line
+# (column_notice): the readers' own tables, so a column added to one is covered. A list column is left out of the
+# "empty" test -- no stock with a warning is a quiet week, and the count beside it says 0 -- so only its count is.
+_LIST_HEADERS = frozenset({"stockscans_scans", WRAP_LIST_HEADER} | {header for _f, _c, header, _n in _LIST_COLUMNS})
+EXPECTED_HEADERS = tuple(dict.fromkeys(
+    ["exchange", "wrap_stage", "wrap_pead_drift", "wrap_result_date", "stockscans_scans", "stockscans_scan_count",
+     WRAP_LIST_HEADER, WRAP_COUNT_HEADER]
+    + [header for _f, header, _r in _WORD_COLUMNS + _NUMBER_COLUMNS]
+    + [header for _f, header in _TEXT_COLUMNS]
+    + [h for _f, _c, header, count in _LIST_COLUMNS for h in (header, count)]))
+# Empty by nature when the file has no such stock: the India-only columns, and the Stage 2 run's. "wrap_days_flagged"
+# is filled only for a stock under surveillance, so it is never called empty.
+_INDIA_HEADERS = frozenset({"stockscans_scans", "stockscans_scan_count", "wrap_delivery_pct", "wrap_asm_esm_gsm",
+                            "wrap_days_flagged", "wrap_board"})
+_STAGE_2_HEADERS = frozenset({"wrap_weeks_stage2", "wrap_stage2_run_start", "wrap_return_stage2_run"})
+_OLD_SPELLINGS = {"stockscans_scans": "scans", "stockscans_scan_count": "scan count"}
+
+
+def _column_gaps(names, rows):
+    """(missing, empty): the EXPECTED_HEADERS a file lacks, and those it has with no value in any row, spelt as the
+    export spells them. `names` maps a lower-cased header to the file's own spelling."""
+    def cells(header):
+        return [_clean(r.get(names[header])) for r in rows] if header in names else []
+
+    indian = any(_export_region(c) != "OTHER" for c in cells("exchange"))
+    quiet = set() if indian else _INDIA_HEADERS
+    missing = [h if "_" in h else h.title() for h in EXPECTED_HEADERS
+               if h not in names and _OLD_SPELLINGS.get(h) not in names and h not in quiet]
+    if not rows:
+        return missing, []
+    quiet = quiet | _LIST_HEADERS | {"wrap_days_flagged"}
+    if not any(parse_stage_digit(c) == _stage_label("2") for c in cells("wrap_stage")):
+        quiet |= _STAGE_2_HEADERS
+    return missing, [names[h] for h in EXPECTED_HEADERS if h in names and h not in quiet and not any(cells(h))]
+
+
+def column_notice(report):
+    """The upload preview's line about columns the file lacks or carries empty, or "" when there are none. Importing
+    blanks their stored values for the tickers in the file; the signal counts arrived empty in two uploads
+    (2026-12-23) and blanked a shown column with no message (owner, 2026-12-26)."""
+    missing, empty = report.get("missing_columns") or [], report.get("empty_columns") or []
+    parts = ([f"missing from the file: {', '.join(missing)}"] if missing else []) + (
+        [f"in the file but empty on every row: {', '.join(empty)}"] if empty else [])
+    if not parts:
+        return ""
+    return ("Column(s) " + "; ".join(parts) + ". Importing blanks these for the tickers in the file, so check the "
+            "export first if you did not mean to drop them.")
+
 
 def _text(value):
     t = _clean(value)
@@ -547,8 +596,9 @@ def parse_stage_csv(raw, today=None):
     Returns (records, report). `records` maps (bare symbol, region) -> the fields of
     ROW_FIELDS; `report` is {"rows", "bad_stage", "bad_values", "wrap_scan_names", "wrap_mismatch"}: how many data
     rows the file held, how many had a wrap_stage cell that is not 1-4 (kept, with no Stage), the cells outside their
-    known vocabulary or that would not read (keyed by header), the Wrap scans in the file's order, and how many rows'
-    wrap_combined_scans disagreed with their ticks. `today` dates a results day written without a year.
+    known vocabulary or that would not read (keyed by header), the Wrap scans in the file's order, how many rows'
+    wrap_combined_scans disagreed with their ticks, and the columns the file lacks or carries empty (column_notice
+    words them: "missing_columns", "empty_columns"). `today` dates a results day written without a year.
 
     Raises ValueError when the file cannot be this export (no Ticker or wrap_stage column) -- the earlier export,
     with its "S1 - S2 (Developing 8P)" Stage cell, included.
@@ -586,6 +636,7 @@ def parse_stage_csv(raw, today=None):
 
     records, report = {}, {"rows": 0, "bad_stage": 0, "bad_values": {}, "wrap_scan_names": wrap_order,
                            "wrap_mismatch": 0}
+    report["missing_columns"], report["empty_columns"] = _column_gaps(names, data_rows)
     for row in data_rows:
         symbol = cell(row, "ticker").upper()
         if not symbol:
@@ -643,7 +694,7 @@ def parse_stage_csv(raw, today=None):
         # header. A row whose list and ticks disagree is counted for the preview (they agreed on every row of the
         # first export). No Wrap columns in the file: both fields stay None, not [] / 0.
         if has_wrap:
-            listed = [canonical.get(n.lower(), n) for n in parse_scans(cell(row, WRAP_LIST_HEADER))]
+            listed = parse_scans(cell(row, WRAP_LIST_HEADER), known=wrap_order)
             ticked = [_clean(h) for h in wrap_headers if is_tick(row.get(h))]
             found = listed + [n for n in ticked if n not in listed]
             if WRAP_LIST_HEADER in names and wrap_headers and set(listed) != set(ticked):

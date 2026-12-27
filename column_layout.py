@@ -2,9 +2,9 @@
 
 Agreed with the owner: the verdict and the Stage Analysis columns first, then the price today, results and management,
 scans, analyst targets, technicals, performance, fundamentals, the rest of the TheWrap columns, and reference columns
-last. Six columns that repeat another are hidden (`REPEAT_HIDDEN_LABELS`): Wrap Net's hover shows its Bullish and
-Bearish split, a list cell already shows its "+N" count, and the Stage cell carries the Stage 2 run's weeks (its hover
-the start date).
+last. Four columns that repeat another are hidden (`REPEAT_HIDDEN_LABELS`): a list cell already shows its "+N" count,
+and the Stage cell carries the Stage 2 run's weeks (its hover the start date). Wrap Net was in the order, with its
+Bullish / Bearish split on hover, until the owner dropped the export's signal counts on 2026-12-26.
 
 `reorder` is applied ONCE to the saved layout (app.py, `layout_121926_applied` in column_prefs.json), so a column the
 owner moves or hides afterwards stays where they put it. Labels, not keys: two of the columns are the owner's custom
@@ -35,7 +35,7 @@ RECOMMENDED_LABELS = [
     "Reported Qtr", "Qtr Revenue Growth %", "Qtr Profit Growth %", "Qtr EPS Growth %", "P/E (TTM)", "P/E (Fwd)",
     "P/B", "ROCE %", "ROE %", "CFO/OP 5Y", "EV/EBITDA", "P/Cashflow",
     # The rest of the TheWrap export
-    "Wrap RS Rank", "Wrap RS Trend", "Wrap Net", "S2 Return %", "Sector", "Industry", "Wrap Extra Scans", "Delivery %",
+    "Wrap RS Rank", "Wrap RS Trend", "S2 Return %", "Sector", "Industry", "Wrap Extra Scans", "Delivery %",
     "ASM/ESM/GSM", "Days Flagged", "Board",
     # Reference
     "Notes", "Thesis", "Data Thru", "VStop-W", "Breakout Window", "26WH Distance", "52WH Distance",
@@ -50,7 +50,7 @@ LAYOUT_FLAG = "layout_121926_applied"
 def reorder(order, key_by_label):
     """The saved order (visible column keys) laid out as RECOMMENDED_LABELS: those columns first, in that order
     (a label this install lacks is skipped), then every other column the layout showed, in its own order, less the
-    repeat columns. Nothing the layout showed is lost except those six."""
+    repeat columns. Nothing the layout showed is lost except those."""
     hidden = {key_by_label[lbl] for lbl in REPEAT_HIDDEN_LABELS if lbl in key_by_label}
     first = []
     for lbl in RECOMMENDED_LABELS:

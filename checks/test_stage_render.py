@@ -5,8 +5,8 @@ synthetic prices (yfinance stubbed, as in test_phone_render.py), with a stage_an
 that covers all but one ticker:
 
   R1  the Stage, Stage Mom, CE and PEAD columns show by default, in that order, right
-      after Sentiment; the six columns another column already shows (S2 Weeks, S2 Start,
-      Wrap Bullish / Bearish, the two list counts) are offered but hidden;
+      after Sentiment; the four columns another column already shows (S2 Weeks, S2 Start,
+      the two list counts) are offered but hidden;
   R2  the cells carry the stored values, the Stage cell its hover text, and the ticker
       the upload does not cover shows dashes rather than "None";
   R3  a layout saved BEFORE these columns existed gets them once, after Sentiment -- and
@@ -155,8 +155,8 @@ if run(at, "fresh render"):
           and order[3].startswith("PEAD"), f"R1: Stage, Stage Mom, CE, PEAD follow Sentiment ({[o.split(chr(32))[0] + (chr(32) + o.split(chr(32))[1] if o.startswith('Stage Mom') else '') for o in order]})")
     check(not any(c.startswith(("Prev Stage", "Stage Conf", "Stage Weeks")) for c in cols),
           "R1: the old export's Prev Stage / Stage Conf / Stage Weeks columns are gone")
-    check(not any(c.startswith(("S2 Weeks", "S2 Start", "Wrap Bullish", "Wrap Bearish")) for c in cols),
-          "R1: the columns another column shows (S2 Weeks, S2 Start, Wrap Bullish / Bearish) are hidden by default")
+    check(not any(c.startswith(("S2 Weeks", "S2 Start", "Wrap Extra Count")) for c in cols),
+          "R1: the columns another column shows (S2 Weeks, S2 Start, Wrap Extra Count) are hidden by default")
 
     # A cell's visible text: the <summary> of a hover-wrapped cell, else the cell itself.
     def shown(cell):

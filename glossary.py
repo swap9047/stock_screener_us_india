@@ -311,9 +311,6 @@ def column_definitions(settings, labels):
             "week). Shown in Expert Take's hover as an FYI line; they never change the verdict. Filter on Wrap Warning Count."
         ),
         "Wrap Warning Count": "How many warnings the stock has (0 = none).",
-        "Wrap Bullish": "How many of the TheWrap indicator's bullish signals the stock shows.",
-        "Wrap Bearish": "How many of its bearish signals the stock shows.",
-        "Wrap Net": "Bullish minus bearish signals. Hover a cell for the two counts.",
         "S2 Status": (
             "The Stage 2 run, from the TheWrap export: Continues trend, Resumed, Re-entry or Removed (the run ended). "
             "Blank = not in a Stage 2 run. Context in Expert Take's hover, not counted."

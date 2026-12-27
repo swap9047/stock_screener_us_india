@@ -30,7 +30,7 @@ DEFAULTS = {
     "Watchlists": "wl_a", "Fast": "+1.0%", "Med": "+2.0%", "Slow": "+3.0%", "Beta": "1.00 Medium",
     "stockscans_scans": "", "stockscans_scan_count": "0", "Curr Mgmt Sentiment": "Neutral", "Curr Results": "Average",
     "Prev Mgmt Sentiment": "Neutral", "Prev Results": "Average", "Wrap Match Count": "0", "wrap_combined_scans": "",
-    "wrap_bullish": "10", "wrap_bearish": "2", "wrap_net": "8", "wrap_stage": "2", "wrap_stage2_status": "Continues trend",
+    "wrap_bullish": "", "wrap_bearish": "", "wrap_net": "", "wrap_stage": "2", "wrap_stage2_status": "Continues trend",
     "wrap_weeks_stage2": "14", "wrap_rs_rank": "80.5", "wrap_mom_rank": "70.1", "wrap_rs_trend": "Rising",
     "wrap_cheat": "No", "wrap_vol_trend": "Rising", "wrap_pead_drift": "", "wrap_result_date": "4 Nov",
     "wrap_delivery_pct": "45.5", "wrap_extra_scans": "", "wrap_extra_count": "0", "wrap_warnings": "",
