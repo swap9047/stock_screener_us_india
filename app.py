@@ -1748,7 +1748,8 @@ def settings_dialog():
                "insiders buying) adds +1 to Sentiment and **Ownership selling** (insiders selling) takes 1 off, once "
                "however many of them a stock passes; these two can also take your Wrap scans and Wrap extra scans. "
                "**Growth** scans add +1 to Sentiment only when Curr Result is blank or Pending (otherwise Curr Result "
-               "already rates the quarter). Scans that can mean buying or selling are best left out. A scan can be in "
+               "already rates the quarter). **Credit rating upgraded / downgraded** scans add or take 1 for the scan's 90 "
+               "days, from the Wrap lists too; a downgrade in the news overrides an upgrade scan. Scans that can mean buying or selling are best left out. A scan can be in "
                "one group only. Applies at once; no refresh needed.")
     _saved_groups = normalize_scan_groups(settings.get("scan_groups"))
     _stage_stored = load_stage_analysis()
@@ -1756,7 +1757,7 @@ def settings_dialog():
     if not any(_group_choices.values()):
         st.info("No scans in the uploaded Stage Analysis yet -- upload an export that has the Scans column first.")
     scan_group_picks = {
-        _k: st.multiselect(f"35{'abcd'[_i]}. {SCAN_GROUP_LABELS[_k]}", _group_choices[_k], default=_saved_groups[_k],
+        _k: st.multiselect(f"35{'abcdef'[_i]}. {SCAN_GROUP_LABELS[_k]}", _group_choices[_k], default=_saved_groups[_k],
                            key=f"set_scan_group_{_k}")
         for _i, _k in enumerate(SCAN_GROUP_KEYS)}
 

@@ -914,6 +914,28 @@ def _scan_signals(row, scan_groups, result_known=True):
     return out
 
 
+def _rating_signals(row, scan_groups, expert_view, today=None):
+    """[(points, text)] for a credit-rating change in the last 90 days (owner, 2026-12-27): a scan in the owner's
+    rating_up group +1, one in rating_down -1. The news step counts such a change only for 14 days, and only when the
+    search finds it. One change is one point: nothing here while the news event itself is counted (_news_events). A
+    downgrade in the news overrides an upgrade scan for the scan's whole 90 days (expert_views.rating_downgrade_known),
+    because the export can get the direction wrong."""
+    from conviction import scans_in_group
+    from expert_views import RATING_DOWNGRADE_CATEGORY, news_risk_active, news_upside_active, rating_downgrade_known
+    v = expert_view or {}
+    risk, up = v.get("news_risk"), v.get("news_upside")
+    out = []
+    raised, cut = scans_in_group(row, scan_groups, "rating_up"), scans_in_group(row, scan_groups, "rating_down")
+    if cut and not (news_risk_active(risk, today) and risk.get("category") == RATING_DOWNGRADE_CATEGORY):
+        out.append((-1, f"Credit rating down scan: {', '.join(cut)}"))
+    known = rating_downgrade_known(v, today) if raised else None
+    if known:
+        out.append((0, f"Credit rating up scan not counted: the news reports a downgrade, {str(known['date'])[:10]}"))
+    elif raised and not (news_upside_active(up, today) and str(up.get("category")).startswith("credit-rating")):
+        out.append((1, f"Credit rating up scan: {', '.join(raised)}"))
+    return out
+
+
 def sentiment_for_row(row, view, expert_view=None, today=None, scan_groups=None):
     """The Sentiment column for one row: {"label", "basis", "drivers", "trend", "points", "flag"}.
 
@@ -924,7 +946,8 @@ def sentiment_for_row(row, view, expert_view=None, today=None, scan_groups=None)
     basis "ai": _validate_sentiment(view), unchanged, with the view's own drivers.
     `expert_view` (the ticker's expert_views.json entry) adds its active material news events on the export basis
     (_news_events); `news` carries their quotes for the cell's hover. `scan_groups` (settings.json) adds the
-    ownership buying / selling scans and the growth gap-filler (_scan_signals), also on the export basis only.
+    ownership buying / selling scans, the growth gap-filler (_scan_signals) and the credit-rating scans
+    (_rating_signals), also on the export basis only.
     `flag` is always the AI view's guard flag, so the cell can say when its facts were set aside."""
     row = row or {}
     ai_label, flag = _validate_sentiment(view or {})
@@ -965,6 +988,7 @@ def sentiment_for_row(row, view, expert_view=None, today=None, scan_groups=None)
     news = _news_events(expert_view, today)
     parts += [(p, t) for p, t, _q in news]
     parts += _scan_signals(row, scan_groups, result_known=r is not None)
+    parts += _rating_signals(row, scan_groups, expert_view, today)
     total = sum(p for p, _ in parts)
     label = "Positive" if total >= SENTIMENT_CUTOFF else ("Negative" if total <= -SENTIMENT_CUTOFF else "Neutral")
     drivers = [f"{text[:-len(' (capped)')]} ({p:+d}, capped)" if text.endswith(" (capped)") else f"{text} ({p:+d})"

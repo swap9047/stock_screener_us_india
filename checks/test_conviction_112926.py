@@ -11,6 +11,8 @@ owner's, in settings.json (`scan_groups`), set in Settings: no scan name is in t
   C3  Sentiment's ownership buying / selling and growth scans
   C7  2026-12-26: the ownership groups read the Wrap lists as well (one point at most, Strength never does), a weak
       price takes a point off Conviction, and the hover names the export's warnings without counting them
+  C8  2026-12-27: credit-rating scans, +1 / -1 in Sentiment from any of the three lists, once with the news, and an
+      upgrade scan refused while the news holds a downgrade from the last 90 days
   C4  wired in: rows, filters and alert rules, the publish to Claude chat
   C5  the rendered table: the column after Expert Take, coloured, with the parts on hover; a layout saved before
       it gets it once; the Settings dialog's Scan groups panel
@@ -104,10 +106,10 @@ check(cv.CONVICTION_VALUES == ["High", "Medium", "Low"], "C1: the grades, best f
 # --- C2 the groups ------------------------------------------------------------------------------------------
 n = cv.normalize_groups({"strength": [" Scan A ", "scan a", "", "Scan B"], "flow_buy": ["SCAN B", "Flow X"],
                          "bearish": "junk", "other": ["Q"]})
-check(n == {"strength": ["Scan A", "Scan B"], "flow_buy": ["Flow X"], "bearish": [], "growth": []},
+check(n == {"strength": ["Scan A", "Scan B"], "flow_buy": ["Flow X"], "bearish": [], "growth": [], "rating_up": [], "rating_down": []},
       f"C2: groups are trimmed, de-duplicated case-insensitively, one group per scan, junk ignored ({n})")
-check(cv.normalize_groups(None) == {"strength": [], "flow_buy": [], "bearish": [], "growth": []},
-      "C2: nothing set is four empty groups")
+check(cv.normalize_groups(None) == {k: [] for k in ("strength", "flow_buy", "bearish", "growth", "rating_up", "rating_down")},
+      "C2: nothing set is six empty groups")
 check(sd.DEFAULT_SETTINGS["scan_groups"] == {"strength": [], "flow_buy": [], "bearish": [], "growth": []},
       "C2: the default groups are empty (no scan name in the public code)")
 check("scan_groups" not in sd.calc_settings(dict(sd.DEFAULT_SETTINGS)),
@@ -211,6 +213,51 @@ check(opts["strength"] == opts["growth"] == ["Scan A", "Scan B", "Scan Old"],
       f"C7: Settings offers Strength and Growth the StockScans scans, and what is saved there ({opts['strength']})")
 check(opts["flow_buy"] == opts["bearish"] == ["Extra Funds", "Flow Old", "Scan A", "Scan B", "Scan Old", "Wrap Funds", "Wrap Quiet"],
       f"C7: ...and the ownership groups the Wrap lists too, one nobody matched included ({opts['flow_buy']})")
+
+# --- C8 credit ratings (owner, 2026-12-27) --------------------------------------------------------------------------
+import expert_views as ev  # noqa: E402
+
+GR = {**GROUPS, "rating_up": ["Rate Up"], "rating_down": ["Rate Down"]}
+DAY0 = datetime.now(timezone.utc).date()
+ago = lambda n: (DAY0 - timedelta(days=n)).isoformat()  # noqa: E731
+CUT = {"material_negative": True, "category": "debt default or credit-rating downgrade", "date": ago(5), "quote": "Cut to AA"}
+RAISE = {"material_positive": True, "category": "credit-rating upgrade or major debt reduction", "date": ago(5), "quote": "Raised"}
+
+
+def rated(wrap, expert=None, **kw):
+    return fe.sentiment_for_row(wrow([], wrap, **kw), VIEW, expert, DAY0, scan_groups=GR)
+
+
+d = rated(["rate up"])
+check(d["points"] == 2 and d["label"] == "Positive" and d["drivers"][-1] == "Credit rating up scan: rate up (+1)",
+      f"C8: an upgrade scan adds +1 ({d['drivers']})")
+d = rated(["Rate Down"])
+check(d["points"] == 0 and d["drivers"][-1] == "Credit rating down scan: Rate Down (-1)", f"C8: a downgrade scan takes 1 off ({d['drivers']})")
+check(rated([], extra=["Rate Up"])["points"] == 2, "C8: the further screens are read too")
+check(rated(["Rate Up"], {"news_upside": RAISE})["points"] == 2, "C8: the same upgrade in the news and the scan is one point")
+check(rated(["Rate Down"], {"news_risk": CUT})["points"] == 0, "C8: ...and so is a downgrade")
+d = rated(["Rate Up"], {"news_risk": CUT})
+check(d["points"] == 0 and d["drivers"][-1] == f"Credit rating up scan not counted: the news reports a downgrade, {ago(5)} (+0)",
+      f"C8: a downgrade in the news overrides the upgrade scan, and the hover says so ({d['drivers']})")
+for days, want in ((15, 1), (90, 1), (91, 2)):
+    d = rated(["Rate Up"], {"rating_downgrade": {**CUT, "date": ago(days)}})
+    check(d["points"] == want, f"C8: a downgrade {days} days ago {'still refuses' if want == 1 else 'no longer refuses'} the scan ({d['drivers']})")
+check(rated([], {"rating_downgrade": {**CUT, "date": ago(20)}})["points"] == 1, "C8: the remembered downgrade counts nothing by itself")
+other = {**CUT, "category": "regulatory or legal action", "date": ago(1)}
+kept = ev.carry_news_risk({"news_risk": other}, {"news_risk": {**CUT, "date": ago(20)}, "as_of": "x"}, DAY0)
+check(kept["rating_downgrade"]["date"] == ago(20) and kept["news_risk"] is other,
+      f"C8: the job remembers a downgrade past its 14 days, and under a newer event of another kind ({kept})")
+again = ev.carry_news_risk({"news_risk": None}, {**kept, "as_of": "y"}, DAY0)
+check(again["rating_downgrade"]["date"] == ago(20) and again["news_risk"]["category"] == other["category"],
+      "C8: ...and from night to night, the active event carried as before")
+quiet = ev.carry_news_risk({"news_risk": None}, {"news_risk": {**CUT, "date": ago(20)}, "as_of": "x"}, DAY0)
+check(quiet["news_risk"] is None and quiet["rating_downgrade"]["date"] == ago(20), "C8: ...an expired one is never shown as active again")
+check("rating_downgrade" not in ev.carry_news_risk({"news_risk": None}, {"rating_downgrade": {**CUT, "date": ago(91)}}, DAY0),
+      "C8: ...until it is over 90 days old")
+newer = ev.carry_news_risk({"news_risk": {**CUT, "date": ago(2)}}, {"rating_downgrade": {**CUT, "date": ago(30)}}, DAY0)
+check(newer["rating_downgrade"]["date"] == ago(2), "C8: the newest downgrade is the one kept")
+opts = cv.group_options({"A": {"scans": ["Scan A"], "wrap_scans": ["Rate Up"]}}, {"rating_down": ["Rate Down"]})
+check(opts["rating_up"] == opts["rating_down"] == ["Rate Down", "Rate Up", "Scan A"], f"C8: Settings offers the rating groups the Wrap lists ({opts['rating_up']})")
 
 # --- C4 wired in --------------------------------------------------------------------------------------------
 stage = {"meta": {}, "tickers": {
@@ -406,7 +453,7 @@ check("conviction" not in json.load(open("column_prefs.json"))["order"], "C5: hi
 
 app_src = open(os.path.join(APP, "app.py")).read()
 check("set_scan_group_" in app_src and '"scan_groups": normalize_scan_groups(scan_group_picks)' in app_src
-      and "35{'abcd'[_i]}" in app_src
+      and "35{'abcdef'[_i]}" in app_src
       and "A scan can be in one group only" in app_src,
       "C5: the Settings dialog has the Scan groups panel, saves it, and refuses a scan in two groups")
 check("scan_group_options(" in app_src and "_group_choices[_k]" in app_src, "C7: the panel offers each group its own choices")
