@@ -1,11 +1,11 @@
 name: Daily Expert Views Generation
 
-# A manual run given `markets` or `limit` is titled "partial run", which the slot
+# A manual run given `markets`, `limit`, `pending_only` or `missed_since` is titled "partial run", which the slot
 # gate (slot_gate.PARTIAL_RUN_TITLE) never counts as the slot's work -- otherwise
 # one tab's "Re-analyze All" could stand in for the night's full run. The title is
 # fixed text on purpose: the inputs themselves name watchlists, and this repo's
 # run list is public.
-run-name: ${{ (github.event.inputs.markets || github.event.inputs.limit || github.event.inputs.pending_only == 'true') && 'partial run' || github.workflow }}
+run-name: ${{ (github.event.inputs.markets || github.event.inputs.limit || github.event.inputs.missed_since || github.event.inputs.pending_only == 'true') && 'partial run' || github.workflow }}
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
@@ -41,6 +41,10 @@ on:
         type: boolean
         required: false
         default: false
+      missed_since:
+        description: "Only the tickers an earlier run missed: those with nothing written since it started, or written without news. That run's start in UTC, e.g. 2026-12-27 03:56 (blank = all). A time, never ticker names: step env is printed in this public repo's logs"
+        required: false
+        default: ""
 
 concurrency:
   group: ${{ github.workflow }}
@@ -147,6 +151,7 @@ jobs:
           REFRESH_MARKETS: ${{ github.event.inputs.markets }}
           REFRESH_LIMIT: ${{ github.event.inputs.limit }}
           REFRESH_PENDING_ONLY: ${{ github.event.inputs.pending_only }}
+          REFRESH_MISSED_SINCE: ${{ github.event.inputs.missed_since }}
           # A run someone asked for (the app's Retry Pending / Re-analyze All, a run by hand) writes a
           # stock's missing Sentiment before its Expert Take (owner, 2026-11-08); the Worker's scheduled
           # run never does -- Sentiment has its own 9 PM job.

@@ -1176,6 +1176,34 @@ def pending_only():
     return os.environ.get("REFRESH_PENDING_ONLY", "").strip().lower() == "true"
 
 
+def missed_since():
+    """REFRESH_MISSED_SINCE as a UTC datetime, or None: a run by hand redoes only the
+    stocks with nothing written since that time (owner, 2026-12-27: "redo for
+    failures once round 1 completes").
+
+    A full run leaves stocks behind when Google's search fails for them -- 21 to 76 on
+    each full run of 2026-12-16 to 12-26, scattered over the whole list -- and a run by
+    hand could only redo everything, the first N or a watchlist. Given the time that run
+    started, both nightly jobs skip what was written since, by the rule a retried night
+    already uses (their written_since): a stock left with its older view, written
+    without news or holding a failure stub is redone, and nothing else. A time, never
+    ticker names: each step's env is printed in this public repo's logs.
+
+    A value it cannot read, or a time still to come, stops the run: taken as "no
+    cut-off" it would redo every stock, hours of model calls nobody asked for."""
+    value = os.environ.get("REFRESH_MISSED_SINCE", "").strip()
+    if not value:
+        return None
+    try:
+        since = datetime.datetime.strptime(value, "%Y-%m-%d %H:%M").replace(tzinfo=datetime.timezone.utc)
+    except ValueError:
+        since = None
+    if since is None or since > datetime.datetime.now(datetime.timezone.utc):
+        print("::error::missed_since must be a past UTC time written as YYYY-MM-DD HH:MM. Nothing was analysed.")
+        raise SystemExit(1)
+    return since
+
+
 def kept_previous(store, before):
     """How many of `before`'s tickers ({ticker: the view object it held when the run
     started}) still hold that very object -- i.e. the run wrote nothing new for them.

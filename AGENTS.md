@@ -59,7 +59,7 @@ uses), else dropped. A job flushes at exit (`atexit`, registered by its first co
 has a count only. The sidebar line under Settings · Models says how many Gemini keys the DASHBOARD itself holds (`render_key_count`, "🔑 8 Gemini keys in rotation", a warning when it holds none; 2026-11-30): the table below can list keys this app does not hold, since its rows come from the shared table. The dashboard's **Settings · Models → 🔑 Calls per key today** shows the table (`llm_util.key_usage_table`, the
 same as the transcription app's). `checks/test_key_usage_112626.py` and P9 of `checks/test_model_settings_render.py`.
 
-**There is no test framework, but there are checks.** `python3 checks/run_all.py` runs 3989
+**There is no test framework, but there are checks.** `python3 checks/run_all.py` runs 4020
 offline regression checks in ~1.5 min on 4 cores (no secrets, no network, no data files; the suites run in parallel,
 `CHECKS_JOBS` workers, default the CPU count, `CHECKS_JOBS=1` serial, output in sorted order), and
 `.github/workflows/checks.yml` runs them on every push. Anything needing real prices, the
@@ -504,8 +504,8 @@ Three things about it you cannot guess:
 
 - **"Done" means the WORK JOB succeeded**, not the run. A run whose gate said "no" also
   reports success, and counting those would skip the slot forever. Hence `work-job`, and
-  hence the gate needs `actions: read`. A **partial** manual run (`markets` or `limit`
-  given) is titled "partial run" by the workflow's `run-name` and never counts -- one tab's
+  hence the gate needs `actions: read`. A **partial** manual run (`markets`, `limit`,
+  `pending_only` or `missed_since` given) is titled "partial run" by the workflow's `run-name` and never counts -- one tab's
   "Re-analyze All" must not stand in for the nightly full run. Runs are listed without
   `?status=completed`, a filter that lagged and let the alerts slot be worked twice.
 - **A history the gate cannot read is a RED gate, never a guess.** Each API call is
@@ -675,6 +675,18 @@ the list out itself, so no ticker name is sent. The button used to run the retry
 session, and Streamlit stops a session's script when its browser closes or a phone sleeps the tab,
 so the finished stocks were never pushed; only "⚡ Re-analyze (N)" (named tickers) still runs there.
 Expert Take's count leaves out a stock with no Stage (Pending by design; every job skips it).
+
+**`missed_since`** (a UTC time, owner 2026-12-27; `REFRESH_MISSED_SINCE`, `llm_util.missed_since`), on the same two
+workflows, redoes only what an earlier run missed. Give it the time that run started (`2026-12-27 03:56`): the job skips
+every stock written since, by the rule a retried night uses (`written_since`), so a stock left with its older view, written
+without news because the search failed, or holding a failure stub is redone and nothing else. Sentiment also redoes a stock
+whose main search failed while the narrower follow-up worked ("No Source + targeted", partial facts), which the nightly
+top-up counts as done. A full run leaves 21 to 76 of them, scattered over the list (the seven full runs of 2026-12-16 to
+12-26). The nightly top-up does this for the last full
+NIGHT; this is for a run by hand, whose misses no top-up sees. It can be queued while the first run is still going: the two
+runs of a workflow wait for each other, and the list is worked out when the second one starts. It combines with `markets`
+and `limit` (the first N missed), is titled "partial run", and an unreadable or future time fails the run before any model
+call. `checks/test_missed_since_122726.py`.
 
 **Send to Claude chat** (owner, 2026-11-11): the sidebar's dropdown + **Send now** under Refresh Data / Settings. Refresh Data only updates the app and the data repo; the research library's database (what Claude chat's connector reads) is written by `data-refresh.yml` (`publish_market.py screener`: each stock's row, Stage, Expert Take) and `market-breadth.yml` (`publish_market.py watchlists`: tab members, breadth, closes), which the Worker starts on a schedule -- so a stock added in the app took up to an hour, and a weekend, to appear. The two choices are `github_sync.MCP_PUBLISH_WORKFLOWS`; manual only; pending config edits are pushed to the data repo first (the workflows read it) and a failed save blocks the dispatch; both workflows queue behind a run in progress (`cancel-in-progress: false`), so a click is never lost.
 
