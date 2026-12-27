@@ -94,7 +94,9 @@ def group_options(tickers, groups, wrap_names=()):
     entries = [e for e in (tickers or {}).values() if isinstance(e, dict)]
 
     def merged(fields, keys, extra=()):
-        lists = [{"n": _names(e, *fields)} for e in entries] + [{"n": groups[k]} for k in keys] + [{"n": list(extra)}]
+        # The last list decides a name's spelling, so the saved names come last: Streamlit raises on a default that is
+        # not an option, and with `wrap_names` last a change of capitals in the export would have kept Settings shut.
+        lists = [{"n": _names(e, *fields)} for e in entries] + [{"n": list(extra)}] + [{"n": groups[k]} for k in keys]
         return sorted({n.strip().lower(): n for x in lists for n in _names(x, "n")}.values(), key=str.lower)
 
     plain = merged(("scans",), [k for k in SCAN_GROUP_KEYS if k not in WRAP_GROUPS])

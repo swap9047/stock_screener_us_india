@@ -213,6 +213,14 @@ check(opts["strength"] == opts["growth"] == ["Scan A", "Scan B", "Scan Old"],
       f"C7: Settings offers Strength and Growth the StockScans scans, and what is saved there ({opts['strength']})")
 check(opts["flow_buy"] == opts["bearish"] == ["Extra Funds", "Flow Old", "Scan A", "Scan B", "Scan Old", "Wrap Funds", "Wrap Quiet"],
       f"C7: ...and the ownership groups the Wrap lists too, one nobody matched included ({opts['flow_buy']})")
+# A saved name must be among its group's options as it was saved: Streamlit raises on a default that is not one, and
+# Settings would not open. The export can change a name's capitals, in a stock's list or in its header list.
+saved = {"strength": ["Scan old"], "flow_buy": ["Funds buying"], "rating_up": ["Rate up"]}
+opts = cv.group_options({"A": {"scans": ["Scan Old"], "wrap_scans": ["Rate Up"], "wrap_extra_scans": ["FUNDS buying"]}}, saved,
+                        wrap_names=["Funds Buying", "Rate Up"])
+check(all(n in opts[k] for k, names in saved.items() for n in names),
+      f"C7: a saved name is offered as saved when the export changes its capitals ({opts['strength']}, {opts['flow_buy']})")
+check(opts["flow_buy"] == ["Funds buying", "Rate up", "Scan old"], f"C7: ...once, not beside the new spelling ({opts['flow_buy']})")
 
 # --- C8 credit ratings (owner, 2026-12-27) --------------------------------------------------------------------------
 import expert_views as ev  # noqa: E402
