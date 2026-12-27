@@ -3,7 +3,7 @@
 The AI rule let one quoted "cautious" line (-6) or one downgrade (-3) outvote a quarter worth at most +2: on
 2026-11-29, 11 of its 20 Negatives were stocks the export rated Strong or Excellent with Optimistic or Bullish
 management. The owner's rule ("option C"): Curr Result (Excellent +2, Strong +1, Average / Neutral 0, Weak -1,
-Poor -2) plus Curr Mgmt (Bullish +2, Optimistic +1, Neutral 0, Cautious -1, Bearish / Poor -2) plus the AI
+Poor -2) plus Curr Mgmt (Bullish +2, Optimistic 0 since 2026-12-27, Neutral 0, Cautious -1, Bearish / Poor -2) plus the AI
 signals at small weights, never counting one thing twice -- a named firm's upgrade / downgrade +/-1 always; only when
 Curr Mgmt has no word, guidance raised / lowered +/-2 and vs a quoted consensus +/-1 (capped together at +/-2) and
 the quoted outlook +/-1; a beat / miss +/-1 only when Curr Result has none; the profit change never; +2 or more Positive, -2
@@ -71,7 +71,13 @@ def row(cr=None, cm=None, pr=None, pm=None):
 # (result, mgmt, view facts, expected label, expected points) -- the points worked out by hand from the table.
 CASES = [
     ("Excellent", "Bullish", {}, "Positive", 4),
-    ("Strong", "Optimistic", {}, "Positive", 2),
+    # Optimistic adds nothing (owner, 2026-12-27): it is the export's most common word and did not go with better
+    # returns, so Strong + Optimistic alone is Neutral and an Excellent quarter is still Positive.
+    ("Strong", "Optimistic", {}, "Neutral", 1),
+    ("Excellent", "Optimistic", {}, "Positive", 2),
+    ("Average", "Optimistic", {}, "Neutral", 0),
+    ("Poor", "Optimistic", {}, "Negative", -2),
+    ("Strong", "Bullish", {}, "Positive", 3),
     ("Strong", "Neutral", {}, "Neutral", 1),
     ("Average", "Neutral", {}, "Neutral", 0),
     ("Weak", "Cautious", {}, "Negative", -2),
@@ -80,7 +86,7 @@ CASES = [
     ("Poor", "Bearish", {}, "Negative", -4),
     ("Neutral", "Poor", {}, "Negative", -2),
     # Guidance is part of what Curr Mgmt rates: it counts only when Curr Mgmt has no word ("Neutral" is a word).
-    ("Strong", "Optimistic", {"guidance_change": "lowered"}, "Positive", 2),
+    ("Strong", "Optimistic", {"guidance_change": "lowered"}, "Neutral", 1),
     ("Average", "Neutral", {"guidance_change": "raised"}, "Neutral", 0),
     ("Strong", None, {"guidance_change": "lowered"}, "Neutral", -1),
     ("Average", None, {"guidance_change": "raised"}, "Positive", 2),
@@ -91,20 +97,20 @@ CASES = [
     ("Strong", "Neutral", {"analyst_firm": "N/A", "analyst_action": "upgrade"}, "Neutral", 1),
     # The outlook is management's tone, which Curr Mgmt already is: it counts only when Curr Mgmt has no word
     # ("Neutral" is a word), and then only with management's quote (as in score_sentiment).
-    ("Strong", "Optimistic", CAUTIOUS, "Positive", 2),
+    ("Strong", "Optimistic", CAUTIOUS, "Neutral", 1),
     ("Strong", "Neutral", {"outlook_tone": "improving", "outlook_quote": "Management: demand is strong."}, "Neutral", 1),
     ("Strong", None, {"outlook_tone": "improving", "outlook_quote": "Management: demand is strong."}, "Positive", 2),
     ("Strong", None, {"outlook_tone": "improving", "outlook_quote": ""}, "Neutral", 1),
     ("Weak", "Ecstatic", CAUTIOUS, "Negative", -2),
     # A beat or miss judges the quarter, which Curr Result already rates: only when Curr Result has no word.
     ("Strong", "Neutral", {"results_vs_estimate": "beat"}, "Neutral", 1),
-    ("Pending", "Optimistic", {"results_vs_estimate": "beat"}, "Positive", 2),
+    ("Pending", "Optimistic", {"results_vs_estimate": "beat"}, "Neutral", 1),
     (None, "Cautious", {"results_vs_estimate": "miss"}, "Negative", -2),
-    ("Average", "Optimistic", {"results_vs_estimate": "miss"}, "Neutral", 1),
+    ("Average", "Optimistic", {"results_vs_estimate": "miss"}, "Neutral", 0),
     # Guidance vs consensus counts +/-1, only with the quoted comparison.
     ("Strong", None, {"guidance_vs_consensus": "below", "guidance_consensus_quote": "guided below the $5 est."}, "Neutral", 0),
     ("Strong", None, {"guidance_vs_consensus": "below"}, "Neutral", 1),
-    ("Strong", "Optimistic", {"guidance_vs_consensus": "below", "guidance_consensus_quote": "q"}, "Positive", 2),
+    ("Strong", "Optimistic", {"guidance_vs_consensus": "below", "guidance_consensus_quote": "q"}, "Neutral", 1),
     # One guidance event counts once: raised / lowered and vs consensus together are capped at +/-2.
     ("Average", None, {"guidance_change": "raised", "guidance_vs_consensus": "above",
                        "guidance_consensus_quote": "q"}, "Positive", 2),
@@ -113,17 +119,17 @@ CASES = [
     ("Average", None, {"guidance_change": "raised", "guidance_vs_consensus": "below",
                        "guidance_consensus_quote": "q"}, "Neutral", 1),
     ("Excellent", "Optimistic", {"guidance_change": "lowered", "guidance_vs_consensus": "below",
-                                 "guidance_consensus_quote": "q"}, "Positive", 3),
+                                 "guidance_consensus_quote": "q"}, "Positive", 2),
     # The profit change itself is never counted.
     ("Average", "Neutral", {"profit_yoy_pct": 380.0}, "Neutral", 0),
-    # Everything at once: 2 + 1, downgrade -1; the guidance, the outlook and the miss are covered by the export
-    # words = +2.
+    # Everything at once: 2 + 0, downgrade -1; the guidance, the outlook and the miss are covered by the export
+    # words = +1.
     ("Excellent", "Optimistic", {**CAUTIOUS, "guidance_change": "lowered", "guidance_vs_consensus": "below",
                                  "guidance_consensus_quote": "q", "analyst_firm": "Acme Securities",
-                                 "analyst_action": "downgrade", "results_vs_estimate": "miss"}, "Positive", 2),
+                                 "analyst_action": "downgrade", "results_vs_estimate": "miss"}, "Neutral", 1),
     # Pending, an unknown word or a blank adds nothing; the other side still decides.
     ("Pending", "Bullish", {}, "Positive", 2),
-    ("Euphoric", "Optimistic", {}, "Neutral", 1),
+    ("Euphoric", "Optimistic", {}, "Neutral", 0),
     (None, "Cautious", {"guidance_change": "lowered"}, "Neutral", -1),
     ("Weak", None, {"guidance_change": "lowered", **CAUTIOUS}, "Negative", -4),
 ]
@@ -132,31 +138,40 @@ for cr, cm, facts, want, pts in CASES:
     check(d["basis"] == "export" and d["label"] == want and d["points"] == pts,
           f"H1: {cr} + {cm} + {facts or 'no events'} -> {want} ({pts:+d}); got {d['label']} ({d['points']})")
 
-d = fe.sentiment_for_row(row("Strong", "Optimistic"), view(**CAUTIOUS, results_vs_estimate="beat"))
-check(d["label"] == "Positive" and d["points"] == 2,
+d = fe.sentiment_for_row(row("Strong", "Bullish"), view(**CAUTIOUS, results_vs_estimate="beat"))
+check(d["label"] == "Positive" and d["points"] == 3,
       "H1: one cautious quote no longer outvotes the quarter (the AI rule alone said Negative: -6 + 1 + 1)")
-check(d["drivers"] == ["Results Strong (+1)", "Management Optimistic (+1)"],
+check(d["drivers"] == ["Results Strong (+1)", "Management Bullish (+2)"],
       f"H1: the quote and the beat are covered by the export words, so only those two count ({d['drivers']})")
 d = fe.sentiment_for_row(row("Strong", None), view(guidance_change="lowered", guidance_vs_consensus="below",
                                                     guidance_consensus_quote="q"))
 check(d["drivers"][-1] == "Guidance lowered + below consensus (-2, capped)" and d["points"] == -1,
       f"H1: the capped guidance is one driver and says so ({d['drivers']})")
 d = fe.sentiment_for_row(row(None, "Optimistic"), view(results_vs_estimate="beat", guidance_change="raised"))
-check(d["drivers"] == ["Management Optimistic (+1)", "Beat consensus estimates (+1)"],
+check(d["drivers"] == ["Management Optimistic (+0)", "Beat consensus estimates (+1)"],
       f"H1: with Curr Result missing the beat fills that side; Curr Mgmt covers the guidance ({d['drivers']})")
 d = fe.sentiment_for_row(row("Strong", None), view(guidance_change="raised", analyst_firm="Acme Securities",
                                                     analyst_action="downgrade", **CAUTIOUS))
 check(d["drivers"] == ["Results Strong (+1)", "Guidance raised (+2)", "Outlook cautious (-1)",
                        "Downgrade by Acme Securities (-1)"] and d["label"] == "Neutral",
       f"H1: with Curr Mgmt missing, the guidance and the outlook fill that side; the downgrade always counts ({d['drivers']})")
-d = fe.sentiment_for_row(row("Strong", "Optimistic"), view(as_of=OLD, guidance_change="lowered", **CAUTIOUS))
-check(d["label"] == "Positive" and d["points"] == 2 and d["flag"] == "STALE",
+d = fe.sentiment_for_row(row("Strong", "Bullish"), view(as_of=OLD, guidance_change="lowered", **CAUTIOUS))
+check(d["label"] == "Positive" and d["points"] == 3 and d["flag"] == "STALE",
       "H1: a stale AI view adds no events (its guidance is not this quarter's); the export words still decide")
-d = fe.sentiment_for_row(row("Strong", "Optimistic"), {})
+d = fe.sentiment_for_row(row("Strong", "Bullish"), {})
 check(d["label"] == "Positive" and d["flag"] == "NO_DATA", "H1: with no AI view at all the export words decide")
 d = fe.sentiment_for_row(row("Excellent", "Optimistic", "Strong", "Bullish"), view())
 check(d["trend"] == ["Results improving (Strong → Excellent)", "Management weakening (Bullish → Optimistic)"]
-      and d["points"] == 3, f"H1: the previous quarter is shown as a trend and not counted ({d['trend']})")
+      and d["points"] == 2, f"H1: the previous quarter is shown as a trend and not counted ({d['trend']})")
+# Optimistic and Neutral score the same since 2026-12-27, but one is still a better tone than the other: the trend ranks
+# the words, not their points, or this change would have stopped showing.
+for was, now, want in (("Optimistic", "Neutral", ["Management weakening (Optimistic → Neutral)"]),
+                       ("Neutral", "Optimistic", ["Management improving (Neutral → Optimistic)"]),
+                       ("Optimistic", "Bullish", ["Management improving (Optimistic → Bullish)"]),
+                       ("Cautious", "Optimistic", ["Management improving (Cautious → Optimistic)"]),
+                       ("Optimistic", "Optimistic", []), ("Bearish", "Poor", [])):
+    d = fe.sentiment_for_row(row("Strong", now, "Strong", was), view())
+    check(d["trend"] == want, f"H1: management {was} -> {now} reads {want or 'no change'} ({d['trend']})")
 check(fe.sentiment_for_row(row("Strong", "Neutral", "Strong", "Neutral"), view())["trend"] == [],
       "H1: no trend when nothing moved")
 
@@ -181,18 +196,18 @@ UP = {"material_positive": True, "category": "very large order or contract win",
       "quote": "Acme wins an order worth a year's revenue (Exchange filing, 2026-11-25)"}
 RISK = {"material_negative": True, "category": "accident, fire or safety incident", "date": "2026-11-28",
         "quote": "Fire halts Acme's main plant (Exchange filing, 2026-11-28)"}
-d = fe.sentiment_for_row(row("Average", "Optimistic"), view(), {"news_upside": UP}, TODAY)
+d = fe.sentiment_for_row(row("Strong", "Optimistic"), view(), {"news_upside": UP}, TODAY)
 check(d["label"] == "Positive" and d["points"] == 2
       and d["drivers"][-1] == "News: very large order or contract win, 2026-11-25 (+1)"
       and d["news"][0]["quote"].startswith("Acme wins"),
-      f"H1b: a big order lifts Average + Optimistic (+1) to Positive, quoted ({d['drivers']})")
-d = fe.sentiment_for_row(row("Strong", "Optimistic"), view(), {"news_risk": RISK}, TODAY)
-check(d["label"] == "Neutral" and d["points"] == 1, "H1b: a plant fire takes Strong + Optimistic (+2) to Neutral (+1)")
+      f"H1b: a big order lifts Strong + Optimistic (+1) to Positive, quoted ({d['drivers']})")
+d = fe.sentiment_for_row(row("Excellent", "Optimistic"), view(), {"news_risk": RISK}, TODAY)
+check(d["label"] == "Neutral" and d["points"] == 1, "H1b: a plant fire takes Excellent + Optimistic (+2) to Neutral (+1)")
 # The write-up never sees its own news (2026-11-29 review): the job's prompt takes Sentiment without the events this
 # job recorded on an earlier night, and the verdict's context line a Conviction worked out from that label.
 import expert_views as _ev  # noqa: E402
-_d = fe.sentiment_for_row(row("Average", "Optimistic"), view(), {"news_upside": UP}, TODAY)
-_r = dict(row("Average", "Optimistic"), sentiment=_d["label"], sentiment_detail=_d, conviction="High",
+_d = fe.sentiment_for_row(row("Strong", "Optimistic"), view(), {"news_upside": UP}, TODAY)
+_r = dict(row("Strong", "Optimistic"), sentiment=_d["label"], sentiment_detail=_d, conviction="High",
           strength_scans=4, scan_count=5, stage="S2 Advancing", ta_rules="Maintain/Add")
 _s = _ev._row_sentiment(_r, view())
 _w = _ev._row_for_write_up(_r, _s)
@@ -219,15 +234,15 @@ check(fe.reasoning_note(fe.sentiment_for_row(row("Strong", "Bullish"), view(sent
       and fe.reasoning_note(None) is None,
       "N7: ...none for a view the guard set aside (its own note says so), or no detail at all")
 d = fe.sentiment_for_row(row("Average", "Optimistic"), view(), {"news_upside": UP, "news_risk": RISK}, TODAY)
-check(d["points"] == 1 and len(d["news"]) == 2, "H1b: one event each way cancels")
+check(d["points"] == 0 and len(d["news"]) == 2, "H1b: one event each way cancels")
 d = fe.sentiment_for_row(row("Average", "Optimistic"), view(), {"news_upside": {**UP, "date": "2026-11-10"}}, TODAY)
-check(d["points"] == 1 and d["news"] == [], "H1b: an event older than 14 days no longer counts")
+check(d["points"] == 0 and d["news"] == [], "H1b: an event older than 14 days no longer counts")
 for bad in ({**UP, "quote": ""}, {**UP, "category": "routine order"}, {**UP, "material_positive": False},
             {**UP, "date": "2026-12-05"}):
     d = fe.sentiment_for_row(row("Average", "Optimistic"), view(), {"news_upside": bad}, TODAY)
-    check(d["points"] == 1, f"H1b: an unquoted, unlisted, unflagged or future-dated event does not count ({bad})")
+    check(d["points"] == 0, f"H1b: an unquoted, unlisted, unflagged or future-dated event does not count ({bad})")
 for cat in ev.NEWS_RISK_CATEGORIES:
-    d = fe.sentiment_for_row(row("Strong", "Optimistic"), view(), {"news_risk": {**RISK, "category": cat}}, TODAY)
+    d = fe.sentiment_for_row(row("Excellent", "Optimistic"), view(), {"news_risk": {**RISK, "category": cat}}, TODAY)
     want = 1 if cat in ("plant or operations disruption", "accident, fire or safety incident",
                         "fraud or accounting irregularities", "debt default or credit-rating downgrade",
                         "lost major contract or customer") else 2
@@ -282,7 +297,7 @@ fund_pub = {"ACME.NS": fund["ACME.NS"], "QUX": fund["QUX"]}          # ZED has n
 recs = {r["ticker"]: r for r in publish_market.screener_records(snap, {}, fund_pub, dict(sd.DEFAULT_SETTINGS), stage=stage)}
 a_s = recs["ACME.NS"]["ai"]["sentiment"]
 check(a_s["sentiment"] == "Positive" and a_s["sentiment_basis"] == "export"
-      and a_s["sentiment_drivers"] == ["Results Excellent (+2)", "Management Optimistic (+1)"]
+      and a_s["sentiment_drivers"] == ["Results Excellent (+2)", "Management Optimistic (+0)"]
       and a_s["sentiment_trend"] == ["Results improving (Strong → Excellent)"],
       f"H3: the publish recomputes the label with the upload and sends what decided it ({a_s.get('sentiment_drivers')})")
 check(recs["ZED.NS"]["ai"].get("sentiment", {}).get("sentiment") == "Negative",
@@ -392,7 +407,7 @@ def cell(ticker):
 acme, zed, qux = cell("ACME.NS"), cell("ZED.NS"), cell("QUX")
 hover = acme.replace("&#10;", "\n")
 check("🐂 Bullish" in acme and "#00C853" in acme, "H5: the export-rated stock shows Bullish in green (its AI view said Negative)")
-check("Decided by: Results Excellent (+2); Management Optimistic (+1) = +3" in hover,
+check("Decided by: Results Excellent (+2); Management Optimistic (+0) = +2" in hover,
       "H5: the hover says what decided it, with the total")
 check("Outlook: steady" in hover, "H5: the AI's outlook quote is still shown")
 check("Vs last quarter (shown, not counted): Results improving" in hover, "H5: the hover shows the trend")

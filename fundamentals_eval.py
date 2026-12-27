@@ -804,7 +804,15 @@ def _validate_sentiment(view):
 # counted. Owner's choices, all of them: the combination, the weights below, the AI rule as the fallback, the job
 # kept, the previous quarter shown only, the +/-2 cut-off.
 SENTIMENT_RESULT_POINTS = {"Excellent": 2, "Strong": 1, "Average": 0, "Neutral": 0, "Weak": -1, "Poor": -2}
-SENTIMENT_MGMT_POINTS = {"Bullish": 2, "Optimistic": 1, "Neutral": 0, "Cautious": -1, "Bearish": -2, "Poor": -2}
+# Optimistic is 0, not +1 (owner, 2026-12-27). It is the export's most common management word (55 of 155 rated stocks),
+# so Strong + Optimistic alone made a stock Positive, and it did not go with better returns: over two results seasons
+# (from 2026-08-31 and 2026-11-20) 40% of Optimistic stocks beat their market's median, against 60% of Bullish and 56%
+# of Neutral, and below half in India and the US alike. Scored on results and management alone, the share of Positive
+# stocks beating the median went from 53% to 59%. Two seasons of a hand-picked list: test again with more history.
+SENTIMENT_MGMT_POINTS = {"Bullish": 2, "Optimistic": 0, "Neutral": 0, "Cautious": -1, "Bearish": -2, "Poor": -2}
+# How the words rank against each other, for the quarter-on-quarter trend only: Optimistic -> Neutral is a weaker tone
+# although both score 0. Never points.
+SENTIMENT_MGMT_RANK = {**SENTIMENT_MGMT_POINTS, "Optimistic": 1}
 SENTIMENT_GUIDANCE_POINTS = 2   # guidance raised / lowered
 SENTIMENT_SIGNAL_POINTS = 1     # outlook, guidance vs consensus, named-firm action, beat / miss
 SENTIMENT_NEWS_POINTS = 1       # a material news event (Expert Take's news step), while under 14 days old
@@ -865,10 +873,10 @@ def _ai_signals(view):
     return out
 
 
-def _trend(prev, curr, points, what):
-    """'Results improving (Strong -> Excellent)' when both quarters have a known word and the points moved."""
-    if prev in points and curr in points and points[prev] != points[curr]:
-        word = "improving" if points[curr] > points[prev] else "weakening"
+def _trend(prev, curr, rank, what):
+    """'Results improving (Strong -> Excellent)' when both quarters have a known word and its rank moved."""
+    if prev in rank and curr in rank and rank[prev] != rank[curr]:
+        word = "improving" if rank[curr] > rank[prev] else "weakening"
         return f"{what} {word} ({prev} → {curr})"
     return None
 
@@ -954,7 +962,7 @@ def sentiment_for_row(row, view, expert_view=None, today=None, scan_groups=None)
     result, mgmt = row.get("curr_result"), row.get("curr_mgmt")
     r, m = SENTIMENT_RESULT_POINTS.get(result), SENTIMENT_MGMT_POINTS.get(mgmt)
     trend = [t for t in (_trend(row.get("prev_result"), result, SENTIMENT_RESULT_POINTS, "Results"),
-                         _trend(row.get("prev_mgmt"), mgmt, SENTIMENT_MGMT_POINTS, "Management"))
+                         _trend(row.get("prev_mgmt"), mgmt, SENTIMENT_MGMT_RANK, "Management"))
              if t]
     if r is None and m is None:
         drivers = list((view or {}).get("sentiment_drivers") or []) if flag not in _UNUSABLE_FLAGS else []

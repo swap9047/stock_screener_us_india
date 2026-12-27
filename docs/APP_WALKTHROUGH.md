@@ -404,8 +404,9 @@ start empty. A change applies at once.
 `sentiment_for_row`, not by the job alone:
 
 - **A stock the Stage Analysis export rates** starts from its words. Curr Result is Excellent +2, Strong +1,
-  Average or Neutral 0, Weak -1, Poor -2 (Pending adds nothing). Curr Mgmt is Bullish +2, Optimistic +1,
-  Neutral 0, Cautious -1, Bearish or Poor -2.
+  Average or Neutral 0, Weak -1, Poor -2 (Pending adds nothing). Curr Mgmt is Bullish +2, Optimistic or
+  Neutral 0, Cautious -1, Bearish or Poor -2 (Optimistic was +1 until 2026-12-27: over two results seasons those stocks
+  beat the median only 40% of the time).
 - **The job's signals are added at small weights, never counting one thing twice:**
   - a named firm's upgrade or downgrade (+/-1), always: a third party, not the company or the export;
   - only when Curr Mgmt has no word, since Curr Mgmt rates what management says and guides: guidance raised or
