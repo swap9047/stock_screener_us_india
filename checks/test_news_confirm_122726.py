@@ -9,7 +9,8 @@ announced?", the same model gave the right date -- so nothing counts until that 
 N1  the question never shows the date the first search gave, nor the 14-day window: they are what the date was fitted to
 N2  reading the answer: the three lines, whatever the decoration; anything else is a failed try, asked again on another key
 N3  what an answer does to a news item: confirmed with its FIRST date (never a later one), wrong, or unclear
-N4  Sentiment counts a confirmed item only; the news flag beside Expert Take drops a wrong or expired one and keeps the rest
+N4  Sentiment counts a confirmed item only; the news flag beside Expert Take is FYI and stays whatever the answer: only the
+    first date can end it
 N5  carried over from the night before: a confirmed item is not replaced by one nobody could confirm, a story found to be
     old does not push a current one out, and a rating cut's real date is what the 90-day memory keeps
 N6  brokers: the newest real rating change the coverage names counts, under the firm that made it; a price target, the
@@ -179,8 +180,9 @@ yes, no, dunno = ({"check": c} for c in ("confirmed", "wrong", "unclear"))
 check([pts(news_upside={**UP, **c}) for c in (yes, no, dunno, {})] == [2, 1, 1, 1],
       "N4: a big order counts once confirmed; wrong, unclear and not yet asked count nothing")
 check([pts(news_risk={**RISK, **c}) for c in (yes, no, dunno, {})] == [0, 1, 1, 1], "N4: the same for a plant shutdown")
-check([ev.news_risk_active({**RISK, **c}, DAY) for c in (yes, no, dunno, {})] == [True, False, True, True],
-      "N4: the flag beside Expert Take goes when the event is wrong, and stays (it is FYI) while it is only unconfirmed")
+check([ev.news_risk_active({**RISK, **c}, DAY) for c in (yes, no, dunno, {})] == [True] * 4,
+      "N4: the flag beside Expert Take is FYI: it stays even for a wrong one, whose news is real as often as not")
+check(not ev.news_risk_active(nc.settle_event(RISK, (date(2026, 8, 27), True, "s"), DAY), DAY), "N4: ...and goes with an old story")
 CUT = {"material_negative": True, "category": ev.RATING_DOWNGRADE_CATEGORY, "date": "2026-12-20", "quote": "Agency cuts Acme"}
 check(ev.rating_downgrade_known({"news_risk": {**CUT, **no}}, DAY) is None and ev.rating_downgrade_known({"news_risk": CUT}, DAY) == CUT,
       "N4: a rating cut that was none does not cancel an upgrade scan either")
@@ -193,6 +195,9 @@ for new, name in (({**UP, **dunno}, "unclear"), (UP, "unanswered"), ({**UP, **no
     check(carry(new, last)["quote"] == last["quote"] and carry(new, last)["carried_from"] == "x",
           f"N5: last night's confirmed order stays when tonight's is {name}")
 check(carry({**UP, **yes}, last)["quote"] == UP["quote"], "N5: a confirmed new one replaces it")
+kept = carry(None, {**RISK, **no}, "news_risk")
+check(kept["quote"] == RISK["quote"] and kept["check"] == "wrong" and not nc.open_events({"news_risk": kept}, DAY),
+      "N5: a wrong one is carried over too, for the flag: still not counted, not asked about again")
 check(carry(UP, {**last, "check": "unclear"})["quote"] == UP["quote"] and carry(UP, {**last, **no})["quote"] == UP["quote"],
       "N5: ...and so does an unanswered one when last night's was not confirmed either")
 kept = ev.carry_news_risk({"news_risk": {**CUT, **yes, "date": "2026-11-10"}}, {"news_risk": {**RISK, **yes}, "as_of": "x"}, DAY)

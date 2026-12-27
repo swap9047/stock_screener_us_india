@@ -480,9 +480,10 @@ def news_upside_active(news_upside, today=None, window=EXPERT_NEWS_WINDOW_DAYS):
 
 def rating_downgrade_known(view, today=None):
     """The newest credit-rating downgrade (or default) the news step reported in the last RATING_MEMORY_DAYS, from the
-    view's current risk or the one it remembers; None when there is none."""
+    view's current risk or the one it remembers; None when there is none, or it was found to be none (news_confirm)."""
     found = [e for e in ((view or {}).get("news_risk"), (view or {}).get("rating_downgrade"))
-             if _news_event_active(e, "material_negative", (RATING_DOWNGRADE_CATEGORY,), today, RATING_MEMORY_DAYS)]
+             if _news_event_active(e, "material_negative", (RATING_DOWNGRADE_CATEGORY,), today, RATING_MEMORY_DAYS)
+             and e.get("check") != news_confirm.WRONG]
     return max(found, key=lambda e: str(e["date"])[:10]) if found else None
 
 
@@ -490,8 +491,6 @@ def _news_event_active(event, flag, categories, today=None, window=EXPERT_NEWS_W
     r = event or {}
     if r.get(flag) is not True or r.get("category") not in categories:
         return False
-    if r.get("check") == news_confirm.WRONG:
-        return False    # the second question found that it is not what it was called (2026-12-27)
     if not str(r.get("quote") or "").strip():
         return False
     day = _parse_day(r.get("date"))
