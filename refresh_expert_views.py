@@ -20,6 +20,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 import llm_util
+import news_confirm
 from json_store import DataFileError, atomic_write_json
 from stock_data import load_data_snapshot, load_watchlists
 from expert_views import (
@@ -152,6 +153,8 @@ def _prune_orphans(store, watchlists, label):
 
 
 def main():
+    # Read before anything else: a time it cannot read must stop the run here.
+    missed_since = llm_util.missed_since()
     api_key = get_gemini_api_key()
 
     if not api_key:
@@ -215,14 +218,18 @@ def main():
     # tests), still redoes everything: someone asked for it. A dispatch the Cloudflare
     # Worker sends for the slot (SCHEDULED_DISPATCH=true, owner 2026-11-02) is the
     # scheduled run, so it resumes too.
-    resume_since = None
-    full_run = True
+    resume_since, done_when = None, ""
     scheduled_run = (os.environ.get("GITHUB_EVENT_NAME") == "schedule"
                      or os.environ.get("SCHEDULED_DISPATCH", "").strip().lower() == "true")
-    if scheduled_run and not only_markets and not limit:
+    if missed_since is not None:
+        # Redo what an earlier run missed (llm_util.missed_since): the same skip, from that run's start.
+        resume_since, done_when = missed_since, f"since {missed_since:%Y-%m-%d %H:%M} UTC"
+        print(f"[{_ts()}] Redo: only the stocks with nothing written {done_when}")
+    elif scheduled_run and not only_markets and not limit:
         slot = slot_start_utc()
         resume_since = last_full_slot_start_utc(slot, FULL_RUN_WEEKDAYS, SLOT_HOUR_ET)
         full_run = resume_since == slot
+        done_when = "this slot" if full_run else "since the last full run"
         if full_run:
             print(f"[{_ts()}] Resume: skipping views already written since {resume_since:%Y-%m-%d %H:%M} UTC (this slot)")
         else:
@@ -325,14 +332,13 @@ def main():
                 print(f"[{_ts()}] [{market}] [{idx+1}/{len(mkt_tickers)}] {tk} - SKIP (not pending)")
                 continue
             if resume_since is not None and written_since(expert_views.get(tk), resume_since):
-                print(f"[{_ts()}] [{market}] [{idx+1}/{len(mkt_tickers)}] {tk} - SKIP (already analysed this slot)")
+                print(f"[{_ts()}] [{market}] [{idx+1}/{len(mkt_tickers)}] {tk} - SKIP (already analysed)")
                 resumed += 1
                 continue
             plan.append((market, idx, len(mkt_tickers), tk, row, alerts_text_for(alerts_by_ticker, tk)))
 
     if resumed:
-        print(f"[{_ts()}] Resume: {resumed} ticker(s) already done "
-              f"{'this slot' if full_run else 'since the last full run'}; {len(plan)} to analyse")
+        print(f"[{_ts()}] Resume: {resumed} ticker(s) already done {done_when}; {len(plan)} to analyse")
     # The no-row age-outs above edited the store; save them before any worker starts.
     save_expert_views(expert_views)
 
@@ -453,6 +459,10 @@ def main():
         print(f"\n[{_ts()}] === Processing Retry Queue ({len(retry_queue)} tickers) ===")
         _run_all(retry_queue, is_retry=True)
 
+    # The second question once more, for every news event in scope still without an answer.
+    unconfirmed = news_confirm.sweep(client, expert_views, seen, snapshot, news_confirm.open_events, news_confirm.check_events,
+                                     save_expert_views, store_lock, fuse, MAX_CONCURRENT_TICKERS)
+
     # Timeouts the retry pass never reached (the fuse tripped first) failed as surely as
     # the ones it retried; they used to be left out of "Final failures" (2026-12-18).
     not_started, not_retried = llm_util.unfinished(len(plan), counters["processed"], counters["retried"],
@@ -472,7 +482,7 @@ def main():
     leftover = llm_util.leftover_warning(
         "Expert Take", len(plan), llm_util.kept_previous(expert_views, held_before),
         no_source=counters["fallback"], kept_what="write-up",
-        missing=llm_util.still_missing(expert_views, held_before, _is_valid_view))
+        missing=llm_util.still_missing(expert_views, held_before, _is_valid_view), unconfirmed=unconfirmed)
     if leftover:
         print(leftover)
     # Per-key calls and failures, worst key first -- see usage_summary.

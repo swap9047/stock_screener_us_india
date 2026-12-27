@@ -12,6 +12,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 import llm_util
+import news_confirm
 from json_store import DataFileError
 from stock_data import load_data_snapshot, load_watchlists
 from fundamentals_eval import (
@@ -216,6 +217,8 @@ RETRY_PAUSE_SECONDS = 5
 
 
 def main():
+    # Read before anything else: a time it cannot read must stop the run here.
+    missed_since = llm_util.missed_since()
     api_key = get_gemini_api_key()
     if not api_key:
         print("Error: GEMINI_API_KEY not found. Skipping fundamentals refresh.")
@@ -262,14 +265,18 @@ def main():
     # stopped (spent quota) exits 1 -- so every retry redid all ~136 stocks from
     # the first, spending the quota that tripped the fuse again. A manual,
     # scoped, limited or pending-only run still does what it was asked.
-    resume_since = None
+    resume_since, done_when = None, ""
     scheduled_run = (os.environ.get("GITHUB_EVENT_NAME") == "schedule"
                      or os.environ.get("SCHEDULED_DISPATCH", "").strip().lower() == "true")
-    full_run = True
-    if scheduled_run and not only_markets and not limit and not pending_only:
+    if missed_since is not None:
+        # Redo what an earlier run missed (llm_util.missed_since): the same skip, from that run's start.
+        resume_since, done_when = missed_since, f"since {missed_since:%Y-%m-%d %H:%M} UTC"
+        print(f"[{_ts()}] Redo: only the stocks with nothing written {done_when}")
+    elif scheduled_run and not only_markets and not limit and not pending_only:
         slot = slot_start_utc()
         resume_since = last_full_slot_start_utc(slot)
         full_run = resume_since == slot
+        done_when = "this slot" if full_run else "since the last full run"
         if full_run:
             print(f"[{_ts()}] Resume: skipping views already written since {resume_since:%Y-%m-%d %H:%M} UTC (this slot)")
         else:
@@ -317,15 +324,18 @@ def main():
             if pending_only and _is_valid_view(fundamentals.get(tk)):
                 print(f"[{_ts()}] [{market}] [{idx+1}/{len(mkt_tickers)}] {tk} - SKIP (not pending)")
                 continue
-            if resume_since is not None and written_since(fundamentals.get(tk), resume_since):
-                print(f"[{_ts()}] [{market}] [{idx+1}/{len(mkt_tickers)}] {tk} - SKIP (already analysed this slot)")
+            view = fundamentals.get(tk)
+            # A redo asked for by hand also takes a stock whose main search failed and only the narrower follow-up
+            # worked ("No Source + targeted"): it has the quarter's numbers at best, no guidance or broker action.
+            partial = missed_since is not None and "No Source" in str((view or {}).get("news_source") or "")
+            if resume_since is not None and written_since(view, resume_since) and not partial:
+                print(f"[{_ts()}] [{market}] [{idx+1}/{len(mkt_tickers)}] {tk} - SKIP (already analysed)")
                 resumed += 1
                 continue
             plan.append((market, idx, len(mkt_tickers), tk, row))
 
     if resumed:
-        print(f"[{_ts()}] Resume: {resumed} ticker(s) already done "
-              f"{'this slot' if full_run else 'since the last full run'}; {len(plan)} to analyse")
+        print(f"[{_ts()}] Resume: {resumed} ticker(s) already done {done_when}; {len(plan)} to analyse")
 
     store_lock = threading.Lock()
     counters = {"processed": 0, "failed": 0, "retried": 0}
@@ -421,6 +431,10 @@ def main():
         print(f"\n[{_ts()}] === Retrying {len(retry_queue)} timed-out stocks ===")
         _run_all(retry_queue, is_retry=True)
 
+    # The second question once more, for every broker change in scope still without an answer.
+    unconfirmed = news_confirm.sweep(client, fundamentals, seen, snapshot, news_confirm.open_analyst, news_confirm.check_analyst,
+                                     save_fundamentals, store_lock, fuse, MAX_CONCURRENT_TICKERS)
+
     # Timeouts the retry pass never reached (the fuse tripped first) count as failures,
     # as Expert Take counts them (2026-12-18).
     not_started, not_retried = llm_util.unfinished(len(plan), counters["processed"], counters["retried"],
@@ -438,7 +452,7 @@ def main():
     # either way, and the per-stock lines are easy to miss (owner, 2026-11-16).
     leftover = llm_util.leftover_warning(
         "Sentiment", len(plan), llm_util.kept_previous(fundamentals, held_before),
-        missing=llm_util.still_missing(fundamentals, held_before, _is_valid_view))
+        missing=llm_util.still_missing(fundamentals, held_before, _is_valid_view), unconfirmed=unconfirmed)
     if leftover:
         print(leftover)
     # Per-key calls and failures, worst key first -- see usage_summary.

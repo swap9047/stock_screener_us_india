@@ -272,8 +272,9 @@ reply = {"headline": "h", "technical_summary": "t", "catalyst_summary": "c", "ac
          "news_risk": {"material_negative": True, "category": "fraud or accounting",
                        "date": (datetime.now(timezone.utc).date() - timedelta(days=2)).isoformat(),
                        "quote": "Newswire: auditor flags irregularities"}}
+# The second question about the event (news_confirm) gets no answer here: a news step without one is still a write-up.
 llm_util.run_model_ladder = lambda client, prompt, tiers, config_for, label="", subject="", timeout=None, on_success=None: (
-    ev.normalize_view(dict(reply)), tiers[0][0])
+    (None, None) if label == "second-question" else (ev.normalize_view(dict(reply)), tiers[0][0]))
 try:
     v = ev.generate_expert_view(None, ROW, news_text="Auditor flags irregularities.", news_source="test",
                                 fundamental_view={})

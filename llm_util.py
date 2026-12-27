@@ -1176,6 +1176,34 @@ def pending_only():
     return os.environ.get("REFRESH_PENDING_ONLY", "").strip().lower() == "true"
 
 
+def missed_since():
+    """REFRESH_MISSED_SINCE as a UTC datetime, or None: a run by hand redoes only the
+    stocks with nothing written since that time (owner, 2026-12-27: "redo for
+    failures once round 1 completes").
+
+    A full run leaves stocks behind when Google's search fails for them -- 21 to 76 on
+    each full run of 2026-12-16 to 12-26, scattered over the whole list -- and a run by
+    hand could only redo everything, the first N or a watchlist. Given the time that run
+    started, both nightly jobs skip what was written since, by the rule a retried night
+    already uses (their written_since): a stock left with its older view, written
+    without news or holding a failure stub is redone, and nothing else. A time, never
+    ticker names: each step's env is printed in this public repo's logs.
+
+    A value it cannot read, or a time still to come, stops the run: taken as "no
+    cut-off" it would redo every stock, hours of model calls nobody asked for."""
+    value = os.environ.get("REFRESH_MISSED_SINCE", "").strip()
+    if not value:
+        return None
+    try:
+        since = datetime.datetime.strptime(value, "%Y-%m-%d %H:%M").replace(tzinfo=datetime.timezone.utc)
+    except ValueError:
+        since = None
+    if since is None or since > datetime.datetime.now(datetime.timezone.utc):
+        print("::error::missed_since must be a past UTC time written as YYYY-MM-DD HH:MM. Nothing was analysed.")
+        raise SystemExit(1)
+    return since
+
+
 def kept_previous(store, before):
     """How many of `before`'s tickers ({ticker: the view object it held when the run
     started}) still hold that very object -- i.e. the run wrote nothing new for them.
@@ -1204,7 +1232,7 @@ def unfinished(planned, processed, retried, queued):
     return max(0, planned - (processed - retried)), max(0, queued - retried)
 
 
-def leftover_warning(job, analysed, kept, no_source=0, kept_what="view", missing=0):
+def leftover_warning(job, analysed, kept, no_source=0, kept_what="view", missing=0, unconfirmed=0):
     """The one line a nightly AI job ends with when some stocks did not get a fresh
     result, as a GitHub `::warning::` annotation (shown on the run's summary page);
     None when every stock did.
@@ -1222,6 +1250,8 @@ def leftover_warning(job, analysed, kept, no_source=0, kept_what="view", missing
         parts.append(f"{no_source} were written with no news (the search failed)")
     if missing:
         parts.append(f"{missing} stock(s) that had no {kept_what} still have none")
+    if unconfirmed:
+        parts.append(f"{unconfirmed} news item(s) got no answer to the second question and are not counted yet")
     if not parts:
         return None
     return f"::warning::{job}: " + "; ".join(parts) + "."

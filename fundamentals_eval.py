@@ -7,6 +7,7 @@ from google.genai import types
 
 import llm_util
 import model_settings
+import news_confirm
 import yfinance as yf
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -293,17 +294,30 @@ NON_ANALYST_SOURCES = (
 )
 
 
-def _normalize_analyst(data):
-    """Keep analyst_action only with a named firm that is not an algorithmic
-    rating source (rule 9). Always leaves both keys present."""
-    action = data.get("analyst_action")
+def analyst_change(view):
+    """(action, firm) of a view's upgrade or downgrade by a named firm that is not an algorithmic rating source
+    (rule 9), confirmed or not; (None, None) when it has none."""
+    action, firm = ((view or {}).get(k) for k in ("analyst_action", "analyst_firm"))
     action = action.strip().lower() if isinstance(action, str) else None
-    firm = data.get("analyst_firm")
     firm = firm.strip() if isinstance(firm, str) else None
     if (action not in ("upgrade", "downgrade") or not firm or _field_is_placeholder(firm)
             or any(src in firm.lower() for src in NON_ANALYST_SOURCES)):
-        action, firm = None, None
-    data["analyst_action"], data["analyst_firm"] = action, firm
+        return None, None
+    return action, firm
+
+
+def counted_analyst(view):
+    """analyst_change once the second question has confirmed it (news_confirm, owner 2026-12-27), else (None, None).
+    Everything that counts, shows or publishes a broker change reads it here: a raised price target had been recorded
+    as an upgrade, and a website author as a broker."""
+    return analyst_change(view) if (view or {}).get("analyst_check") == "confirmed" else (None, None)
+
+
+def _normalize_analyst(data):
+    """Keep analyst_action only when analyst_change does. Always leaves both keys present, and never the model's own
+    word that it is confirmed."""
+    data["analyst_action"], data["analyst_firm"] = analyst_change(data)
+    data.pop("analyst_check", None)
     return data
 
 
@@ -411,14 +425,9 @@ def score_sentiment(view, threshold=PROFIT_YOY_THRESHOLD_PCT,
         add(_OUTLOOK_POINTS, "Outlook improving", True)
     elif tone == "cautious":
         add(-_OUTLOOK_POINTS, "Outlook cautious", True)
-    firm = v.get("analyst_firm")
-    named = (isinstance(firm, str) and not _field_is_placeholder(firm)
-             and not any(src in firm.lower() for src in NON_ANALYST_SOURCES))
-    action = (v.get("analyst_action") or "").strip().lower() if named else ""
-    if action == "upgrade":
-        add(_ANALYST_POINTS, f"Upgrade by {firm.strip()}", True)
-    elif action == "downgrade":
-        add(-_ANALYST_POINTS, f"Downgrade by {firm.strip()}", True)
+    action, firm = counted_analyst(v)
+    if action:
+        add(_ANALYST_POINTS if action == "upgrade" else -_ANALYST_POINTS, f"{action.title()} by {firm}", True)
 
     results = v.get("results_vs_estimate")
     if results == "beat":
@@ -451,6 +460,21 @@ def score_sentiment(view, threshold=PROFIT_YOY_THRESHOLD_PCT,
     if not has_facts and v.get("sentiment") == "Unknown":
         return "Unknown", drivers
     return "Neutral", drivers
+
+
+def _thresholds(settings):
+    """score_sentiment's three profit bars, from the saved settings."""
+    return tuple(float(settings.get(k, d)) for k, d in (("sentiment_profit_yoy_pct", PROFIT_YOY_THRESHOLD_PCT),
+                                                        ("sentiment_profit_alone_up_pct", PROFIT_ALONE_UP_PCT),
+                                                        ("sentiment_profit_alone_down_pct", PROFIT_ALONE_DOWN_PCT)))
+
+
+def rescore(view):
+    """Decide a finished view's label again, in place, after its broker change was confirmed or taken out
+    (news_confirm.check_analyst). From the model's own label, as the first time: score_sentiment keeps its Unknown."""
+    from stock_data import load_settings
+    first = {**view, "sentiment": view.get("model_sentiment") or view.get("sentiment")}
+    view["sentiment"], view["sentiment_drivers"] = score_sentiment(first, *_thresholds(load_settings()))
 
 
 # How far after a quarter's end its results can be announced and still be "the
@@ -543,8 +567,8 @@ def evidence_tag(view):
     c = view.get("guidance_vs_consensus")
     if c in ("above", "below") and view.get("guidance_consensus_quote"):
         parts.append("Guide > est." if c == "above" else "Guide < est.")
-    a = (view.get("analyst_action") or "").strip().lower()
-    if a in ("upgrade", "downgrade") and view.get("analyst_firm"):
+    a = counted_analyst(view)[0]
+    if a:
         parts.append(a.title())
     o = (view.get("outlook_tone") or "").strip().lower()
     if g not in _GUIDANCE_ARROWS and o in _OUTLOOK_ARROWS and view.get("outlook_quote"):
@@ -857,14 +881,10 @@ def _ai_signals(view):
         out.append((SENTIMENT_SIGNAL_POINTS, "Guidance above consensus", "guidance"))
     elif cons == "below":
         out.append((-SENTIMENT_SIGNAL_POINTS, "Guidance below consensus", "guidance"))
-    firm = v.get("analyst_firm")
-    named = (isinstance(firm, str) and not _field_is_placeholder(firm)
-             and not any(src in firm.lower() for src in NON_ANALYST_SOURCES))
-    action = word("analyst_action") if named else ""
-    if action == "upgrade":
-        out.append((SENTIMENT_SIGNAL_POINTS, f"Upgrade by {firm.strip()}", "analyst"))
-    elif action == "downgrade":
-        out.append((-SENTIMENT_SIGNAL_POINTS, f"Downgrade by {firm.strip()}", "analyst"))
+    action, firm = counted_analyst(v)
+    if action:
+        out.append((SENTIMENT_SIGNAL_POINTS if action == "upgrade" else -SENTIMENT_SIGNAL_POINTS,
+                    f"{action.title()} by {firm}", "analyst"))
     result = word("results_vs_estimate")
     if result == "beat":
         out.append((SENTIMENT_SIGNAL_POINTS, "Beat consensus estimates", "quarter"))
@@ -881,20 +901,48 @@ def _trend(prev, curr, rank, what):
     return None
 
 
-def _news_events(expert_view, today=None):
-    """[(points, text, quote)] for the material news events Expert Take's news step recorded and that are still
-    active (expert_views.news_upside_active / news_risk_active: dated within EXPERT_NEWS_WINDOW_DAYS, quoted, in a
-    listed category). Owner, 2026-11-29: a very large order, a plant shutdown or an accident is a surprise neither
-    export column rates, so it always counts, +/-SENTIMENT_NEWS_POINTS each -- a negative one only when it is a big
-    shock (SENTIMENT_NEWS_RISK_CATEGORIES); the rest of the risk list stays Expert Take's FYI flag."""
+def countable_news(expert_view, today=None):
+    """The keys ("news_upside", "news_risk") of the material news events Expert Take's news step recorded that Sentiment
+    counts once confirmed: still active (expert_views.news_upside_active / news_risk_active: dated within
+    EXPERT_NEWS_WINDOW_DAYS, quoted, in a listed category), and a negative one only when it is a big shock
+    (SENTIMENT_NEWS_RISK_CATEGORIES); the rest of the risk list stays Expert Take's FYI flag."""
     from expert_views import news_risk_active, news_upside_active
     v = expert_view or {}
-    out = []
     up, risk = v.get("news_upside"), v.get("news_risk")
-    if news_upside_active(up, today):
-        out.append((SENTIMENT_NEWS_POINTS, f"News: {up['category']}, {up['date']}", up.get("quote")))
+    out = ["news_upside"] if news_upside_active(up, today) else []
     if news_risk_active(risk, today) and risk.get("category") in SENTIMENT_NEWS_RISK_CATEGORIES:
-        out.append((-SENTIMENT_NEWS_POINTS, f"News: {risk['category']}, {risk['date']}", risk.get("quote")))
+        out.append("news_risk")
+    return out
+
+
+def _confirmed_news(expert_view, today=None):
+    """{key: event} for the countable events the second question confirmed (news_confirm, owner 2026-12-27)."""
+    return {k: expert_view[k] for k in countable_news(expert_view, today) if expert_view[k].get("check") == "confirmed"}
+
+
+def _news_events(expert_view, today=None):
+    """[(points, text, quote)] for the confirmed news events. Owner, 2026-11-29: a very large order, a plant shutdown or
+    an accident is a surprise neither export column rates, so it always counts, +/-SENTIMENT_NEWS_POINTS each."""
+    return [(SENTIMENT_NEWS_POINTS if k == "news_upside" else -SENTIMENT_NEWS_POINTS,
+             f"News: {e['category']}, {e['date']}", e.get("quote")) for k, e in _confirmed_news(expert_view, today).items()]
+
+
+def _not_counted(view, expert_view, today=None):
+    """[text] for the cell and Claude chat: each news event and broker change the searches reported that would count as
+    they told it, but does not, and why (news_confirm). The write-ups are written before the second question, so their
+    text can still tell an old order as last week's."""
+    out = []
+    for key in ("news_upside", "news_risk"):
+        e = (expert_view or {}).get(key) or {}
+        told = {**e, "date": e.get("said_date") or e.get("date")}
+        if countable_news({key: told}, today) and key not in _confirmed_news(expert_view, today):
+            why = {"confirmed": f"first announced {e.get('date')}", "wrong": "not what the report says"}
+            out.append(f"{e['category']}, {told['date']} ({why.get(e.get('check'), 'not confirmed')})")
+    if not counted_analyst(view)[0]:
+        said = (view or {}).get("analyst_said") or " by ".join(x for x in analyst_change(view) if x)
+        if said:
+            why = "no broker's rating change found" if view.get("analyst_check") == "wrong" else "not confirmed"
+            out.append(f"{said} ({why})")
     return out
 
 
@@ -929,17 +977,16 @@ def _rating_signals(row, scan_groups, expert_view, today=None):
     downgrade in the news overrides an upgrade scan for the scan's whole 90 days (expert_views.rating_downgrade_known),
     because the export can get the direction wrong."""
     from conviction import scans_in_group
-    from expert_views import RATING_DOWNGRADE_CATEGORY, news_risk_active, news_upside_active, rating_downgrade_known
-    v = expert_view or {}
-    risk, up = v.get("news_risk"), v.get("news_upside")
+    from expert_views import RATING_DOWNGRADE_CATEGORY, rating_downgrade_known
+    counted = {k: str(e["category"]) for k, e in _confirmed_news(expert_view, today).items()}
     out = []
     raised, cut = scans_in_group(row, scan_groups, "rating_up"), scans_in_group(row, scan_groups, "rating_down")
-    if cut and not (news_risk_active(risk, today) and risk.get("category") == RATING_DOWNGRADE_CATEGORY):
+    if cut and counted.get("news_risk") != RATING_DOWNGRADE_CATEGORY:
         out.append((-1, f"Credit rating down scan: {', '.join(cut)}"))
-    known = rating_downgrade_known(v, today) if raised else None
+    known = rating_downgrade_known(expert_view, today) if raised else None
     if known:
         out.append((0, f"Credit rating up scan not counted: the news reports a downgrade, {str(known['date'])[:10]}"))
-    elif raised and not (news_upside_active(up, today) and str(up.get("category")).startswith("credit-rating")):
+    elif raised and not counted.get("news_upside", "").startswith("credit-rating"):
         out.append((1, f"Credit rating up scan: {', '.join(raised)}"))
     return out
 
@@ -956,7 +1003,8 @@ def sentiment_for_row(row, view, expert_view=None, today=None, scan_groups=None)
     (_news_events); `news` carries their quotes for the cell's hover. `scan_groups` (settings.json) adds the
     ownership buying / selling scans, the growth gap-filler (_scan_signals) and the credit-rating scans
     (_rating_signals), also on the export basis only.
-    `flag` is always the AI view's guard flag, so the cell can say when its facts were set aside."""
+    `flag` is always the AI view's guard flag, so the cell can say when its facts were set aside. `not_counted` names
+    the news and broker changes found but not counted, and why (_not_counted)."""
     row = row or {}
     ai_label, flag = _validate_sentiment(view or {})
     result, mgmt = row.get("curr_result"), row.get("curr_mgmt")
@@ -967,7 +1015,7 @@ def sentiment_for_row(row, view, expert_view=None, today=None, scan_groups=None)
     if r is None and m is None:
         drivers = list((view or {}).get("sentiment_drivers") or []) if flag not in _UNUSABLE_FLAGS else []
         return {"label": ai_label, "basis": "ai", "drivers": drivers, "trend": trend, "points": None, "flag": flag,
-                "news": [], "ai_label": ai_label}
+                "news": [], "not_counted": _not_counted(view, None) if flag not in _UNUSABLE_FLAGS else [], "ai_label": ai_label}
     parts = []
     if r is not None:
         parts.append((r, f"Results {result}"))
@@ -1002,7 +1050,9 @@ def sentiment_for_row(row, view, expert_view=None, today=None, scan_groups=None)
     drivers = [f"{text[:-len(' (capped)')]} ({p:+d}, capped)" if text.endswith(" (capped)") else f"{text} ({p:+d})"
                for p, text in parts]
     return {"label": label, "basis": "export", "drivers": drivers, "trend": trend, "points": total, "flag": flag,
-            "news": [{"text": t, "points": p, "quote": q} for p, t, q in news], "ai_label": ai_label}
+            "news": [{"text": t, "points": p, "quote": q} for p, t, q in news],
+            "not_counted": _not_counted(view if flag not in _UNUSABLE_FLAGS else None, expert_view, today),
+            "ai_label": ai_label}
 
 
 def reasoning_note(detail):
@@ -1221,10 +1271,8 @@ def generate_fundamental_view(client, row_data, news_text=None, news_source=None
     settings = load_settings()
     # The profit change that counts as the quarter's (small) signal; the prompt
     # states the same number score_sentiment applies.
-    threshold = float(settings.get("sentiment_profit_yoy_pct", PROFIT_YOY_THRESHOLD_PCT))
     # ...and the bars at which the quarter decides when nothing looks ahead.
-    alone_up = float(settings.get("sentiment_profit_alone_up_pct", PROFIT_ALONE_UP_PCT))
-    alone_down = float(settings.get("sentiment_profit_alone_down_pct", PROFIT_ALONE_DOWN_PCT))
+    threshold, alone_up, alone_down = _thresholds(settings)
     prompt = build_sentiment_prompt(company_name, ticker, news_text, threshold, alone_up, alone_down)
 
     def _pending_fallback(reason, used_model="Error"):
@@ -1372,6 +1420,8 @@ def generate_fundamental_view(client, row_data, news_text=None, news_source=None
         else:
             view["targeted_retry"] = "search returned nothing"
 
+    # Did the broker really change its rating? Asked once, about the view that is kept.
+    news_confirm.check_analyst(client, view, row_data)
     return view
 
 
