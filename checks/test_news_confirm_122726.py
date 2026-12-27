@@ -39,6 +39,7 @@ import expert_views as ev
 import fundamentals_eval as fe
 import llm_util
 import market_api
+import model_settings as ms
 import news_confirm as nc
 import refresh_expert_views as rev
 import refresh_fundamentals as rf
@@ -364,6 +365,7 @@ def job(kind, answer, env=None, wl=None):
     return store, client.prompts, saves, buf.getvalue(), code, same
 
 
+TRIES = len(ms.tiers("E1", {}))         # one question's own tries, in the search chain the jobs use here
 NEWS_YES = lambda p: f"DATE: {today - timedelta(days=5)}\nFAIR: YES\nSOURCE: s"
 BROKER_YES = lambda p: f"Zed Securities | UPGRADE | Hold | Buy | {today - timedelta(days=9)} | BROKER"
 for kind, name, answer, field in (("rev", "Expert Take", NEWS_YES, lambda v: (v.get("news_upside") or {}).get("check")),
@@ -382,6 +384,12 @@ for kind, name, answer, field in (("rev", "Expert Take", NEWS_YES, lambda v: (v.
     store, asked, _, log, code, _ = job(kind, flaky, wl={"wl_a": [f"C{i:02d}" for i in range(6)]})
     check(code is None and "1 news item" in log.split("::warning::")[-1] and "C03" not in log.split("::warning::")[-1],
           f"N9: {name}, one without an answer: green, with the count in the closing warning, no name")
+    of_one = lambda prompts: sum("C03" in p for p in prompts)
+    check(of_one(asked) == 3 * TRIES and len(asked) == 5 + 3 * TRIES, f"N9: ...after three passes, each over what is still open ({of_one(asked)} tries, {len(asked)} asked)")
+    busy = [Down("503 UNAVAILABLE")] * TRIES
+    store, asked, _, log, code, _ = job(kind, lambda p: busy.pop() if "C03" in p and busy else answer(p), wl={"wl_a": [f"C{i:02d}" for i in range(6)]})
+    check(code is None and all(field(v) == "confirmed" for v in store.values()) and "::warning::" not in log and of_one(asked) == TRIES + 1,
+          f"N9: {name}, Google too busy in the first pass: answered in the second, nothing left to warn about ({of_one(asked)} tries)")
 
 # --- N10 --------------------------------------------------------------------------------------------------------------
 left_out = lambda v, news, r=row: fe.sentiment_for_row(r, v, news, DAY)["not_counted"]

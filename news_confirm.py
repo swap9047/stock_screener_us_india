@@ -31,6 +31,7 @@ import llm_util
 import model_settings
 
 CONFIRMED, WRONG, UNCLEAR = "confirmed", "wrong", "unclear"
+SWEEP_PASSES = 3
 
 _MONTH = (r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?"
           r"|Nov(?:ember)?|Dec(?:ember)?)\.?")
@@ -215,29 +216,29 @@ def _ask(client, step, prompt, subject, read):
 
 def sweep(client, store, scope, snapshot, is_open, check, save, lock, fuse, workers):
     """The closing pass of both jobs: ask again about every stock of `scope` whose stored view still has an open item --
-    the search failed for it, it was carried over unanswered, or it was stored before 2026-12-27. In place: the view stays
-    the same object with the same as_of, so the run's kept / new counts do not move. Counted on the run's own FailureFuse:
-    a search that is down stops the pass and fails the run, and the slot's retry asks again. Returns how many are still
-    open."""
+    the search failed for it, it was carried over unanswered, or it was stored before 2026-12-27. Up to SWEEP_PASSES
+    times, each over what is still open: on 2026-12-27 Google's search model was too busy for 97% of the calls, and one
+    pass got 5 of 18 answers. In place: the view stays the same object with the same as_of, so the run's kept / new
+    counts do not move. Counted on the run's own FailureFuse: a search that is down stops the pass and fails the run, and
+    the slot's retry asks again. Returns how many are still open."""
     rows = {r["ticker"]: r for results in snapshot["per_market"].values() for r in results}
-    todo = [tk for tk in store if tk in scope and is_open(store[tk])]
-    still_open = []
+    still_open = lambda: [tk for tk in store if tk in scope and is_open(store[tk])]
 
     def one(tk):
-        answered = False
-        if not fuse.tripped:
-            with lock:
-                view = copy.deepcopy(store[tk])
-            answered = check(client, view, rows.get(tk) or {"ticker": tk})
-            fuse.record(not answered)
-            with lock:
-                store[tk].update(view)
-                save(store)
-        if not answered:
-            still_open.append(tk)
+        if fuse.tripped:
+            return
+        with lock:
+            view = copy.deepcopy(store[tk])
+        fuse.record(not check(client, view, rows.get(tk) or {"ticker": tk}))
+        with lock:
+            store[tk].update(view)
+            save(store)
 
-    if todo:
+    for _ in range(SWEEP_PASSES):
+        todo = still_open()
+        if not todo or fuse.tripped:
+            break
         print(f"Asking the second question for {len(todo)} stock(s) with an unconfirmed news item")
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
             list(pool.map(one, todo))
-    return len(still_open)
+    return len(still_open())
