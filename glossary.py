@@ -176,7 +176,7 @@ def column_definitions(settings, labels):
         "Sentiment": (
             "Fundamental sentiment (Positive / Neutral / Negative), decided by a fixed rule. For a stock the weekly "
             "Stage Analysis export rates, it starts from the export's words: Curr Result (Excellent +2, Strong +1, "
-            "Average or Neutral 0, Weak -1, Poor -2; Pending adds nothing) plus Curr Mgmt (Bullish +2, Optimistic +1, "
+            "Average or Neutral 0, Weak -1, Poor -2; Pending adds nothing) plus Curr Mgmt (Bullish +2, Optimistic or "
             "Neutral 0, Cautious -1, Bearish or Poor -2). The AI job's signals then add to it, never counting the "
             "same thing twice: an upgrade or downgrade by a named firm +/-1 always; only when Curr Mgmt is blank, "
             "guidance raised or lowered +/-2 and guidance above or below consensus +/-1 (the two together capped at "

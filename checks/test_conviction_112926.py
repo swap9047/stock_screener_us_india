@@ -131,9 +131,9 @@ def srow(scans, cr="Strong", cm="Neutral"):
 d = fe.sentiment_for_row(srow(["Flow X", "Scan A"]), VIEW, scan_groups=GROUPS)
 check(d["label"] == "Positive" and d["points"] == 2 and d["drivers"][-1] == "Ownership buying scan: Flow X (+1)",
       f"C3: an ownership-buying scan adds +1 (Strong + Neutral +1 -> +2) ({d['drivers']})")
-d = fe.sentiment_for_row(srow(["Bear Y"], "Strong", "Optimistic"), VIEW, scan_groups=GROUPS)
+d = fe.sentiment_for_row(srow(["Bear Y"], "Excellent", "Optimistic"), VIEW, scan_groups=GROUPS)
 check(d["label"] == "Neutral" and d["points"] == 1 and d["drivers"][-1] == "Ownership selling scan: Bear Y (-1)",
-      "C3: a bearish scan takes 1 off (Strong + Optimistic +2 -> +1)")
+      "C3: a bearish scan takes 1 off (Excellent + Optimistic +2 -> +1)")
 d = fe.sentiment_for_row(srow(["Flow X", "flow x", "Bear Y"]), VIEW, scan_groups={**GROUPS, "flow_buy": ["Flow X", "Flow W"]})
 check(d["points"] == 1, "C3: one each way at most, case-insensitive")
 d = fe.sentiment_for_row(srow(["Scan A", "Scan B", "Scan C"]), VIEW, scan_groups=GROUPS)
@@ -148,12 +148,12 @@ check(d["basis"] == "ai" and d["label"] == fe._validate_sentiment({**VIEW, "sent
 # Growth scans fill a missing Curr Result only (owner, 2026-11-29).
 GG = {**GROUPS, "growth": ["Growth Z"]}
 d = fe.sentiment_for_row(srow(["Growth Z"], "Pending", "Optimistic"), VIEW, scan_groups=GG)
-check(d["points"] == 2 and d["drivers"][-1] == "Growth scan (no Curr Result): Growth Z (+1)",
+check(d["points"] == 1 and d["drivers"][-1] == "Growth scan (no Curr Result): Growth Z (+1)",
       f"C3: a growth scan fills a Pending Curr Result (+1) ({d['drivers']})")
 d = fe.sentiment_for_row(srow(["Growth Z"], None, "Optimistic"), VIEW, scan_groups=GG)
-check(d["points"] == 2, "C3: ...and a blank one")
+check(d["points"] == 1, "C3: ...and a blank one")
 d = fe.sentiment_for_row(srow(["Growth Z"], "Strong", "Optimistic"), VIEW, scan_groups=GG)
-check(d["points"] == 2 and not any("Growth" in x for x in d["drivers"]),
+check(d["points"] == 1 and not any("Growth" in x for x in d["drivers"]),
       "C3: with a Curr Result word the growth scan does not count (it would count the quarter twice)")
 d = fe.sentiment_for_row(srow(["Growth Z"], "Average", "Neutral"), VIEW, scan_groups=GG)
 check(d["points"] == 0, "C3: 'Average' is a word too")
@@ -177,7 +177,7 @@ check(d["points"] == 2 and d["drivers"][-1] == "Ownership buying scan: Flow X, W
 d = fe.sentiment_for_row(wrow([], ["Wrap Seller"]), VIEW, scan_groups=GW)
 check(d["points"] == 0 and d["drivers"][-1] == "Ownership selling scan: Wrap Seller (-1)", "C7: Ownership selling reads them too")
 d = fe.sentiment_for_row(wrow([], ["Growth Z"], None, "Pending", "Optimistic"), VIEW, scan_groups=GG)
-check(d["points"] == 1, "C7: Growth reads the StockScans list only")
+check(d["points"] == 0, "C7: Growth reads the StockScans list only")
 r_ = {**row("Neutral", ["Scan A", "Scan B"]), "wrap_scans": ["Scan C", "Scan D"], "wrap_extra_scans": ["Scan E"]}
 check(cv.strength_scan_count(r_, GROUPS) == 2, "C7: ...and so does Strength: its 3 and 6 were set for that list")
 check(cv.grouped_scans({"scans": ["Flow X"], "wrap_scans": ["Wrap Funds"]}, GW) == [("Ownership buying", ["Flow X"])],
@@ -468,10 +468,10 @@ h = cv.conviction_hover({"conviction": "High", "sentiment": "Positive",
                          "conviction_detail": {"points": 3, "reasons": ["Sentiment Positive (+1)",
                                                                         "6 strength scan(s) (+2): Scan A"]},
                          "sentiment_detail": {"basis": "export", "points": 3,
-                                              "drivers": ["Results Strong (+1)", "Management Optimistic (+1)",
+                                              "drivers": ["Results Excellent (+2)", "Management Optimistic (+0)",
                                                           "Ownership buying scan: Scan F (+1)"]}})
 check(h.split("\n") == ["Conviction High (+3):", "• Sentiment Positive (+1)",
-                        "   ↳ Results Strong (+1); Management Optimistic (+1); Ownership buying scan: Scan F (+1) = +3",
+                        "   ↳ Results Excellent (+2); Management Optimistic (+0); Ownership buying scan: Scan F (+1) = +3",
                         "• 6 strength scan(s) (+2): Scan A"], f"C6: export basis: Sentiment's parts and total under its line ({h!r})")
 h = cv.conviction_hover({"conviction": "Medium", "sentiment": "Neutral",
                          "conviction_detail": {"points": 1, "reasons": ["4 strength scan(s) (+1): Scan A"]},

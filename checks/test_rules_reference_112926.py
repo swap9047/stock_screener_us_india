@@ -45,7 +45,7 @@ def check(ok, label):
 
 # --- The reference: the owner's rules, written out again ------------------------------------------------------------
 RESULT = {"Excellent": 2, "Strong": 1, "Average": 0, "Neutral": 0, "Weak": -1, "Poor": -2}
-MGMT = {"Bullish": 2, "Optimistic": 1, "Neutral": 0, "Cautious": -1, "Bearish": -2, "Poor": -2}
+MGMT = {"Bullish": 2, "Neutral": 0, "Cautious": -1, "Bearish": -2, "Poor": -2}      # Optimistic is RULES["optimistic"]
 UPSIDES = {"very large order or contract win", "major capacity expansion or new plant commissioned",
            "key regulatory or product approval", "transformative acquisition or partnership",
            "credit-rating upgrade or major debt reduction"}
@@ -58,7 +58,7 @@ RULES = {"cutoff": 2, "guidance": 2, "cap": 2, "window": 14, "outlook_needs_blan
          "growth_needs_blank_result": True, "shocks_only": True, "strength_one": 3, "strength_two": 6,
          "proxy_one": (0.0, 10.0), "proxy_two": (10.0, 5.0), "high_at": 2, "low_at": -1, "band": 3.0,
          "s4_turn": ("Maintain/Add", "Bullish Signal"),
-         "weak": (-10.0, 25.0), "wrap_lists": True, "rating_memory": 90}
+         "weak": (-10.0, 25.0), "wrap_lists": True, "rating_memory": 90, "optimistic": 0}
 
 
 def _low(x):
@@ -90,7 +90,7 @@ def _group_of(groups):
 
 
 def ref_sentiment(row, view, expert, groups, today, P=RULES):
-    r, m = RESULT.get(row.get("curr_result")), MGMT.get(row.get("curr_mgmt"))
+    r, m = RESULT.get(row.get("curr_result")), {**MGMT, "Optimistic": P["optimistic"]}.get(row.get("curr_mgmt"))
     ai_label, flag = fe._validate_sentiment(view or {})
     if r is None and m is None:
         return "ai", ai_label, None
@@ -316,6 +316,7 @@ PLANTED = {
     "weak price at 30% under the high": {"weak": (-10.0, 30.0)},
     "the Wrap lists ignored": {"wrap_lists": False},
     "a news downgrade forgotten after 14 days": {"rating_memory": 14},
+    "Optimistic management at +1 again": {"optimistic": 1},
     "S4 + Bullish Signal is Caution": {"s4_turn": ("Maintain/Add",)},
 }
 missed = [name for name, change in PLANTED.items() if not compare(6_000, 7, {**RULES, **change})[0]]
