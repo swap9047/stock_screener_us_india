@@ -23,36 +23,38 @@ The scan GROUPS are the owner's, kept in settings.json (`scan_groups`: strength 
 list of scan names) and edited in Settings. flow_buy (+1), bearish (-1) and growth (+1, only when Curr Result has no
 word) count in Sentiment (fundamentals_eval._scan_signals). No scan name is written here: this repo is public, and the names come from the
 uploaded export. Until a strength group is set, every stock uses the price proxy.
-The two ownership groups (flow_buy, bearish) read the export's Wrap scans and further screens as well as the StockScans
+The two ownership groups (flow_buy, bearish) and the two credit-rating ones (rating_up, rating_down; owner, 2026-12-27) read the export's Wrap scans and further screens as well as the StockScans
 list (owner, 2026-12-26), whichever column a scan sits in: one moved between them on 2026-12-24. Strength and growth read
 the StockScans list only -- the 3 and 6 were set for that list, and the Wrap scans hold warnings too.
 
 Stdlib only, and its own module: an edit in stock_data.py marks the stored snapshot stale (its code fingerprint).
 """
 
-SCAN_GROUP_KEYS = ("strength", "flow_buy", "bearish", "growth")
+SCAN_GROUP_KEYS = ("strength", "flow_buy", "bearish", "growth", "rating_up", "rating_down")
 # The owner's use (2026-11-29): Sentiment counts only scans about who owns or trades the shares -- institutional
 # or FII/DII buying and insider buying (+1), insider selling (-1); price-and-volume screens go to Strength.
 SCAN_GROUP_LABELS = {"strength": "Strength / breakout (Conviction)",
                      "flow_buy": "Ownership buying: institutions, insiders (Sentiment +1)",
                      "bearish": "Ownership selling: insiders (Sentiment -1)",
-                     "growth": "Growth: fills a missing Curr Result (Sentiment +1)"}
+                     "growth": "Growth: fills a missing Curr Result (Sentiment +1)",
+                     "rating_up": "Credit rating upgraded (Sentiment +1)",
+                     "rating_down": "Credit rating downgraded (Sentiment -1)"}
 # The Scans cell's hover lists the names under these headings, in this order (plus "Not counted").
 SCAN_GROUP_SHORT = {"strength": "Strength", "flow_buy": "Ownership buying", "bearish": "Ownership selling",
-                    "growth": "Growth"}
+                    "growth": "Growth", "rating_up": "Credit rating up", "rating_down": "Credit rating down"}
 CONVICTION_VALUES = ["High", "Medium", "Low"]          # best-first, as every categorical is declared
 STRENGTH_ONE, STRENGTH_TWO = 3, 6                       # strength scans for +1 / +2
 PROXY_ONE = (0.0, 10.0)                                 # (weekly RS above, within % of the 52-week high) for +1
 PROXY_TWO = (10.0, 5.0)                                 # ... for +2
 WEAK_PRICE = (-10.0, 25.0)                              # weekly RS below, and more than % under the high, for -1
-OWNERSHIP_GROUPS = ("flow_buy", "bearish")              # these read the Wrap lists too
+WRAP_GROUPS = ("flow_buy", "bearish", "rating_up", "rating_down")   # these read the Wrap lists too
 HIGH_AT, LOW_AT = 2, -1
 
 
 def normalize_groups(groups):
-    """{key: [name, ...]} for the four groups, from whatever settings.json holds (missing, None, junk -> empty).
+    """{key: [name, ...]} for the six groups, from whatever settings.json holds (missing, None, junk -> empty).
     Names are compared case-insensitively and trimmed; a name listed in two groups counts in the first only
-    (strength, flow_buy, bearish, growth), so one scan never counts twice."""
+    (SCAN_GROUP_KEYS order), so one scan never counts twice."""
     out, seen = {k: [] for k in SCAN_GROUP_KEYS}, set()
     groups = groups if isinstance(groups, dict) else {}
     for key in SCAN_GROUP_KEYS:
@@ -76,10 +78,10 @@ def _names(row, *fields):
 
 
 def scans_in_group(row, groups, key):
-    """The row's scans that are in group `key`, in the order the export wrote them. An ownership group looks in the
-    Wrap scans and the further screens too (OWNERSHIP_GROUPS)."""
+    """The row's scans that are in group `key`, in the order the export wrote them. An ownership or credit-rating group
+    looks in the Wrap scans and the further screens too (WRAP_GROUPS)."""
     wanted = {n.lower() for n in normalize_groups(groups)[key]}
-    fields = ("scans", "wrap_scans", "wrap_extra_scans") if key in OWNERSHIP_GROUPS else ("scans",)
+    fields = ("scans", "wrap_scans", "wrap_extra_scans") if key in WRAP_GROUPS else ("scans",)
     return [s for s in _names(row, *fields) if s.strip().lower() in wanted]
 
 
@@ -94,9 +96,9 @@ def group_options(tickers, groups, wrap_names=()):
         lists = [{"n": _names(e, *fields)} for e in entries] + [{"n": groups[k]} for k in keys] + [{"n": list(extra)}]
         return sorted({n.strip().lower(): n for x in lists for n in _names(x, "n")}.values(), key=str.lower)
 
-    plain = merged(("scans",), [k for k in SCAN_GROUP_KEYS if k not in OWNERSHIP_GROUPS])
+    plain = merged(("scans",), [k for k in SCAN_GROUP_KEYS if k not in WRAP_GROUPS])
     wide = merged(("scans", "wrap_scans", "wrap_extra_scans"), SCAN_GROUP_KEYS, wrap_names)
-    return {k: (wide if k in OWNERSHIP_GROUPS else plain) for k in SCAN_GROUP_KEYS}
+    return {k: (wide if k in WRAP_GROUPS else plain) for k in SCAN_GROUP_KEYS}
 
 
 def strength_scan_count(row, groups):

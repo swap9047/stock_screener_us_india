@@ -11,6 +11,8 @@ distance on their boundaries, every Stage x TA Rules x Stage Mom, and closes on 
       recompute) is the same grade as from the scan groups
   R2  the cases reach every branch (each label on both Sentiment bases, both Conviction bases, every verdict, the
       guidance cap, news, the growth and ownership-selling scans)
+      Since 2026-12-27 also the rules of 2026-12-26 (the ownership groups in the Wrap lists, the weak-price point) and the
+      credit-rating scans against a downgrade the news reported
   R3  the comparison is not blind: a bug planted in the reference (a cut-off moved, the cap removed, a window
       widened...) is caught, one by one
   R4  Expert Take never depends on Sentiment or Conviction
@@ -55,7 +57,8 @@ RISKS = BIG_SHOCKS | {"regulatory or legal action", "management or auditor exit"
 RULES = {"cutoff": 2, "guidance": 2, "cap": 2, "window": 14, "outlook_needs_blank_mgmt": True,
          "growth_needs_blank_result": True, "shocks_only": True, "strength_one": 3, "strength_two": 6,
          "proxy_one": (0.0, 10.0), "proxy_two": (10.0, 5.0), "high_at": 2, "low_at": -1, "band": 3.0,
-         "s4_turn": ("Maintain/Add", "Bullish Signal")}
+         "s4_turn": ("Maintain/Add", "Bullish Signal"),
+         "weak": (-10.0, 25.0), "wrap_lists": True, "rating_memory": 90}
 
 
 def _low(x):
@@ -67,7 +70,7 @@ def _named(firm):
             and not any(s in firm.lower() for s in fe.NON_ANALYST_SOURCES))
 
 
-def _event_on(e, flag, cats, today, P):
+def _event_on(e, flag, cats, today, P, window=None):
     e = e or {}
     if e.get(flag) is not True or e.get("category") not in cats or not str(e.get("quote") or "").strip():
         return False
@@ -75,12 +78,12 @@ def _event_on(e, flag, cats, today, P):
         day = date.fromisoformat(str(e.get("date"))[:10])
     except ValueError:
         return False
-    return 0 <= (today - day).days <= P["window"]
+    return 0 <= (today - day).days <= (P["window"] if window is None else window)
 
 
 def _group_of(groups):
     out = {}
-    for key in ("strength", "flow_buy", "bearish", "growth"):          # first group wins, as Settings allows one
+    for key in ("strength", "flow_buy", "bearish", "growth", "rating_up", "rating_down"):          # first group wins, as Settings allows one
         for name in (groups or {}).get(key) or []:
             out.setdefault(str(name).strip().lower(), key)
     return out
@@ -113,8 +116,19 @@ def ref_sentiment(row, view, expert, groups, today, P=RULES):
         pts -= 1
     g = _group_of(groups)
     mine = {g.get(str(s).strip().lower()) for s in (row.get("scans") or []) if isinstance(s, str)}
-    pts += 1 if "flow_buy" in mine else 0
-    pts -= 1 if "bearish" in mine else 0
+    lists = ("scans", "wrap_scans", "wrap_extra_scans") if P["wrap_lists"] else ("scans",)
+    anywhere = {g.get(str(s).strip().lower()) for k in lists for s in (row.get(k) or []) if isinstance(s, str)}
+    pts += 1 if "flow_buy" in anywhere else 0
+    pts -= 1 if "bearish" in anywhere else 0
+    # Credit rating (owner, 2026-12-27): +1 / -1, never on top of the same change already counted as news, and an
+    # upgrade scan is ignored while the news holds a downgrade from the scan's own 90 days.
+    cut = "debt default or credit-rating downgrade"
+    counted_cut = _event_on(risk, "material_negative", {cut}, today, P)
+    counted_up = _event_on(e.get("news_upside"), "material_positive", {"credit-rating upgrade or major debt reduction"}, today, P)
+    known_cut = any(_event_on(x, "material_negative", {cut}, today, P, P["rating_memory"])
+                    for x in (risk, e.get("rating_downgrade")))
+    pts -= 1 if "rating_down" in anywhere and not counted_cut else 0
+    pts += 1 if "rating_up" in anywhere and not known_cut and not counted_up else 0
     pts += 1 if "growth" in mine and (r is None or not P["growth_needs_blank_result"]) else 0
     label = "Positive" if pts >= P["cutoff"] else ("Negative" if pts <= -P["cutoff"] else "Neutral")
     return "export", label, pts
@@ -135,6 +149,9 @@ def ref_conviction(row, sentiment, groups, P=RULES):
             elif rs > P["proxy_one"][0] and dist <= P["proxy_one"][1]:
                 pts += 1
         count = None
+    rs, dist = row.get("rs_weekly"), row.get("week52_distance")
+    if all(isinstance(x, (int, float)) and not isinstance(x, bool) and x == x for x in (rs, dist)):
+        pts -= 1 if rs < P["weak"][0] and dist > P["weak"][1] else 0
     label = "High" if pts >= P["high_at"] else ("Low" if pts <= P["low_at"] else "Medium")
     return label, pts, count
 
@@ -168,9 +185,11 @@ NOW = datetime.now(timezone.utc)
 TODAY = NOW.date()
 FRESH, STALE = NOW.strftime("%Y-%m-%d %H:%M"), (NOW - timedelta(days=9)).strftime("%Y-%m-%d %H:%M")
 GROUPS = {"strength": ["Scan A", "Scan B", "Scan C", "Scan D", "Scan E", "Scan F", "Scan G", "Twice"],
-          "flow_buy": ["Flow X", "twice"], "bearish": ["Bear Y"], "growth": ["Grow Z", " grow w "]}
+          "flow_buy": ["Flow X", "twice"], "bearish": ["Bear Y"], "growth": ["Grow Z", " grow w "],
+          "rating_up": ["Rate Up"], "rating_down": ["Rate Down"]}
 SCANS = ["Scan A", "scan b", "SCAN C", "Scan D", "Scan E", "Scan F", "Scan G", "Flow X", "FLOW X", "Bear Y", "Grow Z",
          "Grow W", "Twice", "Other Q"]
+WRAP = ["Flow X", "bear y", "Grow Z", "Scan A", "Rate Up", "RATE UP", "Rate Down", "Other W"]
 
 
 def cases(n, seed):
@@ -178,7 +197,7 @@ def cases(n, seed):
     pick = rng.choice
 
     def event(kind):
-        day = (TODAY - timedelta(days=pick([0, 3, 14, 15, 40]))).isoformat()
+        day = (TODAY - timedelta(days=pick([0, 3, 14, 15, 40, 90, 91]))).isoformat()
         if kind == "up":
             return {"news_upside": {"material_positive": pick([True, True, False]),
                                     "category": pick(sorted(UPSIDES) + ["made up"]), "date": pick([day, day, "bad-date"]),
@@ -186,6 +205,9 @@ def cases(n, seed):
         if kind == "risk":
             return {"news_risk": {"material_negative": pick([True, True, False]), "category": pick(sorted(RISKS)),
                                   "date": day, "quote": pick(["q", "q", ""])}}
+        if kind == "cut":                                          # the downgrade the job remembers for the scan's 90 days
+            return {"rating_downgrade": {"material_negative": True, "category": "debt default or credit-rating downgrade",
+                                         "date": day, "quote": "q"}}
         return {}
 
     for _ in range(n):
@@ -195,6 +217,9 @@ def cases(n, seed):
         if rng.random() < 0.8:
             row["scans"] = rng.sample(SCANS, rng.randint(0, 9))
             row["scan_count"] = len(row["scans"])
+        for key in ("wrap_scans", "wrap_extra_scans"):
+            if rng.random() < 0.6:
+                row[key] = rng.sample(WRAP, rng.randint(0, 3))
         view = {"sentiment": pick(["Positive", "Negative", "Neutral", "Unknown"]), "as_of": pick([FRESH, FRESH, FRESH, STALE]),
                 "earnings_summary": pick(["Q2 PAT +30% YoY, EPS 12", "N/A"]),
                 "future_guidance": pick(["FY guidance raised to 20%", "N/A"]),
@@ -209,9 +234,10 @@ def cases(n, seed):
                 "results_vs_estimate": pick(["beat", "miss", "inline", None])}
         if rng.random() < 0.1:
             view = {}
-        expert = {**event(pick(["up", "risk", "none"])), **event(pick(["up", "risk", "none"]))}
-        prices = {"rs_weekly": pick([15.0, 10.0, 10.0001, 0.0, 0.0001, -3.0, None, float("nan"), True]),
-                  "week52_distance": pick([0.0, 5.0, 5.0001, 10.0, 10.0001, 30.0, None])}
+        expert = {**event(pick(["up", "risk", "none"])), **event(pick(["up", "risk", "none"])),
+                  **event(pick(["cut", "none", "none"]))}
+        prices = {"rs_weekly": pick([15.0, 10.0, 10.0001, 0.0, 0.0001, -3.0, -10.0, -10.0001, -30.0, None, float("nan"), True]),
+                  "week52_distance": pick([0.0, 5.0, 5.0001, 10.0, 10.0001, 25.0, 25.0001, 30.0, None])}
         groups = GROUPS if rng.random() < 0.85 else pick([{}, None, {"strength": []}, {"flow_buy": ["Flow X"]}])
         chart = {"stage": pick(["S1 Accumulation", "S2 Advancing", "S3 Distribution", "S4 Decline", "Unknown", None, "S2"]),
                  "ta_rules": pick(["Bullish Signal", "Maintain/Add", "Wait/Watch", "Momentum Fading", "Be Cautious", "Exit", None]),
@@ -250,6 +276,10 @@ def compare(n, seed, P=RULES, cover=None):
                 cover[k] = cover.get(k, 0) + 1
             for k, hit in (("guidance capped", any("capped" in x for x in d["drivers"])), ("news", bool(d["news"])),
                            ("growth scan", any(x.startswith("Growth scan") for x in d["drivers"])),
+                           ("rating up", any(x.startswith("Credit rating up scan") and x.endswith("(+1)") for x in d["drivers"])),
+                           ("rating down", any(x.startswith("Credit rating down scan") for x in d["drivers"])),
+                           ("rating up refused", any("not counted" in x for x in d["drivers"])),
+                           ("weak price", any(x.startswith("Weak price") for x in c["reasons"])),
                            ("ownership selling", any(x.startswith("Ownership selling") for x in d["drivers"]))):
                 cover[k] = cover.get(k, 0) + hit
     return bad, example
@@ -265,7 +295,8 @@ for rule in ("sentiment", "conviction", "conviction from a stored count", "exper
 needed = [f"sentiment {b} {lab}" for b in ("export", "ai") for lab in ("Positive", "Neutral", "Negative")] \
     + ["sentiment ai Unknown"] + [f"conviction {b} {g}" for b in ("scans", "price") for g in ("High", "Medium", "Low")] \
     + [f"expert {v}" for v in ("ACCUMULATE", "HOLD", "CAUTION", "PENDING")] \
-    + ["guidance capped", "news", "growth scan", "ownership selling"]
+    + ["guidance capped", "news", "growth scan", "ownership selling", "rating up", "rating down", "rating up refused",
+       "weak price"]
 thin = [k for k in needed if cover.get(k, 0) < 50]
 check(not thin, f"R2: the cases reach every branch at least 50 times ({thin or 'all reached'})")
 check("expert take moved by sentiment/conviction" not in bad, "R4: Expert Take's verdict never depends on Sentiment or Conviction")
@@ -282,6 +313,9 @@ PLANTED = {
     "the proxy's +2 within 6%": {"proxy_two": (10.0, 6.0)},
     "Low at 0": {"low_at": 0},
     "a 3.5% buy zone": {"band": 3.5},
+    "weak price at 30% under the high": {"weak": (-10.0, 30.0)},
+    "the Wrap lists ignored": {"wrap_lists": False},
+    "a news downgrade forgotten after 14 days": {"rating_memory": 14},
     "S4 + Bullish Signal is Caution": {"s4_turn": ("Maintain/Add",)},
 }
 missed = [name for name, change in PLANTED.items() if not compare(6_000, 7, {**RULES, **change})[0]]

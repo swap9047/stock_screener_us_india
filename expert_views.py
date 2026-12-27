@@ -426,6 +426,14 @@ NEWS_UPSIDE_CATEGORIES = (
 )
 
 
+# A credit-rating downgrade is remembered for as long as an export's rating-change scan runs (90 days), so a scan that
+# calls the same change an upgrade is not counted once the event has left the 14-day window (owner, 2026-12-27: the
+# export listed a stock as upgraded eight days after its agency cut it a notch). Kept under its own key, since a newer
+# risk of another kind replaces `news_risk`. It counts nothing by itself (fundamentals_eval._rating_signals).
+RATING_DOWNGRADE_CATEGORY = "debt default or credit-rating downgrade"
+RATING_MEMORY_DAYS = 90
+
+
 def _parse_day(value):
     try:
         return date.fromisoformat(str(value)[:10])
@@ -444,6 +452,14 @@ def news_risk_active(news_risk, today=None, window=EXPERT_NEWS_WINDOW_DAYS):
 def news_upside_active(news_upside, today=None, window=EXPERT_NEWS_WINDOW_DAYS):
     """news_risk_active's mirror for a material positive event (NEWS_UPSIDE_CATEGORIES)."""
     return _news_event_active(news_upside, "material_positive", NEWS_UPSIDE_CATEGORIES, today, window)
+
+
+def rating_downgrade_known(view, today=None):
+    """The newest credit-rating downgrade (or default) the news step reported in the last RATING_MEMORY_DAYS, from the
+    view's current risk or the one it remembers; None when there is none."""
+    found = [e for e in ((view or {}).get("news_risk"), (view or {}).get("rating_downgrade"))
+             if _news_event_active(e, "material_negative", (RATING_DOWNGRADE_CATEGORY,), today, RATING_MEMORY_DAYS)]
+    return max(found, key=lambda e: str(e["date"])[:10]) if found else None
 
 
 def _news_event_active(event, flag, categories, today=None, window=EXPERT_NEWS_WINDOW_DAYS):
@@ -1002,13 +1018,17 @@ def carry_news_risk(view, old_view, today=None):
     35 of 124 tickers on 2026-10-04), so without this a downgrade flickered off
     the first night the search missed the event, though it was still inside
     the 14-day window. A new active event replaces the old one; an expired one
-    is dropped. Returns `view`, updated in place."""
+    is dropped. A credit-rating downgrade is also remembered for 90 days under
+    "rating_downgrade" (rating_downgrade_known). Returns `view`, updated in place."""
     for key, flag, categories in _NEWS_EVENT_KINDS:
         if _news_event_active((view or {}).get(key), flag, categories, today):
             continue
         old = (old_view or {}).get(key)
         if _news_event_active(old, flag, categories, today):
             view[key] = {**old, "carried_from": old.get("carried_from") or old_view.get("as_of")}
+    cuts = [e for e in (rating_downgrade_known(view, today), rating_downgrade_known(old_view, today)) if e]
+    if cuts:
+        view["rating_downgrade"] = max(cuts, key=lambda e: str(e["date"])[:10])
     return view
 
 
