@@ -4,7 +4,7 @@ The three rules are written out a second time here, from the owner's rules as st
 from the code, and both versions judge the same seeded random cases: every result / management word (and Pending,
 blank, unknown), every AI signal with and without its quote, named firms and rating sites, news events inside and
 outside the 14-day window, every scan group (mixed case, overlapping groups, no groups), weekly RS and the 52-week
-distance on their boundaries, every Stage x TA Rules x Stage Mom, and closes on and just past the 3% buy zone.
+distance on their boundaries, every Stage x TA Rules x Stage Mom, and closes on and just past the 3% / 10% limits round the 10W EMA.
 
   R1  the code and the reference agree on every case: Sentiment's basis, label and points; Conviction's grade, points
       and Strength Scans; Expert Take's verdict -- and Conviction from a stored Strength Scans count (Claude chat's live
@@ -56,8 +56,8 @@ RISKS = BIG_SHOCKS | {"regulatory or legal action", "management or auditor exit"
 # The rule's numbers, in one place so R3 can move one at a time.
 RULES = {"cutoff": 2, "guidance": 2, "cap": 2, "window": 14, "outlook_needs_blank_mgmt": True,
          "growth_needs_blank_result": True, "shocks_only": True, "strength_one": 3, "strength_two": 6,
-         "proxy_one": (0.0, 10.0), "proxy_two": (10.0, 5.0), "high_at": 2, "low_at": -1, "band": 3.0,
-         "s4_turn": ("Maintain/Add", "Bullish Signal"),
+         "proxy_one": (0.0, 10.0), "proxy_two": (10.0, 5.0), "high_at": 2, "low_at": -1,
+         "rs_min": 10.0, "high": 15.0, "under": 3.0, "above": 10.0, "s1_waits": True, "s4_turn": (),
          "weak": (-10.0, 25.0), "wrap_lists": True, "rating_memory": 90, "optimistic": 0}
 
 
@@ -163,21 +163,18 @@ def ref_expert(row, P=RULES):
     s = stage[:2]
     c, e = row.get("last_close"), row.get("ema10")
     d = round((c / e - 1) * 100, 4) if isinstance(c, (int, float)) and isinstance(e, (int, float)) and e else None
-    # Since the TheWrap export (2026-12-19): up = Accelerating / Recovering, and a fading S2 buy zone stays on Hold.
-    if s == "S1" and mom in ("Accelerating", "Recovering"):
+    rs, off = row.get("rs_weekly"), row.get("week52_distance")
+    known = all(isinstance(x, (int, float)) and not isinstance(x, bool) and x == x for x in (rs, off))
+    # Owner, 2026-12-27. Written as the table reads, not in the code's order: what is a buy, what is a warning, else Hold.
+    turning_base = s == "S1" and mom in ("Accelerating", "Recovering")
+    strong = known and rs > P["rs_min"] and off <= P["high"] and d is not None and -P["under"] <= d <= P["above"]
+    if ta == "Bullish Signal" and s in ("S1", "S2"):
         return "ACCUMULATE"
-    if ta in ("Exit", "Be Cautious"):
-        return "CAUTION"
-    if s == "S2":
-        if ta == "Bullish Signal" or (ta == "Maintain/Add" and d is not None and abs(d) <= P["band"]
-                                      and mom not in ("Losing momentum", "Declining")):
-            return "ACCUMULATE"
-        return "HOLD"
-    if s == "S1":
-        return "ACCUMULATE" if ta == "Bullish Signal" else "HOLD"
-    if s == "S3":
-        return "HOLD"
-    return "HOLD" if ta in P["s4_turn"] else "CAUTION"
+    if s == "S2" and ta == "Maintain/Add" and strong:
+        return "ACCUMULATE"
+    if s == "S4" or (ta in ("Exit", "Be Cautious") and not (turning_base and P["s1_waits"])):
+        return "HOLD" if s == "S4" and ta in P["s4_turn"] else "CAUTION"
+    return "HOLD"
 
 
 # --- The cases -------------------------------------------------------------------------------------------------------
@@ -239,18 +236,28 @@ def cases(n, seed):
         prices = {"rs_weekly": pick([15.0, 10.0, 10.0001, 0.0, 0.0001, -3.0, -10.0, -10.0001, -30.0, None, float("nan"), True]),
                   "week52_distance": pick([0.0, 5.0, 5.0001, 10.0, 10.0001, 25.0, 25.0001, 30.0, None])}
         groups = GROUPS if rng.random() < 0.85 else pick([{}, None, {"strength": []}, {"flow_buy": ["Flow X"]}])
-        chart = {"stage": pick(["S1 Accumulation", "S2 Advancing", "S3 Distribution", "S4 Decline", "Unknown", None, "S2"]),
-                 "ta_rules": pick(["Bullish Signal", "Maintain/Add", "Wait/Watch", "Momentum Fading", "Be Cautious", "Exit", None]),
+        # Stage 2 on Maintain/Add is drawn often: the strong-stock test has four limits, and each needs cases on both sides.
+        chart = {"stage": pick(["S2 Advancing"] * 4 + ["S1 Accumulation", "S2 Advancing", "S3 Distribution", "S4 Decline", "Unknown", None, "S2"]),
+                 "ta_rules": pick(["Maintain/Add"] * 3 + ["Bullish Signal", "Maintain/Add", "Wait/Watch", "Momentum Fading", "Be Cautious", "Exit", None]),
                  "stage_mom": pick(["Accelerating", "Recovering", "Losing momentum", "Declining", "Strong ↑", None]),
-                 "ema10": pick([100.0, 100.0, 0, None]),
-                 "last_close": pick([103.0, 97.0, 103.0001, 96.9999, 100.0, 110.0, 80.0, None])}
-        yield row, view, expert, prices, groups, chart
+                 "ema10": pick([100.0] * 6 + [0, None]),
+                 "last_close": pick([103.0, 97.0, 110.0001, 96.9999, 100.0, 110.0, 80.0, 96.5, 111.0, None])}
+        # Expert Take's own strength numbers, so that a strong S2 stock is common enough to test every edge of the rule.
+        strength = {"rs_weekly": pick([30.0, 15.0, 10.0001, 10.0, 7.0, -5.0, None, float("nan"), True]),
+                    "week52_distance": pick([0.0, 5.0, 15.0, 15.0001, 18.0, 40.0, None])}
+        yield row, view, expert, prices, groups, chart, strength
+
+
+# How each branch of the Expert Take rule opens its reason: every one must be reached.
+EXPERT_BRANCHES = ("S1 base breakout", "S1 base turning", "S1 basing", "Exit signal in S2", "Trend cracking in S1",
+                   "S4 with TA turning up", "S4 decline", "S2 breakout", "S2 strong stock", "S2 extended", "S2, not strong",
+                   "S2, 3.0% under", "S2, 20.0% under", "S2, distance", "S2, no entry", "S3 topping")
 
 
 def compare(n, seed, P=RULES, cover=None):
     """How many cases the code and the reference (with rules P) disagree on, by rule, and one example of each."""
     bad, example = {}, {}
-    for row, view, expert, prices, groups, chart in cases(n, seed):
+    for row, view, expert, prices, groups, chart, strength in cases(n, seed):
         d = fe.sentiment_for_row(row, view, expert, TODAY, scan_groups=GROUPS)
         want = ref_sentiment(row, view, expert, GROUPS, TODAY, P)
         if (want[0], want[1]) != (d["basis"], d["label"]) or (want[0] == "export" and want[2] != d["points"]):
@@ -264,8 +271,9 @@ def compare(n, seed, P=RULES, cover=None):
         c2 = cv.conviction_for_row(crow, None, strength_count=c["strength_scans"])
         if (c2["label"], c2["points"]) != (c["label"], c["points"]):
             bad["conviction from a stored count"] = bad.get("conviction from a stored count", 0) + 1
+        chart = {**chart, **strength}
         erow = dict(chart, sentiment=d["label"], conviction=c["label"])
-        got = ev.decide_expert_verdict(erow, d["label"])[0]
+        got, why = ev.decide_expert_verdict(erow, d["label"])
         if got != ref_expert(erow, P):
             bad["expert take"] = bad.get("expert take", 0) + 1
             example.setdefault("expert take", (erow, ref_expert(erow, P), got))
@@ -274,6 +282,8 @@ def compare(n, seed, P=RULES, cover=None):
         if cover is not None:
             for k in (f"sentiment {d['basis']} {d['label']}", f"conviction {c['basis']} {c['label']}", f"expert {got}"):
                 cover[k] = cover.get(k, 0) + 1
+            for k in EXPERT_BRANCHES:
+                cover[k] = cover.get(k, 0) + why[0].startswith(k)
             for k, hit in (("guidance capped", any("capped" in x for x in d["drivers"])), ("news", bool(d["news"])),
                            ("growth scan", any(x.startswith("Growth scan") for x in d["drivers"])),
                            ("rating up", any(x.startswith("Credit rating up scan") and x.endswith("(+1)") for x in d["drivers"])),
@@ -295,7 +305,7 @@ for rule in ("sentiment", "conviction", "conviction from a stored count", "exper
 needed = [f"sentiment {b} {lab}" for b in ("export", "ai") for lab in ("Positive", "Neutral", "Negative")] \
     + ["sentiment ai Unknown"] + [f"conviction {b} {g}" for b in ("scans", "price") for g in ("High", "Medium", "Low")] \
     + [f"expert {v}" for v in ("ACCUMULATE", "HOLD", "CAUTION", "PENDING")] \
-    + ["guidance capped", "news", "growth scan", "ownership selling", "rating up", "rating down", "rating up refused",
+    + list(EXPERT_BRANCHES) + ["guidance capped", "news", "growth scan", "ownership selling", "rating up", "rating down", "rating up refused",
        "weak price"]
 thin = [k for k in needed if cover.get(k, 0) < 50]
 check(not thin, f"R2: the cases reach every branch at least 50 times ({thin or 'all reached'})")
@@ -312,12 +322,16 @@ PLANTED = {
     "5 strength scans for +2": {"strength_two": 5},
     "the proxy's +2 within 6%": {"proxy_two": (10.0, 6.0)},
     "Low at 0": {"low_at": 0},
-    "a 3.5% buy zone": {"band": 3.5},
+    "Accumulate up to 12% above the 10W": {"above": 12.0},
+    "Accumulate down to 4% under the 10W": {"under": 4.0},
+    "a strong stock at weekly RS 5": {"rs_min": 5.0},
+    "a strong stock within 20% of the high": {"high": 20.0},
+    "a turning S1 on Caution when TA says Exit": {"s1_waits": False},
     "weak price at 30% under the high": {"weak": (-10.0, 30.0)},
     "the Wrap lists ignored": {"wrap_lists": False},
     "a news downgrade forgotten after 14 days": {"rating_memory": 14},
     "Optimistic management at +1 again": {"optimistic": 1},
-    "S4 + Bullish Signal is Caution": {"s4_turn": ("Maintain/Add",)},
+    "S4 + Maintain/Add on Hold again": {"s4_turn": ("Maintain/Add",)},
 }
 missed = [name for name, change in PLANTED.items() if not compare(6_000, 7, {**RULES, **change})[0]]
 check(not missed, f"R3: each of {len(PLANTED)} bugs planted in the reference is caught ({missed or 'all caught'})")

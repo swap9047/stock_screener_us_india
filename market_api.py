@@ -82,7 +82,7 @@ METRIC_GROUPS = {
         ("trend", "Trend", "", "Strong Uptrend / Uptrend / Mixed / Downtrend / Strong Downtrend, from price vs the slow WEMA, its slope, fast vs slow WEMA and weekly RS."),
         ("tech_uptrend", "Tech Uptrend", "", "1 when the close is above an upward weekly VStop (up for 3+ weeks) and the slow WEMA, on reasonable volume."),
         ("ta_rules", "TA Rules", "", "The weekly EMA flowchart on the last completed week: Maintain/Add, Momentum Fading, Be Cautious, Exit, Bullish Signal or Wait/Watch."),
-        ("expert_take", "Expert Take", "", "Accumulate, Hold or Caution, decided in code from Stage Analysis and the TA Rules flowchart (S2 within 3% of the 10W EMA is the buy zone); Pending without a Stage."),
+        ("expert_take", "Expert Take", "", "Accumulate, Hold or Caution, decided in code from Stage Analysis and the TA Rules flowchart (in Stage 2 it takes a strong stock: weekly RS above 10, within 15% of the 52-week high, 3% under to 10% above the 10W EMA); Pending without a Stage."),
         ("conviction", "Conviction", "", "High, Medium or Low: how strongly Sentiment and the strength scans (or, without scans, weekly RS near the 52-week high) back the stock, less a point when the price is weak (weekly RS below -10 and more than 25% under the 52-week high). Shown beside Expert Take; never changes its verdict."),
         ("vstop_weekly", "VStop-W", "price", "Weekly volatility stop (ATR stop-and-reverse)."),
         ("vstop_weekly_direction", "VStop Dir", "", "Up or Down."),
@@ -199,7 +199,7 @@ METRIC_GROUPS = {
         ("tech_uptrend_why", "Tech Uptrend: why", "", "Each requirement of Tech Uptrend, passed or failed, with the numbers."),
         ("ta_rules_why", "TA Rules: why", "", "The path taken through the weekly EMA flowchart on the last completed week, with the numbers each step was decided on."),
         ("volume_trend_why", "Vol Trend: why", "", "The 10-day vs 100-day median volume ratio against the Exploding and Declining thresholds."),
-        ("expert_take_why", "Expert Take: why", "", "What decided the Expert Take verdict (Stage, TA Rules, the 10W EMA distance; Stage Mom in S1), the context it did not count (Sentiment, Conviction, CE, PEAD), and any news FYI (news never changes the verdict)."),
+        ("expert_take_why", "Expert Take: why", "", "What decided the Expert Take verdict (Stage, TA Rules, weekly RS, the 52-week high and the 10W EMA distance; Stage Mom in S1), the context it did not count (Sentiment, Conviction, CE, PEAD), and any news FYI (news never changes the verdict)."),
     ]),
 }
 # Catalog fields whose glossary entry (glossary.column_definitions, keyed by column label) is under
@@ -449,8 +449,8 @@ def _compute_once(tickers, settings, ticker_index):
 
 
 def columns_verdict(row):
-    """Expert Take as the dashboard decides it from the columns (Stage, TA Rules, the 10W EMA distance,
-    Stage Mom in S1), for a row with no nightly write-up -- a library ticker the screener doesn't track, or
+    """Expert Take as the dashboard decides it from the columns (Stage, TA Rules, weekly RS, the 52-week high,
+    the 10W EMA distance, Stage Mom in S1), for a row with no nightly write-up -- a library ticker the screener doesn't track, or
     a screener ticker recomputed live. Same function as the dashboard's (expert_views.expert_take_for_row),
     with no news FYI to attach. A row with no Stage Analysis (every
     library-only ticker: the weekly upload covers the watchlists only) is Pending."""

@@ -493,7 +493,8 @@ _ok = True
 for stage in ev.STAGES:
     for ta in ("Bullish Signal", "Maintain/Add", "Wait/Watch", "Momentum Fading", "Be Cautious", "Exit"):
         for d in (1.0, 8.0, -6.0):
-            base = {"stage": stage, "ta_rules": ta, "stage_mom": "Strong ↑", "last_close": 100 * (1 + d / 100), "ema10": 100}
+            base = {"stage": stage, "ta_rules": ta, "stage_mom": "Strong ↑", "last_close": 100 * (1 + d / 100), "ema10": 100,
+                    "rs_weekly": 20.0, "week52_distance": 5.0}
             plain = ev.decide_expert_verdict(base, "Positive")
             for grade in ("High", "Medium", "Low"):
                 v, rs = ev.decide_expert_verdict(dict(base, conviction=grade), "Positive")

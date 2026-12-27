@@ -8,7 +8,7 @@
   L4  a saved layout (with repeat columns, a column outside the list and a key no longer known) is laid out once:
       the agreed order, the outside column kept after it, the repeat and unknown keys gone
   L5  once applied, a column the owner moves stays where they put it (never laid out again)
-  L7  the Expert Take tooltip names the current momentum words and the S2 fading rule
+  L7  the Expert Take tooltip names the current momentum words, for S1 only
 
 Offline: a throwaway copy of the repo, synthetic prices, invented tickers.
 """
@@ -198,8 +198,8 @@ if run(at, "saved layout"):
 import stock_data as sd2  # noqa: E402
 defs = glossary.column_definitions(dict(sd2.DEFAULT_SETTINGS), glossary.ema_col_labels(dict(sd2.DEFAULT_SETTINGS)))
 et = defs["Expert Take"]
-check("Accelerating or Recovering" in et and "Losing momentum or Declining" in et and "Strong/Recovering" not in et,
-      "L7: the Expert Take tooltip names the current momentum words and the S2 fading rule")
+check("Accelerating or Recovering" in et and "Losing momentum or Declining" not in et and "Strong/Recovering" not in et,
+      "L7: the Expert Take tooltip names the current momentum words, for S1 only (S2 stopped counting them, 2026-12-27)")
 
 shutil.rmtree(APP, ignore_errors=True)
 print(f"FAILURES: {fails}")

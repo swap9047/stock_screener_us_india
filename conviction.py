@@ -1,7 +1,8 @@
 """Conviction (owner, 2026-11-29): High / Medium / Low beside Expert Take -- how strongly the business and the
 market's own screens back the stock. It never changes the Expert Take verdict (Stage + TA Rules), which stays the
-"when"; Conviction is the "how much": a stock Expert Take holds because it is extended above its 10W EMA, with
-Positive Sentiment and six strength scans, reads "Hold · High" -- a leader to add on a pullback.
+"when"; Conviction is the "how much": "Accumulate · High" is a strong Stage 2 stock the business backs too, and a stock
+Expert Take holds because it is more than 10% above its 10W EMA, with Positive Sentiment and six strength scans, reads
+"Hold · High" -- a leader to add once it cools.
 
 Points (owner's choices, 2026-11-29):
   Sentiment         Positive +1, Negative -1 (Sentiment already carries Curr Result + Curr Mgmt, analyst actions,

@@ -336,9 +336,8 @@ its place.
 It used to show **Signal**, a Trend × Sentiment label. The owner retired Signal on
 2026-10-04, along with its two alert rules. Expert Take then covered both of Signal's
 inputs, plus Tech Uptrend, TA Rules and the news step; since 2026-11-01 it is decided by
-Stage Analysis and the TA Rules flowchart alone (an S2 stock within 3% of its 10-week EMA
-is the buy zone; Stage Mom counts only for an S1 early turn), and news is an FYI that never
-changes it (see the glossary entry). The two also told different
+Stage Analysis and the TA Rules flowchart, plus, for a Stage 2 stock since 2026-12-27, its
+strength (section 6.2), and news is an FYI that never changes it (see the glossary entry). The two also told different
 stories: 15 tickers read Signal "News divergence" (yellow) while Expert Take said Caution
 (red), because TA said Exit.
 
@@ -379,8 +378,8 @@ retries it.
 ### Conviction (`conviction.py`, live)
 
 High / Medium / Low beside Expert Take; it never changes the verdict. Expert Take says *when* (the chart),
-Conviction says *how much*: "Hold · High" is a leader Expert Take holds because it is stretched above its
-10-week average, worth adding on a pullback.
+Conviction says *how much*: "Accumulate · High" is a strong Stage 2 stock the business backs too, and "Hold ·
+High" is a leader Expert Take holds because it is more than 10% above its 10-week average, worth adding once it cools.
 
 - Sentiment Positive +1, Negative -1.
 - For a stock the Stage export scanned: the scans you put in the **Strength / breakout** group, 3-5 +1, 6 or
@@ -523,16 +522,25 @@ earlier view is more than 4 days old it is replaced by an honest Unknown.
 
 **The verdict is decided in code**, from the other columns, and recomputed live
 (`expert_views.decide_expert_verdict`, used by the table, its filter and the alerts), so
-it never disagrees with them. The owner made this change on 2026-10-04: the model's own
-verdict matched this rule for about 80% of tickers, and most of the rest re-weighed the
-same columns.
+it never disagrees with them. The owner made this change on 2026-10-04; Stage Analysis and
+TA Rules decide since 2026-11-01, and the Stage 2 strength test is from 2026-12-27.
+First match wins:
 
-| Verdict | Rule |
+| When | Verdict |
 |---|---|
-| **Accumulate** | (Trend Up/Strong Up **or** Tech Uptrend Yes: one is enough) **and** TA Rules Maintain/Add or Bullish Signal **and** Sentiment not Bearish |
-| **Accumulate** (breakout) | TA Rules **Bullish Signal** **and** Trend not down **and** Sentiment not Bearish. The breakout fires off converging EMAs, where Trend is usually Mixed. |
-| **Caution** | **2+ points**: TA Exit **2** (the flowchart's own exit), TA Be Cautious 1, Downtrend/Strong Downtrend 1, Sentiment Bearish 1 |
-| **Hold** | everything else. **Pending** only without a Trend (too little history). |
+| No Stage | **Pending** |
+| Stage 1, TA Rules **Bullish Signal** (base breakout) | **Accumulate** |
+| Stage 1, Stage Mom Accelerating or Recovering | **Hold**, whatever TA says: wait for Stage 2 or a breakout |
+| TA Rules **Exit** or **Be Cautious** | **Caution** |
+| Stage 4 | **Caution**, even with TA turning up |
+| Stage 2, TA Rules **Bullish Signal** (breakout) | **Accumulate** |
+| Stage 2, **Maintain/Add**, and strong: weekly RS above 10, within 15% of the 52-week high, 3% under to 10% above the 10-week EMA | **Accumulate** |
+| Anything else in Stage 1, 2 or 3 | **Hold** (the hover names what is missing) |
+
+Why: over six years of weekly prices for the watchlist stocks, the earlier Accumulate (Stage 1
+turning up, or Stage 2 within 3% of the 10-week EMA) beat the typical stock over the next 13
+weeks 50% of the time, no better than a coin flip; a strong Stage 2 stock did 58%, and a Stage 4
+stock with TA turning up 41%. The test used today's list, which leans to past winners.
 
 Overbought RSI is **not** a Caution point. In a trend it is strength; "add on a pullback"
 goes in the trade plan.
@@ -549,9 +557,9 @@ Sentiment decides those. It may report **one** negative event in a named categor
 - a plant or operations disruption;
 - a debt default or rating downgrade.
 
-The event needs a date and the news's own words. It **lowers the verdict one step** until
-it is more than 14 days old. News **never raises** the verdict: bad news can hit before
-the chart reacts, while good news gets confirmed by the chart.
+The event needs a date and the news's own words. It is shown as an FYI (marked ⚑) until it is
+more than 14 days old and **never changes the verdict** (from 2026-10-04 to 2026-11-01 it
+lowered it one step).
 
 **What the AI writes** for the final verdict: a headline, a technical and volume note, a
 catalyst note (this quarter's facts from Sentiment, plus the news), and a trade plan with

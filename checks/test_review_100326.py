@@ -92,7 +92,7 @@ check(filters.CATEGORICAL_METRICS["trend"] == ["Strong Uptrend", "Uptrend", "Mix
 # Since 2026-10-31 it is Stage-led and Trend is not an input at all, so a Mixed trend
 # changes nothing (it used to block Accumulate without Tech Uptrend).
 _s2 = {"stage": "S2 Advancing", "stage_mom": "Strong ↑", "ta_rules": "Maintain/Add", "tech_uptrend": 0,
-       "last_close": 101.0, "ema10": 100.0}
+       "last_close": 101.0, "ema10": 100.0, "rs_weekly": 20.0, "week52_distance": 5.0}
 check(ev.decide_expert_verdict({**_s2, "trend": "Mixed"}, "Positive")[0]
       == ev.decide_expert_verdict({**_s2, "trend": "Uptrend"}, "Positive")[0] == "ACCUMULATE",
       "L1: Trend (Mixed or not) no longer decides Expert Take")
