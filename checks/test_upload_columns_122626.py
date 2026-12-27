@@ -13,6 +13,9 @@ ticks disagree" warning on every such row. The tick columns' headers are the rea
       stock are not; a file with no rows says nothing about emptiness
   C3  Wrap Bullish / Bearish / Net are gone from the rows, the table, the filters, the glossary, the agreed layout and
       what is published; their headers are still known, so an empty one is never taken for a scan
+  C5  a stock the file lists under both Indian exchanges, held under one: its own row is imported, and the box says the
+      other was skipped instead of calling it a stock on none of the watchlists; the file carrying only the other
+      listing is a warning, as the held one is then not updated; a US symbol is never paired with an Indian one
   C4  the upload box itself (rendered, a real file through the uploader): the warning shows, the import stores the
       right names, and a saved layout that still lists Wrap Net renders without it
 
@@ -244,6 +247,42 @@ if run(at, "render"):
             stored = json.load(open("stage_analysis.json"))
             check(stored["meta"]["wrap_scan_names"] == SCANS[:3] and stored["tickers"]["ACME"]["wrap_scans"] == [COMMA_A, PLAIN],
                   f"C4: the import stores the real names ({stored['meta'].get('wrap_scan_names')})")
+
+# --- C5 both Indian listings in one file (owner, 2026-12-27) ----------------------------------------------------
+def pair(records, universe):
+    return sa.match_to_universe(records, universe)[:2] + sa.listing_notices(records, universe)
+
+
+def listed(symbol, exchange, rank):
+    return {**scanned(symbol, exchange, [PLAIN]), "wrap_rs_rank": rank}
+
+
+both = sa.parse_stage_csv(wx.export_csv(full([listed("DUO", "BSE", "91"), listed("DUO", "NSE", "12"),
+                                              listed("NOBODY", "NSE", "5")]), header=HEADER))[0]
+m, un, skipped, warned = pair(both, ["DUO.BO", "ACME"])
+check(list(m) == ["DUO.BO"] and m["DUO.BO"]["wrap_rs_rank"] == 91, f"C5: the held listing takes its own row ({m.get('DUO.BO', {}).get('wrap_rs_rank')})")
+check(un == ["NOBODY"], f"C5: the other listing is not called a stock no watchlist holds ({un})")
+check("DUO (NSE)" in skipped and "DUO.BO" in skipped and "NOBODY" not in skipped and warned == "",
+      f"C5: ...the box says it was skipped and why ({skipped!r}, {warned!r})")
+m, un, skipped, warned = pair(both, ["DUO.BO", "DUO.NS"])
+check(set(m) == {"DUO.BO", "DUO.NS"} and (skipped, warned) == ("", ""), "C5: both listings held: both imported, nothing to say")
+only = {k: v for k, v in both.items() if k != ("DUO", "BSE")}
+m, un, skipped, warned = pair(only, ["DUO.BO", "ACME"])
+check(m == {} and un == ["NOBODY"] and skipped == "" and "DUO.BO" in warned and "NSE" in warned,
+      f"C5: only the other listing in the file: a warning that the held one is not updated ({warned!r})")
+us = {("DUO", "OTHER"): {}}
+check(pair(us, ["DUO.NS"])[1:] == (["DUO"], "", ""), "C5: a US symbol is not another listing of an Indian stock")
+
+json.dump({"wl1": ["ACME", "ZED", "QUX", "DUO.BO"]}, open("watchlist.json", "w"))
+at = render()
+if run(at, "render with a BSE holding"):
+    up = next(u for u in at.file_uploader if (u.key or "").startswith("stage_upload_"))
+    up.set_value(("export.csv", wx.export_csv(full([listed("DUO", "BSE", "91"), listed("DUO", "NSE", "12")]),
+                                              header=HEADER).encode(), "text/csv"))
+    if run(at, "preview with both listings"):
+        said = [c.value for c in at.sidebar.caption]
+        check(any("DUO (NSE)" in c and "skipped" in c for c in said) and not any("none of your watchlists" in c for c in said),
+              "C5: the upload box says it was skipped, and nothing about none of your watchlists")
 
 shutil.rmtree(APP, ignore_errors=True)
 print(f"FAILURES: {fails}")
