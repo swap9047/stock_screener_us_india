@@ -174,6 +174,8 @@ def screener_records(snapshot, expert_views, fundamentals, settings=None, stage=
                     fundamental["sentiment_basis"] = detail.get("basis")
                     if detail.get("trend"):
                         fundamental["sentiment_trend"] = list(detail["trend"])
+                    if detail.get("not_counted"):
+                        fundamental["sentiment_not_counted"] = list(detail["not_counted"])
                     # The reasoning is the AI rule's own case; when it argues for another label, say so beside it
                     # (reasoning_note), so Claude chat reads the two as different rules, not a contradiction.
                     note = reasoning_note(detail)

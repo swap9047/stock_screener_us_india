@@ -1149,6 +1149,8 @@ def build_ai_review_payload(
                 out.append(f"- Decided by: {'; '.join(_sd['drivers'])}")
             if _sd["trend"]:
                 out.append(f"- Vs last quarter (not counted): {'; '.join(_sd['trend'])}")
+            if _sd.get("not_counted"):
+                out.append(f"- Found but not counted: {'; '.join(_sd['not_counted'])}")
             for lbl, fld in (("Earnings", "earnings_summary"), ("Guidance", "future_guidance"),
                              ("Management outlook", "outlook_quote"),
                              ("Analyst Coverage", "analyst_coverage"), ("Reasoning", "reasoning")):
@@ -5588,6 +5590,8 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
                 decided_line += f"Vs last quarter (shown, not counted): {'; '.join(detail['trend'])}\n\n"
             for _n in detail.get("news") or []:
                 decided_line += f"{_n['text']} ({_n['points']:+d}): {_n.get('quote') or ''}\n\n"
+            if detail.get("not_counted"):
+                decided_line += f"Found but not counted: {'; '.join(detail['not_counted'])}\n\n"
             if not from_export and v.get("model_sentiment") and v.get("model_sentiment") != v.get("sentiment"):
                 decided_line += (f"(The model alone said {v['model_sentiment']}; the evidence rule decides.)\n\n")
             # The reported quarter's facts. Sales is context only; a profit change

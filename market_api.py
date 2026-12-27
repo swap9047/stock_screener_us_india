@@ -209,7 +209,7 @@ GLOSSARY_LABELS = {"last_close": "Last"}
 # The screener's AI write-ups, from expert_views.json and fundamentals.json. Published for the
 # screener's own tickers only (the library-only ones have no write-up).
 AI_EXPERT_FIELDS = ("headline", "technical_summary", "catalyst_summary", "actionable_take", "verdict", "as_of")
-AI_SENTIMENT_FIELDS = ("sentiment", "sentiment_drivers", "sentiment_basis", "sentiment_trend", "reasoning_note", "ai_rule_sentiment", "reasoning", "earnings_summary", "future_guidance",
+AI_SENTIMENT_FIELDS = ("sentiment", "sentiment_drivers", "sentiment_basis", "sentiment_trend", "sentiment_not_counted", "reasoning_note", "ai_rule_sentiment", "reasoning", "earnings_summary", "future_guidance",
                        "outlook_tone", "outlook_quote", "guidance_change", "analyst_action", "analyst_firm",
                        "profit_yoy_pct", "revenue_yoy_pct", "results_vs_estimate", "earnings_report_date", "as_of")
 AI_GROUP = "ai_views"
@@ -243,7 +243,9 @@ def catalog(settings=None):
                                "Sentiment's label is sentiment, decided as sentiment_basis and sentiment_drivers say; "
                                "its reasoning is the AI rule's own case, and when that rule reached another label "
                                "(ai_rule_sentiment) reasoning_note says so -- report the label, not the reasoning's "
-                               "verdict. Screener tickers only.", "ord": len(out)})
+                               "verdict. sentiment_not_counted lists news and broker changes left out of the label and "
+                               "why (first announced earlier, or not confirmed): the write-ups were written before that "
+                               "was checked and may still tell them as new. Screener tickers only.", "ord": len(out)})
     return out
 
 
@@ -303,6 +305,7 @@ def ai_views(expert_view, fundamental, live_verdict=None):
     """{"expert": {...}, "sentiment": {...}} from the two write-up files, only the listed fields,
     or {} when the ticker has neither. `live_verdict` is the row's expert_take (expert_write_up)."""
     from expert_views import _is_valid_view
+    from fundamentals_eval import counted_analyst
     out = {}
     if isinstance(expert_view, dict) and expert_view:
         if _is_valid_view(expert_view):
@@ -316,7 +319,10 @@ def ai_views(expert_view, fundamental, live_verdict=None):
             # older write-up back (market_lookup.lookup refills only an empty ai block).
             out["expert"] = {f: expert_view.get(f) for f in ("headline", "as_of") if expert_view.get(f)}
     if isinstance(fundamental, dict) and fundamental:
-        out["sentiment"] = {f: fundamental.get(f) for f in AI_SENTIMENT_FIELDS if fundamental.get(f) not in (None, "")}
+        # A broker change nobody confirmed (news_confirm) is not published as one.
+        unsure = () if counted_analyst(fundamental)[0] else ("analyst_action", "analyst_firm")
+        out["sentiment"] = {f: fundamental.get(f) for f in AI_SENTIMENT_FIELDS
+                            if fundamental.get(f) not in (None, "") and f not in unsure}
     return {k: v for k, v in out.items() if v}
 
 

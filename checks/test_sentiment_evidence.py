@@ -66,8 +66,8 @@ G = dict(profit_yoy_pct=22.0, revenue_yoy_pct=18.0, results_vs_estimate="beat") 
 D = dict(profit_yoy_pct=-30.0, revenue_yoy_pct=-12.0, results_vs_estimate="miss")   # a weak quarter
 UP = dict(outlook_tone="improving", outlook_quote=QUOTE)
 DOWN = dict(outlook_tone="cautious", outlook_quote=QUOTE)
-DOWNGRADE = dict(analyst_action="downgrade", analyst_firm="Kotak")
-UPGRADE = dict(analyst_action="upgrade", analyst_firm="Kotak")
+DOWNGRADE = dict(analyst_action="downgrade", analyst_firm="Kotak", analyst_check="confirmed")
+UPGRADE = dict(analyst_action="upgrade", analyst_firm="Kotak", analyst_check="confirmed")
 ABOVE = dict(guidance_vs_consensus="above", guidance_consensus_quote=CQUOTE)
 BELOW = dict(guidance_vs_consensus="below", guidance_consensus_quote=CQUOTE)
 CASES = [
@@ -96,7 +96,7 @@ CASES = [
      facts(guidance_change="lowered", **UP, **UPGRADE, **ABOVE, **G), "Negative"),
     ("guidance raised outranks everything else together",
      facts(guidance_change="raised", **DOWN, **DOWNGRADE, **BELOW, **D), "Positive"),
-    ("named-firm upgrade alone", facts(analyst_action="upgrade", analyst_firm="Kotak"), "Positive"),
+    ("named-firm upgrade alone", facts(analyst_action="upgrade", analyst_firm="Kotak", analyst_check="confirmed"), "Positive"),
     ("named-firm downgrade alone", facts(**DOWNGRADE), "Negative"),
     ("guidance raised alone", facts(guidance_change="raised"), "Positive"),
     ("guidance lowered alone", facts(guidance_change="lowered"), "Negative"),
@@ -122,21 +122,21 @@ CASES = [
     ("a beat alone still does not decide", facts(results_vs_estimate="beat"), "Neutral"),
     ("strong growth + beat, management cautious -> Negative (outlook outweighs both)", facts(**G, **DOWN), "Negative"),
     ("weak quarter + miss, management improving -> Positive", facts(**D, **UP), "Positive"),
-    ("strong quarter + upgrade", facts(**G, analyst_action="upgrade", analyst_firm="Kotak"), "Positive"),
+    ("strong quarter + upgrade", facts(**G, analyst_action="upgrade", analyst_firm="Kotak", analyst_check="confirmed"), "Positive"),
     ("guidance above consensus + a downgrade cancel", facts(**ABOVE, **DOWNGRADE), "Neutral"),
     ("...a strong quarter breaks that tie upward", facts(**ABOVE, **DOWNGRADE, **G), "Positive"),
     ("...a weak quarter breaks it downward", facts(**ABOVE, **DOWNGRADE, **D), "Negative"),
     ("guidance raised outranks a downgrade", facts(guidance_change="raised", **DOWNGRADE), "Positive"),
     ("guidance lowered outranks improving outlook + upgrade + a strong quarter",
-     facts(guidance_change="lowered", analyst_action="upgrade", analyst_firm="Kotak", **UP, **G), "Negative"),
+     facts(guidance_change="lowered", analyst_action="upgrade", analyst_firm="Kotak", analyst_check="confirmed", **UP, **G), "Negative"),
     ("guidance raised outranks a cautious tone", facts(guidance_change="raised", **DOWN), "Positive"),
     ("outlook tone without management's words does not count", facts(**G, outlook_tone="improving"), "Neutral"),
-    ("upgrade with no named firm does not count", facts(analyst_action="upgrade", analyst_firm=None), "Neutral"),
-    ("an algorithmic-site upgrade does not count", facts(analyst_action="upgrade", analyst_firm="MarketsMojo"), "Neutral"),
+    ("upgrade with no named firm does not count", facts(analyst_action="upgrade", analyst_firm=None, analyst_check="confirmed"), "Neutral"),
+    ("an algorithmic-site upgrade does not count", facts(analyst_action="upgrade", analyst_firm="MarketsMojo", analyst_check="confirmed"), "Neutral"),
     # Found in the 2026-10-03 A/B: Zacks' quant rank arrived as "Zacks Research",
     # past a blocklist entry that only matched "zacks rank".
     ("a Zacks Research upgrade (its quant rank) does not count",
-     facts(analyst_action="upgrade", analyst_firm="Zacks Research"), "Neutral"),
+     facts(analyst_action="upgrade", analyst_firm="Zacks Research", analyst_check="confirmed"), "Neutral"),
     ("guidance maintained is a fact, not a direction", facts(guidance_change="maintained"), "Neutral"),
     ("a steady outlook is a fact, not a direction", facts(outlook_tone="steady", outlook_quote=QUOTE), "Neutral"),
     ("profit exactly +15% does not count (more than 15%)", facts(**ABOVE, **DOWNGRADE, profit_yoy_pct=15.0), "Neutral"),
@@ -162,7 +162,7 @@ except Exception as e:
 check(verdict(facts(sentiment="Unknown")) == "Unknown", "no facts at all and the model said Unknown -> Unknown")
 check(verdict(facts(sentiment="Positive")) == "Neutral", "no facts but the model said Positive -> Neutral")
 try:
-    _, drivers = fe.score_sentiment(facts(**G, profit_metric="PAT", **UP, analyst_action="upgrade", analyst_firm="Kotak"))
+    _, drivers = fe.score_sentiment(facts(**G, profit_metric="PAT", **UP, analyst_action="upgrade", analyst_firm="Kotak", analyst_check="confirmed"))
     check(drivers == ["Outlook improving", "Upgrade by Kotak", "Beat consensus estimates", "PAT +22% YoY"],
           f"the drivers list the forward signals first, then the quarter: {drivers}")
 except AttributeError as e:
@@ -236,9 +236,9 @@ check(fe._validate_sentiment(only_cons) == ("Positive", ""), "a Positive resting
 # --- the tag next to the label ----------------------------------------------------------
 _tag = fe.evidence_tag({"revenue_yoy_pct": 18.0, "profit_yoy_pct": 22.4, "outlook_tone": "improving", "outlook_quote": QUOTE})
 check(_tag == "Outlook ↑ · Profit +22%", f"forward signals first, then the quarter; no sales ({_tag!r})")
-_tag = fe.evidence_tag({"outlook_tone": "improving", "outlook_quote": QUOTE, "analyst_action": "upgrade", "analyst_firm": "Kotak"})
+_tag = fe.evidence_tag({"outlook_tone": "improving", "outlook_quote": QUOTE, "analyst_action": "upgrade", "analyst_firm": "Kotak", "analyst_check": "confirmed"})
 check(_tag == "Upgrade · Outlook ↑", f"an upgrade and the outlook both show ({_tag!r})")
-check(fe.evidence_tag({"analyst_action": "upgrade", "analyst_firm": "Kotak"}) == "Upgrade", "an upgrade shows")
+check(fe.evidence_tag({"analyst_action": "upgrade", "analyst_firm": "Kotak", "analyst_check": "confirmed"}) == "Upgrade", "an upgrade shows")
 check(fe.evidence_tag({"results_vs_estimate": "miss", "profit_yoy_pct": -30.0}) == "Missed est. · Profit -30%",
       "the quarter's facts show even when they don't decide")
 check(fe.evidence_tag({"guidance_change": "raised", "outlook_tone": "cautious", "outlook_quote": "q"}) == "Guidance ↑",

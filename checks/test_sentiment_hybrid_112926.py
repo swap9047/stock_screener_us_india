@@ -90,11 +90,11 @@ CASES = [
     ("Average", "Neutral", {"guidance_change": "raised"}, "Neutral", 0),
     ("Strong", None, {"guidance_change": "lowered"}, "Neutral", -1),
     ("Average", None, {"guidance_change": "raised"}, "Positive", 2),
-    ("Excellent", "Neutral", {"analyst_firm": "Acme Securities", "analyst_action": "downgrade"}, "Neutral", 1),
-    ("Strong", "Neutral", {"analyst_firm": "Acme Securities", "analyst_action": "upgrade"}, "Positive", 2),
+    ("Excellent", "Neutral", {"analyst_firm": "Acme Securities", "analyst_action": "downgrade", "analyst_check": "confirmed"}, "Neutral", 1),
+    ("Strong", "Neutral", {"analyst_firm": "Acme Securities", "analyst_action": "upgrade", "analyst_check": "confirmed"}, "Positive", 2),
     # An algorithmic rating site is not an analyst (NON_ANALYST_SOURCES), nor is an unnamed one.
-    ("Strong", "Neutral", {"analyst_firm": "Zacks Research", "analyst_action": "upgrade"}, "Neutral", 1),
-    ("Strong", "Neutral", {"analyst_firm": "N/A", "analyst_action": "upgrade"}, "Neutral", 1),
+    ("Strong", "Neutral", {"analyst_firm": "Zacks Research", "analyst_action": "upgrade", "analyst_check": "confirmed"}, "Neutral", 1),
+    ("Strong", "Neutral", {"analyst_firm": "N/A", "analyst_action": "upgrade", "analyst_check": "confirmed"}, "Neutral", 1),
     # The outlook is management's tone, which Curr Mgmt already is: it counts only when Curr Mgmt has no word
     # ("Neutral" is a word), and then only with management's quote (as in score_sentiment).
     ("Strong", "Optimistic", CAUTIOUS, "Neutral", 1),
@@ -126,7 +126,7 @@ CASES = [
     # words = +1.
     ("Excellent", "Optimistic", {**CAUTIOUS, "guidance_change": "lowered", "guidance_vs_consensus": "below",
                                  "guidance_consensus_quote": "q", "analyst_firm": "Acme Securities",
-                                 "analyst_action": "downgrade", "results_vs_estimate": "miss"}, "Neutral", 1),
+                                 "analyst_action": "downgrade", "analyst_check": "confirmed", "results_vs_estimate": "miss"}, "Neutral", 1),
     # Pending, an unknown word or a blank adds nothing; the other side still decides.
     ("Pending", "Bullish", {}, "Positive", 2),
     ("Euphoric", "Optimistic", {}, "Neutral", 0),
@@ -151,7 +151,7 @@ d = fe.sentiment_for_row(row(None, "Optimistic"), view(results_vs_estimate="beat
 check(d["drivers"] == ["Management Optimistic (+0)", "Beat consensus estimates (+1)"],
       f"H1: with Curr Result missing the beat fills that side; Curr Mgmt covers the guidance ({d['drivers']})")
 d = fe.sentiment_for_row(row("Strong", None), view(guidance_change="raised", analyst_firm="Acme Securities",
-                                                    analyst_action="downgrade", **CAUTIOUS))
+                                                    analyst_action="downgrade", analyst_check="confirmed", **CAUTIOUS))
 check(d["drivers"] == ["Results Strong (+1)", "Guidance raised (+2)", "Outlook cautious (-1)",
                        "Downgrade by Acme Securities (-1)"] and d["label"] == "Neutral",
       f"H1: with Curr Mgmt missing, the guidance and the outlook fill that side; the downgrade always counts ({d['drivers']})")
@@ -192,9 +192,9 @@ import expert_views as ev  # noqa: E402
 from datetime import date as _date  # noqa: E402
 
 TODAY = _date(2026, 11, 29)
-UP = {"material_positive": True, "category": "very large order or contract win", "date": "2026-11-25",
+UP = {"material_positive": True, "category": "very large order or contract win", "date": "2026-11-25", "check": "confirmed",
       "quote": "Acme wins an order worth a year's revenue (Exchange filing, 2026-11-25)"}
-RISK = {"material_negative": True, "category": "accident, fire or safety incident", "date": "2026-11-28",
+RISK = {"material_negative": True, "category": "accident, fire or safety incident", "date": "2026-11-28", "check": "confirmed",
         "quote": "Fire halts Acme's main plant (Exchange filing, 2026-11-28)"}
 d = fe.sentiment_for_row(row("Strong", "Optimistic"), view(), {"news_upside": UP}, TODAY)
 check(d["label"] == "Positive" and d["points"] == 2

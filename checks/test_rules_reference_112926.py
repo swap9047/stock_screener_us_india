@@ -97,7 +97,7 @@ def ref_sentiment(row, view, expert, groups, today, P=RULES):
     v = view or {}
     pts = (r or 0) + (m or 0)
     if flag not in ("STALE", "STALE_QUARTER", "NO_DATA"):
-        if _named(v.get("analyst_firm")):
+        if _named(v.get("analyst_firm")) and v.get("analyst_check") == "confirmed":
             pts += {"upgrade": 1, "downgrade": -1}.get(_low(v.get("analyst_action")), 0)
         if m is None or not P["outlook_needs_blank_mgmt"]:
             g = {"raised": P["guidance"], "lowered": -P["guidance"]}.get(_low(v.get("guidance_change")), 0)
@@ -109,10 +109,12 @@ def ref_sentiment(row, view, expert, groups, today, P=RULES):
         if r is None:
             pts += {"beat": 1, "miss": -1}.get(_low(v.get("results_vs_estimate")), 0)
     e = expert or {}
-    if _event_on(e.get("news_upside"), "material_positive", UPSIDES, today, P):
+    # Owner, 2026-12-27: a news event or a broker change counts only once a second question has confirmed it.
+    sure = lambda x: x["check"] == "confirmed"  # noqa: E731
+    if _event_on(e.get("news_upside"), "material_positive", UPSIDES, today, P) and sure(e["news_upside"]):
         pts += 1
     risk = e.get("news_risk")
-    if _event_on(risk, "material_negative", RISKS, today, P) and (risk["category"] in BIG_SHOCKS or not P["shocks_only"]):
+    if _event_on(risk, "material_negative", RISKS, today, P) and (risk["category"] in BIG_SHOCKS or not P["shocks_only"]) and sure(risk):
         pts -= 1
     g = _group_of(groups)
     mine = {g.get(str(s).strip().lower()) for s in (row.get("scans") or []) if isinstance(s, str)}
@@ -123,9 +125,10 @@ def ref_sentiment(row, view, expert, groups, today, P=RULES):
     # Credit rating (owner, 2026-12-27): +1 / -1, never on top of the same change already counted as news, and an
     # upgrade scan is ignored while the news holds a downgrade from the scan's own 90 days.
     cut = "debt default or credit-rating downgrade"
-    counted_cut = _event_on(risk, "material_negative", {cut}, today, P)
-    counted_up = _event_on(e.get("news_upside"), "material_positive", {"credit-rating upgrade or major debt reduction"}, today, P)
-    known_cut = any(_event_on(x, "material_negative", {cut}, today, P, P["rating_memory"])
+    counted_cut = _event_on(risk, "material_negative", {cut}, today, P) and sure(risk)
+    counted_up = (_event_on(e.get("news_upside"), "material_positive", {"credit-rating upgrade or major debt reduction"}, today, P)
+                  and sure(e["news_upside"]))
+    known_cut = any(_event_on(x, "material_negative", {cut}, today, P, P["rating_memory"]) and x.get("check") != "wrong"
                     for x in (risk, e.get("rating_downgrade")))
     pts -= 1 if "rating_down" in anywhere and not counted_cut else 0
     pts += 1 if "rating_up" in anywhere and not known_cut and not counted_up else 0
@@ -189,6 +192,9 @@ SCANS = ["Scan A", "scan b", "SCAN C", "Scan D", "Scan E", "Scan F", "Scan G", "
 WRAP = ["Flow X", "bear y", "Grow Z", "Scan A", "Rate Up", "RATE UP", "Rate Down", "Other W"]
 
 
+CHECKS = ["confirmed", "confirmed", "wrong", "unclear", None]
+
+
 def cases(n, seed):
     rng = random.Random(seed)
     pick = rng.choice
@@ -198,10 +204,10 @@ def cases(n, seed):
         if kind == "up":
             return {"news_upside": {"material_positive": pick([True, True, False]),
                                     "category": pick(sorted(UPSIDES) + ["made up"]), "date": pick([day, day, "bad-date"]),
-                                    "quote": pick(["q", "", None])}}
+                                    "quote": pick(["q", "", None]), "check": pick(CHECKS)}}
         if kind == "risk":
             return {"news_risk": {"material_negative": pick([True, True, False]), "category": pick(sorted(RISKS)),
-                                  "date": day, "quote": pick(["q", "q", ""])}}
+                                  "date": day, "quote": pick(["q", "q", ""]), "check": pick(CHECKS)}}
         if kind == "cut":                                          # the downgrade the job remembers for the scan's 90 days
             return {"rating_downgrade": {"material_negative": True, "category": "debt default or credit-rating downgrade",
                                          "date": day, "quote": "q"}}
@@ -227,7 +233,7 @@ def cases(n, seed):
                 "guidance_consensus_quote": pick(["q", None, ""]),
                 "outlook_tone": pick(["improving", "cautious", "steady", None]), "outlook_quote": pick(["q", None]),
                 "analyst_action": pick(["upgrade", "downgrade", "reiterate", None]),
-                "analyst_firm": pick(["Acme Securities", "Zacks Rank", "N/A", None, "TipRanks"]),
+                "analyst_firm": pick(["Acme Securities", "Zacks Rank", "N/A", None, "TipRanks"]), "analyst_check": pick(CHECKS),
                 "results_vs_estimate": pick(["beat", "miss", "inline", None])}
         if rng.random() < 0.1:
             view = {}

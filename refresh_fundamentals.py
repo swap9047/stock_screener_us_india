@@ -12,6 +12,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 import llm_util
+import news_confirm
 from json_store import DataFileError
 from stock_data import load_data_snapshot, load_watchlists
 from fundamentals_eval import (
@@ -430,6 +431,10 @@ def main():
         print(f"\n[{_ts()}] === Retrying {len(retry_queue)} timed-out stocks ===")
         _run_all(retry_queue, is_retry=True)
 
+    # The second question once more, for every broker change in scope still without an answer.
+    unconfirmed = news_confirm.sweep(client, fundamentals, seen, snapshot, news_confirm.open_analyst, news_confirm.check_analyst,
+                                     save_fundamentals, store_lock, fuse, MAX_CONCURRENT_TICKERS)
+
     # Timeouts the retry pass never reached (the fuse tripped first) count as failures,
     # as Expert Take counts them (2026-12-18).
     not_started, not_retried = llm_util.unfinished(len(plan), counters["processed"], counters["retried"],
@@ -447,7 +452,7 @@ def main():
     # either way, and the per-stock lines are easy to miss (owner, 2026-11-16).
     leftover = llm_util.leftover_warning(
         "Sentiment", len(plan), llm_util.kept_previous(fundamentals, held_before),
-        missing=llm_util.still_missing(fundamentals, held_before, _is_valid_view))
+        missing=llm_util.still_missing(fundamentals, held_before, _is_valid_view), unconfirmed=unconfirmed)
     if leftover:
         print(leftover)
     # Per-key calls and failures, worst key first -- see usage_summary.

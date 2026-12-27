@@ -228,8 +228,10 @@ import expert_views as ev  # noqa: E402
 GR = {**GROUPS, "rating_up": ["Rate Up"], "rating_down": ["Rate Down"]}
 DAY0 = datetime.now(timezone.utc).date()
 ago = lambda n: (DAY0 - timedelta(days=n)).isoformat()  # noqa: E731
-CUT = {"material_negative": True, "category": "debt default or credit-rating downgrade", "date": ago(5), "quote": "Cut to AA"}
-RAISE = {"material_positive": True, "category": "credit-rating upgrade or major debt reduction", "date": ago(5), "quote": "Raised"}
+CUT = {"material_negative": True, "category": "debt default or credit-rating downgrade", "date": ago(5), "quote": "Cut to AA",
+       "check": "confirmed"}
+RAISE = {"material_positive": True, "category": "credit-rating upgrade or major debt reduction", "date": ago(5), "quote": "Raised",
+         "check": "confirmed"}
 
 
 def rated(wrap, expert=None, **kw):
@@ -244,6 +246,9 @@ check(d["points"] == 0 and d["drivers"][-1] == "Credit rating down scan: Rate Do
 check(rated([], extra=["Rate Up"])["points"] == 2, "C8: the further screens are read too")
 check(rated(["Rate Up"], {"news_upside": RAISE})["points"] == 2, "C8: the same upgrade in the news and the scan is one point")
 check(rated(["Rate Down"], {"news_risk": CUT})["points"] == 0, "C8: ...and so is a downgrade")
+d = [rated([w], {k: {**e, "check": "unclear"}}) for w, k, e in (("Rate Up", "news_upside", RAISE), ("Rate Down", "news_risk", CUT))]
+check([x["points"] for x in d] == [2, 0] and "scan: Rate Up (+1)" in d[0]["drivers"][-1] and "scan: Rate Down (-1)" in d[1]["drivers"][-1],
+      f"C8: news nobody could confirm is not counted (news_confirm, 2026-12-27), so the scan's point is ({[x['drivers'] for x in d]})")
 d = rated(["Rate Up"], {"news_risk": CUT})
 check(d["points"] == 0 and d["drivers"][-1] == f"Credit rating up scan not counted: the news reports a downgrade, {ago(5)} (+0)",
       f"C8: a downgrade in the news overrides the upgrade scan, and the hover says so ({d['drivers']})")

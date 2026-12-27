@@ -1232,7 +1232,7 @@ def unfinished(planned, processed, retried, queued):
     return max(0, planned - (processed - retried)), max(0, queued - retried)
 
 
-def leftover_warning(job, analysed, kept, no_source=0, kept_what="view", missing=0):
+def leftover_warning(job, analysed, kept, no_source=0, kept_what="view", missing=0, unconfirmed=0):
     """The one line a nightly AI job ends with when some stocks did not get a fresh
     result, as a GitHub `::warning::` annotation (shown on the run's summary page);
     None when every stock did.
@@ -1250,6 +1250,8 @@ def leftover_warning(job, analysed, kept, no_source=0, kept_what="view", missing
         parts.append(f"{no_source} were written with no news (the search failed)")
     if missing:
         parts.append(f"{missing} stock(s) that had no {kept_what} still have none")
+    if unconfirmed:
+        parts.append(f"{unconfirmed} news item(s) got no answer to the second question and are not counted yet")
     if not parts:
         return None
     return f"::warning::{job}: " + "; ".join(parts) + "."

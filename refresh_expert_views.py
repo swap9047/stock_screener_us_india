@@ -20,6 +20,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 import llm_util
+import news_confirm
 from json_store import DataFileError, atomic_write_json
 from stock_data import load_data_snapshot, load_watchlists
 from expert_views import (
@@ -458,6 +459,10 @@ def main():
         print(f"\n[{_ts()}] === Processing Retry Queue ({len(retry_queue)} tickers) ===")
         _run_all(retry_queue, is_retry=True)
 
+    # The second question once more, for every news event in scope still without an answer.
+    unconfirmed = news_confirm.sweep(client, expert_views, seen, snapshot, news_confirm.open_events, news_confirm.check_events,
+                                     save_expert_views, store_lock, fuse, MAX_CONCURRENT_TICKERS)
+
     # Timeouts the retry pass never reached (the fuse tripped first) failed as surely as
     # the ones it retried; they used to be left out of "Final failures" (2026-12-18).
     not_started, not_retried = llm_util.unfinished(len(plan), counters["processed"], counters["retried"],
@@ -477,7 +482,7 @@ def main():
     leftover = llm_util.leftover_warning(
         "Expert Take", len(plan), llm_util.kept_previous(expert_views, held_before),
         no_source=counters["fallback"], kept_what="write-up",
-        missing=llm_util.still_missing(expert_views, held_before, _is_valid_view))
+        missing=llm_util.still_missing(expert_views, held_before, _is_valid_view), unconfirmed=unconfirmed)
     if leftover:
         print(leftover)
     # Per-key calls and failures, worst key first -- see usage_summary.

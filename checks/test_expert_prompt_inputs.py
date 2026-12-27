@@ -107,7 +107,7 @@ FACTS = {"as_of": NOW, "sentiment": "Positive", "earnings_report_date": "2026-08
          "future_guidance": "Raised FY revenue guidance to $5.1-5.3B",
          "analyst_coverage": "Upgraded to Overweight by Morgan Stanley",
          "eps_value": "$1.10 vs $1.00 est.", "guidance_change": "raised",
-         "analyst_action": "upgrade", "analyst_firm": "Morgan Stanley",
+         "analyst_action": "upgrade", "analyst_firm": "Morgan Stanley", "analyst_check": "confirmed",
          "outlook_tone": "improving", "outlook_quote": "CEO on 2026-08-07: 'demand strengthening into Q4'"}
 ROW = {**BASE, "data_end": "2026-09-25", "trailing_pe": 31.24, "roce": 18.5, "reported_qtr": "Q2 2026",
        "qtr_eps_growth": 22.0, "ta_rules": "Maintain/Add",

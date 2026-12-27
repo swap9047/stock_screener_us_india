@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import llm_util
 import model_settings
+import news_confirm
 from news_summary import market_window_date
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -489,6 +490,8 @@ def _news_event_active(event, flag, categories, today=None, window=EXPERT_NEWS_W
     r = event or {}
     if r.get(flag) is not True or r.get("category") not in categories:
         return False
+    if r.get("check") == news_confirm.WRONG:
+        return False    # the second question found that it is not what it was called (2026-12-27)
     if not str(r.get("quote") or "").strip():
         return False
     day = _parse_day(r.get("date"))
@@ -616,9 +619,9 @@ def _quarter_fundamentals_text(view):
     Facts, not Sentiment's Positive/Negative label: the label would just be
     copied, and the two columns are meant to be read side by side. The same
     guards as the Sentiment cell apply: a stale, unconfirmed-quarter or
-    data-less view is withheld, and an analyst action is kept only with a
-    named brokerage (fundamentals_eval._normalize_analyst)."""
-    from fundamentals_eval import _validate_sentiment, _normalize_analyst, _field_is_placeholder
+    data-less view is withheld, and an analyst action is given only once it
+    is confirmed (fundamentals_eval.counted_analyst)."""
+    from fundamentals_eval import _validate_sentiment, _field_is_placeholder, counted_analyst
     if view is None:
         return "Not provided for this run -- treat as NO INFORMATION, not as evidence of no news."
     if not view:
@@ -628,7 +631,7 @@ def _quarter_fundamentals_text(view):
         why = {"STALE": "the analysis is out of date", "STALE_QUARTER": "a newer quarterly report exists that it did not cover",
                "NO_DATA": "no earnings, guidance or analyst facts were found"}[flag]
         return f"Not usable -- {why}. Treat as NO INFORMATION."
-    v = _normalize_analyst(dict(view))
+    v = view
     lines = []
     if v.get("earnings_report_date"):
         lines.append(f"- Results announced: {v['earnings_report_date']}")
@@ -654,8 +657,9 @@ def _quarter_fundamentals_text(view):
         lines.append(f"- Company guidance: {change}{v.get('future_guidance') or ''}".rstrip(" -"))
     if v.get("outlook_tone") and v.get("outlook_quote"):
         lines.append(f"- Management outlook ({v['outlook_tone']}): {v['outlook_quote']}")
-    if v.get("analyst_action") and v.get("analyst_firm"):
-        lines.append(f"- Analyst action: {v['analyst_action']} by {v['analyst_firm']}")
+    action, firm = counted_analyst(view)
+    if action:
+        lines.append(f"- Analyst action: {action} by {firm}")
     if not lines:
         return "Nothing specific found since the last reported results."
     return "\n".join(lines) + f"\n(Checked {v.get('as_of', '?')} UTC.)"
@@ -1022,6 +1026,8 @@ def generate_expert_view(client, row_data, news_text=None, news_source=None, act
                 # No field, or no news found: an event with nothing behind it
                 # is the model's imagination, so it is never shown or counted.
                 data[_key] = normalize_view({_key: None})[_key]
+        # When was it first announced, and is it what it is called? Nothing counts in Sentiment before that is answered.
+        news_confirm.check_events(client, data, row_data)
         _sent = _row_sentiment(row_data, fundamental_view)
         take = expert_take_for_row(_row_for_write_up(row_data, _sent), data, sentiment=_sent)
         if take["base"] == "PENDING":
@@ -1042,16 +1048,19 @@ def carry_news_risk(view, old_view, today=None):
     none. The search varies a lot night to night (it found anything at all for
     35 of 124 tickers on 2026-10-04), so without this a downgrade flickered off
     the first night the search missed the event, though it was still inside
-    the 14-day window. A new active event replaces the old one; an expired one
+    the 14-day window. A new active event replaces the old one, unless only the
+    old one was confirmed (news_confirm); an expired one
     is dropped. A credit-rating downgrade is also remembered for 90 days under
     "rating_downgrade" (rating_downgrade_known). Returns `view`, updated in place."""
-    for key, flag, categories in _NEWS_EVENT_KINDS:
-        if _news_event_active((view or {}).get(key), flag, categories, today):
-            continue
-        old = (old_view or {}).get(key)
-        if _news_event_active(old, flag, categories, today):
-            view[key] = {**old, "carried_from": old.get("carried_from") or old_view.get("as_of")}
+    # Before anything is carried over tonight's own: a cut whose first date turned out to be older than the window.
     cuts = [e for e in (rating_downgrade_known(view, today), rating_downgrade_known(old_view, today)) if e]
+    sure = lambda event: (event or {}).get("check") == news_confirm.CONFIRMED
+    for key, flag, categories in _NEWS_EVENT_KINDS:
+        new, old = (view or {}).get(key), (old_view or {}).get(key)
+        if not _news_event_active(old, flag, categories, today):
+            continue
+        if not _news_event_active(new, flag, categories, today) or (sure(old) and not sure(new)):
+            view[key] = {**old, "carried_from": old.get("carried_from") or old_view.get("as_of")}
     if cuts:
         view["rating_downgrade"] = max(cuts, key=lambda e: str(e["date"])[:10])
     return view
