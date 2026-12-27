@@ -182,7 +182,7 @@ def column_definitions(settings, labels):
             "guidance raised or lowered +/-2 and guidance above or below consensus +/-1 (the two together capped at "
             "+/-2) and management's quoted outlook +/-1; only when Curr Result is blank or Pending, a beat or miss +/-1; "
             "a scan in your Ownership buying group (institutions or insiders buying) +1, one in Ownership selling "
-            "(insiders selling) -1 (Settings, Scan groups) "
+            "(insiders selling) -1, each once at most, from the Scans, Wrap Scans and Wrap Extra Scans lists (Settings, Scan groups) "
             "(the profit change is never counted: Curr Result rates the quarter). A material news event from the "
             "last 14 days that Expert Take's news search recorded -- a very large order, a capacity addition, a key "
             "approval, a transformative deal or a credit upgrade (+1); a big shock -- a plant shutdown or disruption, "
@@ -207,7 +207,8 @@ def column_definitions(settings, labels):
             "Sentiment Positive +1, Negative -1. For a stock the Stage export scanned, the scans you put in the "
             "Strength / breakout group (Settings, Scan groups): 3-5 of them +1, 6 or more +2. For a stock with no "
             "scans (US stocks), or before any strength scans are chosen: weekly RS above 0 within 10% of the "
-            "52-week high +1, RS above 10 within 5% of it +2. +2 or more is High, -1 or less Low, else Medium. "
+            "52-week high +1, RS above 10 within 5% of it +2. For every stock, a weak price takes 1 off: weekly RS below "
+            "-10 and more than 25% under the 52-week high. +2 or more is High, -1 or less Low, else Medium. "
             "It sits beside Expert Take and never changes its verdict: Expert Take says when (the chart), "
             "Conviction says how much (e.g. 'Hold · High' is a leader to add on a pullback). Hover for the parts."
         ),

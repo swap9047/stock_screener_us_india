@@ -164,6 +164,7 @@ from stage_analysis import (
 from column_layout import reorder as reorder_columns, LAYOUT_FLAG
 from conviction import (
     normalize_groups as normalize_scan_groups, SCAN_GROUP_KEYS, SCAN_GROUP_LABELS, grouped_scans, conviction_hover,
+    group_options as scan_group_options,
 )
 from fundamentals_eval import (
     load_fundamentals, save_fundamentals, SENTIMENT_STALE_DAYS,
@@ -1744,18 +1745,18 @@ def settings_dialog():
     st.caption("Pick which of the Stage export's scans count. **Strength / breakout** scans -- relative strength, "
                "breakouts, price-and-volume screens -- raise Conviction (3-5 of them +1, 6 or more +2); until you pick "
                "any, Conviction uses weekly RS and the 52-week high instead. **Ownership buying** (institutions or "
-               "insiders buying) adds +1 to Sentiment and **Ownership selling** (insiders selling) takes 1 off. "
+               "insiders buying) adds +1 to Sentiment and **Ownership selling** (insiders selling) takes 1 off, once "
+               "however many of them a stock passes; these two can also take your Wrap scans and Wrap extra scans. "
                "**Growth** scans add +1 to Sentiment only when Curr Result is blank or Pending (otherwise Curr Result "
                "already rates the quarter). Scans that can mean buying or selling are best left out. A scan can be in "
                "one group only. Applies at once; no refresh needed.")
     _saved_groups = normalize_scan_groups(settings.get("scan_groups"))
-    _seen_scans = sorted({s for _v in (load_stage_analysis().get("tickers") or {}).values()
-                          for s in ((_v or {}).get("scans") or []) if isinstance(s, str) and s.strip()}
-                         | {s for _names in _saved_groups.values() for s in _names}, key=str.lower)
-    if not _seen_scans:
+    _stage_stored = load_stage_analysis()
+    _group_choices = scan_group_options(_stage_stored.get("tickers"), _saved_groups, wrap_scan_names(_stage_stored))
+    if not any(_group_choices.values()):
         st.info("No scans in the uploaded Stage Analysis yet -- upload an export that has the Scans column first.")
     scan_group_picks = {
-        _k: st.multiselect(f"35{'abcd'[_i]}. {SCAN_GROUP_LABELS[_k]}", _seen_scans, default=_saved_groups[_k],
+        _k: st.multiselect(f"35{'abcd'[_i]}. {SCAN_GROUP_LABELS[_k]}", _group_choices[_k], default=_saved_groups[_k],
                            key=f"set_scan_group_{_k}")
         for _i, _k in enumerate(SCAN_GROUP_KEYS)}
 

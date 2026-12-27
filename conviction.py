@@ -13,12 +13,19 @@ Points (owner's choices, 2026-11-29):
                     and within 10% of the 52-week high +1; RS above 10 and within 5% of it +2. That is roughly what
                     the strength scans select (on 2026-11-29 India stocks with 6+ scans had a median weekly RS of +14
                     and sat 8.5% under their 52-week high; those with none, -3 and 25%).
+  Weak price        weekly RS below -10 and more than 25% under the 52-week high -1, for every stock (owner,
+                    2026-12-26). Until then weak price could never subtract: a stock 45% under its high, on Caution,
+                    read High on its scans alone. With Positive Sentiment it comes to 0, Medium, on purpose (owner's
+                    choice): the business is fine and Expert Take handles the timing.
   Grade             +2 or more High, -1 or less Low, else Medium.
 
 The scan GROUPS are the owner's, kept in settings.json (`scan_groups`: strength / flow_buy / bearish / growth, each a
 list of scan names) and edited in Settings. flow_buy (+1), bearish (-1) and growth (+1, only when Curr Result has no
 word) count in Sentiment (fundamentals_eval._scan_signals). No scan name is written here: this repo is public, and the names come from the
 uploaded export. Until a strength group is set, every stock uses the price proxy.
+The two ownership groups (flow_buy, bearish) read the export's Wrap scans and further screens as well as the StockScans
+list (owner, 2026-12-26), whichever column a scan sits in: one moved between them on 2026-12-24. Strength and growth read
+the StockScans list only -- the 3 and 6 were set for that list, and the Wrap scans hold warnings too.
 
 Stdlib only, and its own module: an edit in stock_data.py marks the stored snapshot stale (its code fingerprint).
 """
@@ -37,6 +44,8 @@ CONVICTION_VALUES = ["High", "Medium", "Low"]          # best-first, as every ca
 STRENGTH_ONE, STRENGTH_TWO = 3, 6                       # strength scans for +1 / +2
 PROXY_ONE = (0.0, 10.0)                                 # (weekly RS above, within % of the 52-week high) for +1
 PROXY_TWO = (10.0, 5.0)                                 # ... for +2
+WEAK_PRICE = (-10.0, 25.0)                              # weekly RS below, and more than % under the high, for -1
+OWNERSHIP_GROUPS = ("flow_buy", "bearish")              # these read the Wrap lists too
 HIGH_AT, LOW_AT = 2, -1
 
 
@@ -56,10 +65,38 @@ def normalize_groups(groups):
     return out
 
 
+def _names(row, *fields):
+    """The scan names in the row's `fields`, in order, each once (case ignored)."""
+    out = {}
+    for field in fields:
+        for name in (row or {}).get(field) or []:
+            if isinstance(name, str) and name.strip():
+                out.setdefault(name.strip().lower(), name)
+    return list(out.values())
+
+
 def scans_in_group(row, groups, key):
-    """The row's scans that are in group `key`, in the order the export wrote them."""
+    """The row's scans that are in group `key`, in the order the export wrote them. An ownership group looks in the
+    Wrap scans and the further screens too (OWNERSHIP_GROUPS)."""
     wanted = {n.lower() for n in normalize_groups(groups)[key]}
-    return [s for s in ((row or {}).get("scans") or []) if isinstance(s, str) and s.strip().lower() in wanted]
+    fields = ("scans", "wrap_scans", "wrap_extra_scans") if key in OWNERSHIP_GROUPS else ("scans",)
+    return [s for s in _names(row, *fields) if s.strip().lower() in wanted]
+
+
+def group_options(tickers, groups, wrap_names=()):
+    """{group key: the scan names Settings offers for it}: every name in the stored upload's lists that the group reads
+    (`tickers` = stage_analysis.json's entries, `wrap_names` its full list of Wrap scans, so one no stock matched this
+    week can be picked), plus the names already saved, which the latest upload may not carry."""
+    groups = normalize_groups(groups)
+    entries = [e for e in (tickers or {}).values() if isinstance(e, dict)]
+
+    def merged(fields, keys, extra=()):
+        lists = [{"n": _names(e, *fields)} for e in entries] + [{"n": groups[k]} for k in keys] + [{"n": list(extra)}]
+        return sorted({n.strip().lower(): n for x in lists for n in _names(x, "n")}.values(), key=str.lower)
+
+    plain = merged(("scans",), [k for k in SCAN_GROUP_KEYS if k not in OWNERSHIP_GROUPS])
+    wide = merged(("scans", "wrap_scans", "wrap_extra_scans"), SCAN_GROUP_KEYS, wrap_names)
+    return {k: (wide if k in OWNERSHIP_GROUPS else plain) for k in SCAN_GROUP_KEYS}
 
 
 def strength_scan_count(row, groups):
@@ -78,7 +115,7 @@ def grouped_scans(row, groups):
     names = [s for s in ((row or {}).get("scans") or []) if isinstance(s, str)]
     out, used = [], set()
     for key in SCAN_GROUP_KEYS:
-        mine = scans_in_group(row, groups, key)
+        mine = scans_in_group({"scans": names}, groups, key)      # this cell's own list, never the Wrap ones
         used.update(s.lower() for s in mine)
         if mine:
             out.append((SCAN_GROUP_SHORT[key], mine))
@@ -110,6 +147,8 @@ def conviction_for_row(row, groups=None, strength_count=None):
     elif sentiment == "Negative":
         points -= 1
         reasons.append("Sentiment Negative (-1)")
+    rs, dist = _num(row.get("rs_weekly")), _num(row.get("week52_distance"))
+    weak = rs is not None and dist is not None and rs < WEAK_PRICE[0] and dist > WEAK_PRICE[1]
     scanned = row.get("scan_count") is not None
     given = _num(strength_count)
     if scanned and (given is not None or groups["strength"]):
@@ -122,14 +161,16 @@ def conviction_for_row(row, groups=None, strength_count=None):
         count = n
     else:
         basis, count = "price", strength_scan_count(row, groups)
-        rs, dist = _num(row.get("rs_weekly")), _num(row.get("week52_distance"))
         if rs is None or dist is None:
             reasons.append("Weekly RS or 52-week high unknown (+0)")
-        else:
+        elif not weak:                                            # a weak price has its own line below
             p = 2 if rs > PROXY_TWO[0] and dist <= PROXY_TWO[1] else (
                 1 if rs > PROXY_ONE[0] and dist <= PROXY_ONE[1] else 0)
             points += p
             reasons.append(f"Weekly RS {rs:+.1f}, {dist:.1f}% under the 52-week high ({p:+d})")
+    if weak:
+        points -= 1
+        reasons.append(f"Weak price: weekly RS {rs:+.1f}, {dist:.1f}% under the 52-week high (-1)")
     label = "High" if points >= HIGH_AT else ("Low" if points <= LOW_AT else "Medium")
     return {"label": label, "points": points, "reasons": reasons, "basis": basis, "strength_scans": count}
 
@@ -137,7 +178,7 @@ def conviction_for_row(row, groups=None, strength_count=None):
 def conviction_hover(row):
     """The Conviction cell's hover (owner, 2026-11-29): each part with its points, and under the Sentiment line WHY
     Sentiment is what it is (its own drivers from `sentiment_detail`), so the grade can be read without the Sentiment
-    cell beside it. A Neutral or Unknown Sentiment adds nothing but is still listed, with its parts."""
+    cell beside it. The export's warnings and the surveillance list are named last, uncounted (owner, 2026-12-26). A Neutral or Unknown Sentiment adds nothing but is still listed, with its parts."""
     row = row or {}
     detail = row.get("conviction_detail") or {}
     if not row.get("conviction"):
@@ -157,4 +198,7 @@ def conviction_hover(row):
         lines.append("• " + r)
         if why and r.startswith("Sentiment "):
             lines.append("   ↳ " + why)
+    noted = _names(row, "wrap_warnings") + ([str(row["wrap_asm"])] if row.get("wrap_asm") else [])
+    if noted:
+        lines.append("FYI, not counted: " + ", ".join(noted))
     return "\n".join(lines)

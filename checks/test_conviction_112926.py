@@ -9,6 +9,8 @@ owner's, in settings.json (`scan_groups`), set in Settings: no scan name is in t
   C1  the Conviction rule, case by case, against grades worked out by hand
   C2  the scan groups: tidied, case-insensitive, one group per scan; empty by default
   C3  Sentiment's ownership buying / selling and growth scans
+  C7  2026-12-26: the ownership groups read the Wrap lists as well (one point at most, Strength never does), a weak
+      price takes a point off Conviction, and the hover names the export's warnings without counting them
   C4  wired in: rows, filters and alert rules, the publish to Claude chat
   C5  the rendered table: the column after Expert Take, coloured, with the parts on hover; a layout saved before
       it gets it once; the Settings dialog's Scan groups panel
@@ -153,6 +155,62 @@ check(d["points"] == 2 and not any("Growth" in x for x in d["drivers"]),
       "C3: with a Curr Result word the growth scan does not count (it would count the quarter twice)")
 d = fe.sentiment_for_row(srow(["Growth Z"], "Average", "Neutral"), VIEW, scan_groups=GG)
 check(d["points"] == 0, "C3: 'Average' is a word too")
+
+# --- C7 ownership from the Wrap lists, weak price, the FYI line (owner, 2026-12-26) ----------------------------
+GW = {**GROUPS, "flow_buy": ["Flow X", "Wrap Funds", "Extra Funds"], "bearish": ["Bear Y", "Wrap Seller"]}
+
+
+def wrow(scans=None, wrap=None, extra=None, cr="Strong", cm="Neutral"):
+    return {**srow(scans, cr, cm), "wrap_scans": wrap, "wrap_extra_scans": extra}
+
+
+d = fe.sentiment_for_row(wrow([], ["Wrap Funds", "Wrap Other"]), VIEW, scan_groups=GW)
+check(d["label"] == "Positive" and d["points"] == 2 and d["drivers"][-1] == "Ownership buying scan: Wrap Funds (+1)",
+      f"C7: a Wrap scan in Ownership buying adds +1 ({d['drivers']})")
+d = fe.sentiment_for_row(wrow(None, [], ["extra funds"]), VIEW, scan_groups=GW)
+check(d["points"] == 2, "C7: ...as does one in the further screens, for a stock with no StockScans scans (the US)")
+d = fe.sentiment_for_row(wrow(["Flow X"], ["Wrap Funds"], ["Extra Funds", "Wrap Funds"]), VIEW, scan_groups=GW)
+check(d["points"] == 2 and d["drivers"][-1] == "Ownership buying scan: Flow X, Wrap Funds, Extra Funds (+1)",
+      f"C7: several lists are still one point, each name once ({d['drivers'][-1]})")
+d = fe.sentiment_for_row(wrow([], ["Wrap Seller"]), VIEW, scan_groups=GW)
+check(d["points"] == 0 and d["drivers"][-1] == "Ownership selling scan: Wrap Seller (-1)", "C7: Ownership selling reads them too")
+d = fe.sentiment_for_row(wrow([], ["Growth Z"], None, "Pending", "Optimistic"), VIEW, scan_groups=GG)
+check(d["points"] == 1, "C7: Growth reads the StockScans list only")
+r_ = {**row("Neutral", ["Scan A", "Scan B"]), "wrap_scans": ["Scan C", "Scan D"], "wrap_extra_scans": ["Scan E"]}
+check(cv.strength_scan_count(r_, GROUPS) == 2, "C7: ...and so does Strength: its 3 and 6 were set for that list")
+check(cv.grouped_scans({"scans": ["Flow X"], "wrap_scans": ["Wrap Funds"]}, GW) == [("Ownership buying", ["Flow X"])],
+      "C7: the Scans cell's hover lists its own scans only")
+
+WEAK = [  # sentiment, scans, rs, dist -> grade, points
+    ("Neutral", ["Scan A"], -10.1, 25.1, "Low", -1), ("Neutral", ["Scan A"], -10.0, 40.0, "Medium", 0),
+    ("Neutral", ["Scan A"], -30.0, 25.0, "Medium", 0), ("Positive", ["Scan A"], -30.0, 60.0, "Medium", 0),
+    ("Positive", ["Scan A", "Scan B", "Scan C"], -19.7, 45.0, "Medium", 1), ("Negative", None, -30.0, 60.0, "Low", -2),
+    ("Neutral", None, -30.0, 60.0, "Low", -1), ("Neutral", ["Scan A"], None, 60.0, "Medium", 0),
+    ("Neutral", ["Scan A"], -30.0, None, "Medium", 0)]
+for sent, scans, rs, dist, want, pts in WEAK:
+    d = cv.conviction_for_row(row(sent, scans, rs, dist), GROUPS)
+    check(d["label"] == want and d["points"] == pts,
+          f"C7: {sent}, scans {scans}, RS {rs}, {dist}% under the high -> {want} ({pts:+d}); got {d['label']} ({d['points']:+d})")
+d = cv.conviction_for_row(row("Neutral", ["Scan A"], -19.7, 45.0), GROUPS)
+check(d["reasons"][-1] == "Weak price: weekly RS -19.7, 45.0% under the 52-week high (-1)", f"C7: the hover's line ({d['reasons']})")
+d = cv.conviction_for_row(row("Neutral", None, -19.7, 45.0), GROUPS)
+check(d["reasons"] == ["Weak price: weekly RS -19.7, 45.0% under the 52-week high (-1)"],
+      f"C7: a stock with no scans says it once ({d['reasons']})")
+d = cv.conviction_for_row(row("Neutral", ["Scan A"], -19.7, 45.0), None, strength_count=1)
+check(d["points"] == -1, "C7: a live lookup, which has the stored count and no groups, agrees")
+
+hov = {"conviction": "Medium", "sentiment": "Neutral", "wrap_warnings": ["Warn One", "Warn Two"], "wrap_asm": "ASM Stage 1",
+       "conviction_detail": {"points": 0, "reasons": []}}
+check(cv.conviction_hover(hov).splitlines()[-1] == "FYI, not counted: Warn One, Warn Two, ASM Stage 1",
+      f"C7: the hover names the warnings and the surveillance list, uncounted ({cv.conviction_hover(hov)!r})")
+check("FYI" not in cv.conviction_hover({**hov, "wrap_warnings": [], "wrap_asm": None}), "C7: ...and nothing when there are none")
+
+opts = cv.group_options({"A": {"scans": ["Scan A", "Scan B"], "wrap_scans": ["Wrap Funds"], "wrap_extra_scans": ["Extra Funds"]},
+                         "B": None}, {"strength": ["Scan Old"], "flow_buy": ["Flow Old"]}, wrap_names=["Wrap Quiet"])
+check(opts["strength"] == opts["growth"] == ["Scan A", "Scan B", "Scan Old"],
+      f"C7: Settings offers Strength and Growth the StockScans scans, and what is saved there ({opts['strength']})")
+check(opts["flow_buy"] == opts["bearish"] == ["Extra Funds", "Flow Old", "Scan A", "Scan B", "Scan Old", "Wrap Funds", "Wrap Quiet"],
+      f"C7: ...and the ownership groups the Wrap lists too, one nobody matched included ({opts['flow_buy']})")
 
 # --- C4 wired in --------------------------------------------------------------------------------------------
 stage = {"meta": {}, "tickers": {
@@ -351,6 +409,7 @@ check("set_scan_group_" in app_src and '"scan_groups": normalize_scan_groups(sca
       and "35{'abcd'[_i]}" in app_src
       and "A scan can be in one group only" in app_src,
       "C5: the Settings dialog has the Scan groups panel, saves it, and refuses a scan in two groups")
+check("scan_group_options(" in app_src and "_group_choices[_k]" in app_src, "C7: the panel offers each group its own choices")
 
 os.chdir(REPO)
 shutil.rmtree(APP, ignore_errors=True)
