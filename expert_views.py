@@ -275,55 +275,64 @@ def expert_view_has_news(view):
 # So the columns decide, live (it cannot disagree with the table, the filters,
 # the alerts or Claude chat), and the AI explains it and reports the news.
 #
-# Stage x TA Rules since 2026-11-01 (owner: "stage and ta should suffice"):
-# Stage Analysis and the TA Rules flowchart decide, plus the owner's two
-# trading rules -- an S2 stock near its 10-week EMA is a buying opportunity, and
-# an S2 stock that breaks its 40-week EMA is an exit (the flowchart's own Exit:
-# a weekly close more than 3% below the 40W, or a broken support in a base).
+# Stage x TA Rules since 2026-11-01 (owner: "stage and ta should suffice"); what makes an
+# S2 stock a buy was changed on 2026-12-27 (owner), on six years of weekly closes for the
+# watchlist stocks plus the rule's own inputs since October. "Beat" is the share of cases
+# ahead of the typical watchlist stock of the same market 13 weeks later:
+#   - the old Accumulate beat it 50% of the time (S1 turning 48%, S2 within 3% of the 10W
+#     EMA 53%), while the S2 stocks held back as "extended" did 56%: waiting for a
+#     pullback did not help, strength did. A strong S2 stock (the limits below) did 58%,
+#     and Stage Mom made no difference to it.
+#   - an S4 stock with TA turning up, a Hold until then, did 41%.
+# Limits of that test: the stocks were today's list (it leans to past winners), Stage was
+# estimated from prices (poorly for S1), and the S4 weakness showed at 13 weeks, not at 4.
 # Tested top to bottom, first match wins:
 #
 #   no Stage / Unknown          PENDING (no stand-in: a late upload is flagged
 #                               instead, stage_analysis.late_upload_notice)
-#   S1 + Stage Mom up           ACCUMULATE, an early turn, whatever TA says (owner,
-#                               2026-11-01: in a base the price is often still under
-#                               its 40W when momentum turns). "Up" is Accelerating or
-#                               Recovering since the TheWrap export (2026-12-19; it
-#                               was Strong or Recovering)
+#   S1 + Bullish Signal         ACCUMULATE (base breakout)
+#   S1 + Stage Mom up           HOLD, a base turning: wait for S2 or a breakout, whatever
+#                               TA says (in a base the price is often still under its 40W
+#                               when momentum turns). It was an early ACCUMULATE from
+#                               2026-11-01. "Up" is Accelerating or Recovering
 #   TA Exit / Be Cautious       CAUTION (broke the 40W or support / the 20W)
+#   S4                          CAUTION, also with TA at Maintain/Add or a Bullish Signal
 #   S2 + Bullish Signal         ACCUMULATE (a breakout)
-#   S2 + Maintain/Add           ACCUMULATE within EXPERT_10W_BAND_PCT of the 10W EMA
-#                               (the buy zone) -- HOLD instead when Stage Mom is
-#                               Losing momentum or Declining (owner, 2026-12-19: no
-#                               buy into a stock that is rolling over) -- else HOLD
-#                               (extended: wait for a pullback; or already under the
-#                               10W this week)
-#   S2 otherwise                HOLD (Momentum Fading, Wait/Watch)
-#   S1 + Bullish Signal         ACCUMULATE (base breakout), else HOLD
-#   S3                          HOLD (topping: don't add)
-#   S4 + Maintain/Add / Bullish HOLD (an early turn), else CAUTION
+#   S2 + Maintain/Add           ACCUMULATE for a strong stock: weekly RS above EXPERT_RS_MIN,
+#                               no more than EXPERT_HIGH_PCT under the 52-week high, and
+#                               from EXPERT_10W_UNDER_PCT under to EXPERT_10W_ABOVE_PCT above
+#                               the 10W EMA. Else HOLD, naming what is missing (a number
+#                               the row lacks fails its test)
+#   S1, S2, S3 otherwise        HOLD
 #
 # Sentiment, Conviction, Trend, Tech Uptrend, CE, PEAD, the Stage 2 run and the export's
 # RS rank are shown with the reasons as context but never decide, and the export's
 # warnings ("Guidance cut", "Distribution warning", ...) are an FYI line (owner,
 # 2026-12-19). The 10W distance is the LIVE close against the 10W
-# EMA (last_close vs ema10), so it follows the price on screen; TA Rules itself
-# is read on the last completed weekly close.
-EXPERT_10W_BAND_PCT = 3.0
+# EMA (last_close vs ema10), so it follows the price on screen, as weekly RS and the
+# 52-week high do; TA Rules itself is read on the last completed weekly close.
+EXPERT_RS_MIN = 10.0
+EXPERT_HIGH_PCT = 15.0
+EXPERT_10W_UNDER_PCT = 3.0
+EXPERT_10W_ABOVE_PCT = 10.0
 STAGES = ("S1 Accumulation", "S2 Advancing", "S3 Distribution", "S4 Decline")
 # The dot beside the ticker when you have not set a Flag (app._ticker_cell),
 # keyed by the row's expert_take value. It replaced the Signal dot, 2026-10-04.
 EXPERT_TAKE_EMOJI = {"Accumulate": "🟢", "Hold": "🟡", "Caution": "🔴", "Pending": "⚪"}
 NO_STAGE_REASON = "No Stage Analysis for this stock yet -- upload the weekly CSV"
-# Stage Mom (the TheWrap export's momentum phase, 2026-12-19): turning up, for the S1 early entry, and fading, which
-# keeps an S2 buy-zone stock on Hold.
+# Stage Mom (the TheWrap export's momentum phase, 2026-12-19) turning up: it counts only in S1.
 _MOM_UP = ("Accelerating", "Recovering")
-_MOM_FADING = ("Losing momentum", "Declining")
+
+
+def _num(x):
+    """x when it is a usable number, else None (a bool or NaN is not one)."""
+    return x if isinstance(x, (int, float)) and not isinstance(x, bool) and x == x else None
 
 
 def distance_to_10w(row):
     """% of the live close above (+) or below (-) the 10-week EMA, or None.
     Rounded to 4 places: 103 / 100 - 1 is 3.0000000000000027% in floating point,
-    which put a close exactly 3% from the 10W outside the 3% buy zone."""
+    which put a close exactly 3% from the 10W outside a 3% limit."""
     close, ema = (row or {}).get("last_close"), (row or {}).get("ema10")
     try:
         return round((float(close) / float(ema) - 1) * 100, 4) if close and ema else None
@@ -339,8 +348,29 @@ def _ta_reason(row, ta):
     return f"TA Rules: {ta or 'n/a'}" + (f" ({why})" if why else "")
 
 
+def _s2_verdict(row, d):
+    """(verdict, why) for an S2 stock on Maintain/Add: ACCUMULATE when it is strong and not stretched, else HOLD with
+    what is missing. `d` is distance_to_10w; a number the row lacks fails its test, never a guess."""
+    if d is None:
+        return "HOLD", "S2, distance to the 10W EMA unknown"
+    if d > EXPERT_10W_ABOVE_PCT:
+        return "HOLD", f"S2 extended: {d:+.1f}% above the 10W EMA (over {EXPERT_10W_ABOVE_PCT:g}%) -- wait"
+    if d < -EXPERT_10W_UNDER_PCT:
+        return "HOLD", f"S2, {-d:.1f}% under the 10W EMA (over {EXPERT_10W_UNDER_PCT:g}%)"
+    rs, off = _num(row.get("rs_weekly")), _num(row.get("week52_distance"))
+    missing = []
+    if rs is None or rs <= EXPERT_RS_MIN:
+        missing.append(f"weekly RS {'unknown' if rs is None else f'{rs:+.1f}'} (needs above {EXPERT_RS_MIN:g})")
+    if off is None or off > EXPERT_HIGH_PCT:
+        missing.append("52W high unknown" if off is None else
+                       f"{off:.1f}% under the 52W high (needs {EXPERT_HIGH_PCT:g}% or less)")
+    if missing:
+        return "HOLD", "S2, not strong enough: " + "; ".join(missing)
+    return "ACCUMULATE", f"S2 strong stock: weekly RS {rs:+.1f}, {off:.1f}% under the 52W high, {d:+.1f}% from the 10W EMA"
+
+
 def decide_expert_verdict(row, sentiment=None):
-    """(verdict, reasons) from the row's Stage, TA Rules, 10W distance (and Stage
+    """(verdict, reasons) from the row's Stage, TA Rules, weekly RS, 52-week high and 10W distance (and Stage
     Mom in S1) -- see the rule above. `sentiment` is accepted for the callers'
     signature and shown as context, never counted."""
     row = row or {}
@@ -350,32 +380,25 @@ def decide_expert_verdict(row, sentiment=None):
     s, ta, mom = stage[:2], row.get("ta_rules"), row.get("stage_mom")
     d = distance_to_10w(row)
     reasons = [f"Stage: {stage}", _ta_reason(row, ta)]
-    if s == "S1" and mom in _MOM_UP:
-        verdict, why = "ACCUMULATE", f"Early Accumulate: an S1 base turning (Stage Mom {mom}; TA Rules not counted in S1)"
+    if s == "S1" and ta == "Bullish Signal":
+        verdict, why = "ACCUMULATE", "S1 base breakout"
+    elif s == "S1" and mom in _MOM_UP:
+        verdict, why = "HOLD", f"S1 base turning (Stage Mom {mom}): wait for Stage 2 or a breakout"
     elif ta in ("Exit", "Be Cautious"):
         verdict, why = "CAUTION", ("Exit signal" if ta == "Exit" else "Trend cracking") + f" in {s}"
+    elif s == "S4":
+        verdict, why = "CAUTION", ("S4 with TA turning up: still a decline, not a buy"
+                                   if ta in ("Maintain/Add", "Bullish Signal") else "S4 decline")
     elif s == "S2" and ta == "Bullish Signal":
         verdict, why = "ACCUMULATE", "S2 breakout"
     elif s == "S2" and ta == "Maintain/Add":
-        if d is not None and abs(d) <= EXPERT_10W_BAND_PCT and mom in _MOM_FADING:
-            verdict, why = "HOLD", f"S2 buy zone ({d:+.1f}% from the 10W EMA) but Stage Mom {mom}: wait"
-        elif d is not None and abs(d) <= EXPERT_10W_BAND_PCT:
-            verdict, why = "ACCUMULATE", f"S2 buy zone: {d:+.1f}% from the 10W EMA"
-        elif d is not None and d > 0:
-            verdict, why = "HOLD", f"S2 extended: {d:+.1f}% above the 10W EMA -- wait for a pullback"
-        else:
-            verdict, why = "HOLD", ("S2, under the 10W EMA this week" if d is not None
-                                    else "S2, distance to the 10W EMA unknown")
+        verdict, why = _s2_verdict(row, d)
     elif s == "S2":
         verdict, why = "HOLD", "S2, no entry signal"
     elif s == "S1":
-        verdict, why = ("ACCUMULATE", "S1 base breakout") if ta == "Bullish Signal" else ("HOLD", "S1 basing")
-    elif s == "S3":
-        verdict, why = "HOLD", "S3 topping: don't add"
-    elif ta in ("Maintain/Add", "Bullish Signal"):
-        verdict, why = "HOLD", "S4 with TA turning up: an early turn"
+        verdict, why = "HOLD", "S1 basing"
     else:
-        verdict, why = "CAUTION", "S4 decline"
+        verdict, why = "HOLD", "S3 topping: don't add"
     if d is not None and "10W" not in why:
         reasons.append(f"10W EMA distance: {d:+.1f}%")
     context = [f"Stage Mom {mom or 'n/a'}", f"Sentiment {sentiment or 'Unknown'}"]
@@ -539,12 +562,14 @@ def _view_age_days(view):
 # and news_risk_active (checks/test_expert_take_100426.py).
 VERDICT_RULES = """HOW THE VERDICT IS DECIDED (in code, from Stage Analysis and the TA Rules flowchart -- not by the model). First match wins:
 - No Stage: PENDING.
-- S1 with Stage Mom Accelerating or Recovering: an early ACCUMULATE (a base turning), whatever TA Rules says.
+- S1 with a Bullish Signal (a base breakout): ACCUMULATE.
+- S1 with Stage Mom Accelerating or Recovering (a base turning): HOLD, waiting for Stage 2 or a breakout, whatever TA Rules says.
 - TA Rules Exit (weekly close more than 3% under the 40W EMA, or a broken support in a base) or Be Cautious (under the 20W): CAUTION.
+- S4: CAUTION, even with TA Rules turning up (Maintain/Add or a Bullish Signal).
 - S2 with TA Rules Bullish Signal (a breakout): ACCUMULATE.
-- S2 with TA Rules Maintain/Add: ACCUMULATE when the price is within 3% of the 10W EMA (the buy zone), unless Stage Mom is Losing momentum or Declining (then HOLD); HOLD when it is further above it (extended: wait for a pullback) or already under it.
-- S2 otherwise: HOLD. S1 with a Bullish Signal: ACCUMULATE, otherwise HOLD. S3: HOLD (topping: don't add). S4: HOLD on Maintain/Add or a Bullish Signal (an early turn), otherwise CAUTION.
-Sentiment, Trend, Tech Uptrend, CE, PEAD, the Stage 2 run, the export's RS rank and its warnings (e.g. a guidance cut) are context for the write-up, not inputs."""
+- S2 with TA Rules Maintain/Add: ACCUMULATE for a strong stock: weekly RS above 10, no more than 15% under the 52-week high, and between 3% under and 10% above the 10W EMA. Otherwise HOLD (further above it is extended: wait).
+- S1, S2 and S3 otherwise: HOLD (S3 is topping: don't add).
+Stage Mom outside S1, Sentiment, Trend, Tech Uptrend, CE, PEAD, the Stage 2 run, the export's RS rank and its warnings (e.g. a guidance cut) are context for the write-up, not inputs."""
 
 NEWS_RISK_RULES = f"""THE NEWS FYI: the model reads the last {EXPERT_NEWS_WINDOW_DAYS} days of material company news and reports a dated, quoted NEGATIVE event in one of these categories: {"; ".join(NEWS_RISK_CATEGORIES)}. It is shown next to the verdict until it is more than {EXPERT_NEWS_WINDOW_DAYS} days old and never changes the verdict. Quarterly results, guidance and analyst ratings are not news here -- Sentiment covers those."""
 NEWS_UPSIDE_RULES = f"""THE NEWS UPSIDE: the same {EXPERT_NEWS_WINDOW_DAYS} days of news, for a dated, quoted, material POSITIVE event in one of these categories: {"; ".join(NEWS_UPSIDE_CATEGORIES)}. "Material" means large for this company (an order that is a meaningful share of a year's revenue, not a routine one). It never changes the verdict; Sentiment counts it while it is under {EXPERT_NEWS_WINDOW_DAYS} days old."""

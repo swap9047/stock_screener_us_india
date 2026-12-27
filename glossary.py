@@ -147,13 +147,13 @@ def column_definitions(settings, labels):
         ),
         "Expert Take": (
             "ACCUMULATE, HOLD or CAUTION, decided live from Stage Analysis and the TA Rules flowchart; first match "
-            "wins. No Stage: Pending. S1 with Stage Mom Accelerating or Recovering: an early Accumulate (TA not counted). "
-            "TA Exit (under the 40W EMA, or a broken support) or Be Cautious (under the 20W): Caution. S2: Accumulate "
-            "on a Bullish Signal, or on Maintain/Add with the price within 3% of the 10W EMA (the buy zone) unless "
-            "Stage Mom is Losing momentum or Declining (then Hold); Hold when further above it (extended: wait for a pullback) or under it, and on Momentum Fading or "
-            "Wait/Watch. S1: Accumulate on a Bullish Signal (base breakout), else Hold. S3: Hold (topping: don't "
-            "add). S4: Hold on Maintain/Add or a Bullish Signal (an early turn), else Caution. Sentiment, Trend, "
-            "Tech Uptrend, Conviction, CE, PEAD, the Stage 2 run and the export's RS rank are shown as context, not counted; "
+            "wins. No Stage: Pending. S1: Accumulate on a Bullish Signal (base breakout); with Stage Mom Accelerating or "
+            "Recovering it is a base turning, Hold until Stage 2 or a breakout (TA not counted). "
+            "TA Exit (under the 40W EMA, or a broken support) or Be Cautious (under the 20W): Caution. S4: Caution, even with "
+            "TA turning up. S2: Accumulate on a Bullish Signal, or on Maintain/Add for a strong stock: weekly RS above 10, "
+            "within 15% of its 52-week high, and from 3% under to 10% above the 10W EMA; otherwise Hold (further above it is "
+            "extended). S1 and S3 otherwise: Hold (S3 is topping: don't add). Sentiment, Trend, "
+            "Tech Uptrend, Conviction, CE, PEAD, Stage Mom outside S1, the Stage 2 run and the export's RS rank are shown as context, not counted; "
             "the export's warnings (a guidance cut, a distribution warning...) are an FYI line. The nightly AI explains it and writes a "
             f"trade plan, and reads the last {EXPERT_NEWS_WINDOW_DAYS} days of material news: a dated negative "
             "event (fraud, a regulator's action, a lost contract, dilution...) is shown as an FYI, marked ⚑, and "
@@ -212,7 +212,7 @@ def column_definitions(settings, labels):
             "52-week high +1, RS above 10 within 5% of it +2. For every stock, a weak price takes 1 off: weekly RS below "
             "-10 and more than 25% under the 52-week high. +2 or more is High, -1 or less Low, else Medium. "
             "It sits beside Expert Take and never changes its verdict: Expert Take says when (the chart), "
-            "Conviction says how much (e.g. 'Hold · High' is a leader to add on a pullback). Hover for the parts."
+            "Conviction says how much (e.g. 'Accumulate · High' is a strong Stage 2 stock the business backs too). Hover for the parts."
         ),
         "Stage": (
             "Stage Analysis: the current market stage -- S1 Accumulation (sideways, often at the bottom of "
@@ -224,8 +224,8 @@ def column_definitions(settings, labels):
         ),
         "Stage Mom": (
             "The momentum phase, from the TheWrap export: Accelerating, Recovering, Losing momentum or Declining. "
-            "Expert Take reads it twice: an S1 stock that is Accelerating or Recovering is an early Accumulate, and an "
-            "S2 stock in the 10W buy zone that is Losing momentum or Declining stays on Hold. Taken as exported."
+            "Expert Take reads it in Stage 1 only: a stock that is Accelerating or Recovering is a base turning and stays "
+            "on Hold, whatever TA Rules says, until Stage 2 or a breakout. Taken as exported."
         ),
         "CE": "Cheat Entry (Yes / No), from the Stage Analysis indicator. Taken as exported, not computed here.",
         "PEAD": (

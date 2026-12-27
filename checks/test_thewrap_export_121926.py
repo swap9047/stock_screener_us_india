@@ -16,8 +16,7 @@ Stage column now comes from the wrap_* columns, and the export's other TheWrap c
       text filters, word fields dropdowns declared best-first, numbers numeric; every new column hidden by default
   E5  colours: every word of the momentum, PEAD, S2 status, RS band and RS trend lists has one in app.py
   E6  the filter engine reads the new fields: a number, a dropdown and a text condition
-  E7  Expert Take: S1 early turn on Accelerating / Recovering, an S2 buy-zone Accumulate held on Losing momentum /
-      Declining, the warnings as an FYI line that never changes the verdict, the context line names the S2 run and
+  E7  Expert Take: a turning S1 (Accelerating / Recovering) waits on Hold, Stage Mom does not count in S2, the warnings as an FYI line that never changes the verdict, the context line names the S2 run and
       the RS rank
 
 Offline: invented tickers, invented scans (checks/wrap_export_fixture.py).
@@ -182,20 +181,20 @@ check(not filters.passes_filter({}, {"metric_a": "wrap_rs_rank", "operator": ">=
 # --- E7 Expert Take ---------------------------------------------------------------------------------------------
 def take(**kw):
     base = {"ticker": "ACME", "ta_rules": "Maintain/Add", "last_close": 100.0, "ema10": 100.0, "stage": "S2 Advancing",
-            "stage_mom": "Accelerating"}
+            "stage_mom": "Accelerating", "rs_weekly": 20.0, "week52_distance": 5.0}
     return ev.expert_take_for_row({**base, **kw}, None)
 
 
 v = take()
-check(v["verdict"] == "ACCUMULATE", f"E7: S2, Maintain/Add, at the 10W EMA, momentum Accelerating: Accumulate ({v['verdict']})")
+check(v["verdict"] == "ACCUMULATE", f"E7: a strong S2 stock on Maintain/Add: Accumulate ({v['verdict']})")
 for mom in ("Losing momentum", "Declining"):
     v = take(stage_mom=mom)
-    check(v["verdict"] == "HOLD" and mom in " ".join(v.get("reasons") or [v.get("summary", "")]),
-          f"E7: the same buy zone with Stage Mom {mom}: Hold, and the reason says why ({v['verdict']})")
-for mom, want_v in (("Accelerating", "Accumulate"), ("Recovering", "Accumulate"), ("Losing momentum", "Hold")):
+    check(v["verdict"] == "ACCUMULATE" and f"Stage Mom {mom}" in v["reasons"][-1],
+          f"E7: the same stock with Stage Mom {mom}: still Accumulate, the momentum is context ({v['verdict']})")
+for mom, want_v in (("Accelerating", "HOLD"), ("Recovering", "HOLD"), ("Losing momentum", "CAUTION")):
     v = take(stage="S1 Accumulation", stage_mom=mom, ta_rules="Exit")
-    check(v["verdict"] == ("ACCUMULATE" if want_v == "Accumulate" else "CAUTION"),
-          f"E7: S1 with Stage Mom {mom} (TA Exit): {'an early Accumulate' if want_v == 'Accumulate' else 'no early turn, TA Exit -> Caution'} ({v['verdict']})")
+    check(v["verdict"] == want_v,
+          f"E7: S1 with Stage Mom {mom} (TA Exit): {'a base turning, Hold' if want_v == 'HOLD' else 'not turning, TA Exit -> Caution'} ({v['verdict']})")
 plain = take()
 warned = take(wrap_warnings=["Warn One", "Warn Two"])
 text = str(warned)

@@ -718,18 +718,50 @@ def match_to_universe(records, universe):
 
     Returns ({ticker: fields}, unmatched, missing): `unmatched` are the export's
     symbols no watchlist holds, `missing` the watchlist tickers the export lacks.
+    A row that is the other Indian listing of a held stock is neither: listing_notices words it.
     """
-    by_key = {}
-    for ticker in universe:
-        by_key.setdefault(ticker_region(ticker), ticker)
+    by_key = _by_region(universe)
     matched = {}
     for key, fields in records.items():
         ticker = by_key.get(key)
         if ticker:
             matched[ticker] = dict(fields)
-    unmatched = sorted(sym for (sym, _region) in records if (sym, _region) not in by_key)
+    other = {key for key, _held in _other_listings(records, by_key)}
+    unmatched = sorted(key[0] for key in records if key not in by_key and key not in other)
     missing = sorted(t for k, t in by_key.items() if t not in matched)
     return matched, unmatched, missing
+
+
+def _by_region(universe):
+    out = {}
+    for ticker in universe:
+        out.setdefault(ticker_region(ticker), ticker)
+    return out
+
+
+def _other_listings(records, by_key):
+    """[((symbol, region), held ticker)] for the rows whose own listing no watchlist holds while the same symbol is
+    held on the other Indian exchange."""
+    swap = {"NSE": "BSE", "BSE": "NSE"}
+    return [((sym, region), by_key[(sym, swap[region])]) for (sym, region) in records
+            if region in swap and (sym, region) not in by_key and (sym, swap[region]) in by_key]
+
+
+def listing_notices(records, universe):
+    """(caption, warning) for the upload preview about a stock the file lists under the exchange you do not hold it on;
+    "" for either when there is none. The caption: the held listing has its own row, so this one is skipped (owner,
+    2026-12-27: a stock the export lists under both exchanges was reported as "on none of your watchlists" although
+    its held listing had just been read). The warning: the held listing has no row, so it is not updated."""
+    skipped, not_updated = [], []
+    for (sym, region), held in _other_listings(records, _by_region(universe)):
+        if ticker_region(held) in records:
+            skipped.append(f"{sym} ({region}): you hold {held}, which has its own row")
+        else:
+            not_updated.append(f"{held}: the file has {sym} only as its {region} listing")
+    caption = f"Second listing(s) skipped: {'; '.join(sorted(skipped))}." if skipped else ""
+    warning = (f"Not updated -- {'; '.join(sorted(not_updated))}. Export the listing you hold, or hold the one in the "
+               "file.") if not_updated else ""
+    return caption, warning
 
 
 def load_stage_analysis():

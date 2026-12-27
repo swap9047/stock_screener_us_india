@@ -6,15 +6,17 @@ suffice") Stage Analysis and the TA Rules flowchart decide, first match
 wins:
 
   no Stage / Unknown           PENDING
-  S1 + Stage Mom Strong/Recovering   ACCUMULATE (early turn), whatever TA says
+  S1 + Bullish Signal          ACCUMULATE (base breakout)
+  S1 + Stage Mom Accelerating/Recovering   HOLD (a base turning: wait), whatever TA says
   TA Exit / Be Cautious        CAUTION
+  S4                           CAUTION, even with TA turning up
   S2 + Bullish Signal          ACCUMULATE
-  S2 + Maintain/Add            ACCUMULATE within 3% (either side) of the 10W EMA,
-                               else HOLD (extended above it, or under it)
-  S2 otherwise                 HOLD
-  S1 + Bullish Signal          ACCUMULATE, else HOLD
-  S3                           HOLD
-  S4 + Maintain/Add / Bullish  HOLD (early turn), else CAUTION
+  S2 + Maintain/Add            ACCUMULATE for a strong stock: weekly RS above 10, within 15% of
+                               the 52-week high, 3% under to 10% above the 10W EMA; else HOLD
+  S1 / S2 / S3 otherwise       HOLD
+
+The strong-stock test, and Hold for a turning S1 and Caution for a turning S4, are the owner's of
+2026-12-27: over six years the 3% buy zone and the S1 early entry did no better than the typical stock.
 
 Sentiment, Trend, Tech Uptrend, CE and PEAD never decide. The verdict is
 computed LIVE from the row. The nightly AI writes the explanation and trade
@@ -55,17 +57,17 @@ decide = fn("decide_expert_verdict")
 
 
 S1, S2, S3, S4 = "S1 Accumulation", "S2 Advancing", "S3 Distribution", "S4 Decline"
-# The TheWrap export's momentum phases (2026-12-19). The default row has no reading (None): neither up, which would open
-# the S1 early entry, nor fading, which keeps an S2 buy zone on Hold.
+# The TheWrap export's momentum phases (2026-12-19). The default row has no reading (None): not up, which keeps a turning
+# S1 on Hold over a TA Exit.
 UP, REC, WKG, WEAK = "Accelerating", "Recovering", "Losing momentum", "Declining"
 
 
-def row(stage=S2, ta="Maintain/Add", mom=None, d=1.0, ce="No", pead="No", trend="Uptrend", tu=1, **kw):
-    """A row with the Stage fields and a live close `d`% from a 10W EMA of 100 (d=None:
-    no 10W EMA). trend / tu stay on it (the write-up's prompt reads them) but decide
+def row(stage=S2, ta="Maintain/Add", mom=None, d=1.0, ce="No", pead="No", trend="Uptrend", tu=1, rs=20.0, off=5.0, **kw):
+    """A strong stock by default (weekly RS 20, 5% under its 52-week high) with the Stage fields and a
+    live close `d`% from a 10W EMA of 100 (d=None: no 10W EMA). trend / tu stay on it (the write-up's prompt reads them) but decide
     nothing."""
     out = {"stage": stage, "ta_rules": ta, "stage_mom": mom, "cheat_entry": ce, "pead": pead,
-           "trend": trend, "tech_uptrend": tu, "last_close": 100.0 + (d or 0), "ema10": 100.0 if d is not None else None}
+           "trend": trend, "tech_uptrend": tu, "rs_weekly": rs, "week52_distance": off, "last_close": 100.0 + (d or 0), "ema10": 100.0 if d is not None else None}
     return {**out, **kw}
 
 
@@ -77,35 +79,48 @@ if decide:
         S2: ("ACCUMULATE", "ACCUMULATE", "HOLD", "HOLD", "CAUTION", "CAUTION"),
         S1: ("ACCUMULATE", "HOLD", "HOLD", "HOLD", "CAUTION", "CAUTION"),
         S3: ("HOLD", "HOLD", "HOLD", "HOLD", "CAUTION", "CAUTION"),
-        S4: ("HOLD", "HOLD", "CAUTION", "CAUTION", "CAUTION", "CAUTION"),
+        S4: ("CAUTION",) * 6,
     }
     for stage, wants in WANT.items():
         for ta, want in zip(TAS, wants):
             got = decide(row(stage=stage, ta=ta), "Neutral")[0]
             check(got == want, f"{stage[:2]} + {ta} -> {want} (got {got})")
     for r, want, why in (
-        # the S2 10W buy zone, both edges
-        (row(d=3.0), "ACCUMULATE", "S2 Maintain/Add 3.0% above the 10W: in the buy zone"),
-        (row(d=3.1), "HOLD", "...3.1% above: extended, Hold"),
+        # S2 Maintain/Add: each edge of the strong-stock test
+        (row(d=10.0), "ACCUMULATE", "S2 Maintain/Add, strong, 10.0% above the 10W: Accumulate"),
+        (row(d=10.1), "HOLD", "...10.1% above: extended, Hold"),
         (row(d=17.0), "HOLD", "...17% above: extended, Hold"),
-        (row(d=-3.0), "ACCUMULATE", "...3.0% under the 10W: still the buy zone"),
+        (row(d=-3.0), "ACCUMULATE", "...3.0% under the 10W: still Accumulate"),
         (row(d=-3.1), "HOLD", "...3.1% under: Hold (under the 10W this week)"),
         (row(d=None), "HOLD", "...no 10W EMA on the row: Hold, never a guess"),
-        (row(ta="Bullish Signal", d=12.0), "ACCUMULATE", "an S2 breakout needs no 10W test"),
-        # S1: Stage Mom up is an early Accumulate whatever TA says; nowhere else
-        (row(stage=S1, mom=REC, ta="Exit", d=-6.0), "ACCUMULATE", "S1 + Mom Recovering over a TA Exit"),
-        (row(stage=S1, mom=UP, ta="Be Cautious"), "ACCUMULATE", "S1 + Mom Accelerating over Be Cautious"),
-        (row(stage=S1, mom=WKG, ta="Maintain/Add"), "HOLD", "S1 + Losing momentum is not a turn: Hold"),
-        (row(stage=S1, mom="Strong ↑", ta="Maintain/Add"), "HOLD", "the old export's 'Strong ↑' no longer opens the S1 entry"),
-        (row(stage=S1, mom=WEAK, ta="Maintain/Add"), "HOLD", "S1 + Mom Weak, Maintain/Add: Hold"),
-        (row(stage=S1, mom=WEAK, ta="Exit"), "CAUTION", "S1 + Mom Weak, Exit: Caution"),
-        (row(stage=S2, mom=UP, ta="Maintain/Add"), "ACCUMULATE", "S2 buy zone, Accelerating: Accumulate"),
-        (row(stage=S2, mom=REC, ta="Maintain/Add"), "ACCUMULATE", "S2 buy zone, Recovering: Accumulate"),
-        # Owner, 2026-12-19: an S2 buy zone whose momentum is fading stays on Hold -- only the buy zone
-        (row(stage=S2, mom=WEAK, ta="Maintain/Add"), "HOLD", "S2 buy zone, Declining: Hold"),
-        (row(stage=S2, mom=WKG, ta="Maintain/Add", d=-2.0), "HOLD", "S2 buy zone, Losing momentum: Hold"),
-        (row(stage=S2, mom=WEAK, ta="Bullish Signal", d=12.0), "ACCUMULATE", "an S2 breakout is not the buy zone: Stage Mom does not count"),
-        (row(stage=S2, mom=WEAK, ta="Maintain/Add", d=8.0), "HOLD", "S2 extended and Declining: Hold, as extended"),
+        (row(rs=10.1), "ACCUMULATE", "...weekly RS 10.1: strong"),
+        (row(rs=10.0), "HOLD", "...weekly RS 10.0: not above 10, Hold"),
+        (row(rs=-4.0), "HOLD", "...weekly RS below 0: Hold"),
+        (row(off=15.0), "ACCUMULATE", "...15.0% under the 52-week high: strong"),
+        (row(off=15.1), "HOLD", "...15.1% under the 52-week high: Hold"),
+        (row(off=0.0), "ACCUMULATE", "...at the 52-week high (0.0 is a reading, not a blank): Accumulate"),
+        (row(rs=None), "HOLD", "...no weekly RS (a new listing): Hold, never a guess"),
+        (row(off=None), "HOLD", "...no 52-week high: Hold, never a guess"),
+        (row(rs=float("nan")), "HOLD", "...a NaN weekly RS: Hold"),
+        (row(ta="Bullish Signal", d=12.0, rs=-5.0, off=40.0), "ACCUMULATE", "an S2 breakout needs no strength or 10W test"),
+        (row(ta="Momentum Fading"), "HOLD", "a strong S2 stock on Momentum Fading: Hold"),
+        (row(ta="Exit"), "CAUTION", "a strong S2 stock on Exit: Caution"),
+        # Stage Mom no longer counts in S2 (owner, 2026-12-27; from 2026-12-19 a fading one was held back)
+        (row(mom=UP), "ACCUMULATE", "S2 strong, Accelerating: Accumulate"),
+        (row(mom=WEAK), "ACCUMULATE", "S2 strong, Declining: Accumulate, Stage Mom does not count"),
+        (row(mom=WKG, d=-2.0), "ACCUMULATE", "S2 strong, Losing momentum: Accumulate"),
+        # S1: a base turning waits on Hold whatever TA says (owner, 2026-12-27; it was an early Accumulate)
+        (row(stage=S1, mom=REC, ta="Exit", d=-6.0), "HOLD", "S1 + Mom Recovering over a TA Exit: Hold, wait"),
+        (row(stage=S1, mom=UP, ta="Be Cautious"), "HOLD", "S1 + Mom Accelerating over Be Cautious: Hold, wait"),
+        (row(stage=S1, mom=UP, ta="Maintain/Add"), "HOLD", "S1 + Mom Accelerating, Maintain/Add, strong: still Hold in S1"),
+        (row(stage=S1, mom=UP, ta="Bullish Signal"), "ACCUMULATE", "S1 breaking out: Accumulate"),
+        (row(stage=S1, mom=WEAK, ta="Bullish Signal"), "ACCUMULATE", "...whatever Stage Mom says"),
+        (row(stage=S1, mom=WKG, ta="Maintain/Add"), "HOLD", "S1 + Losing momentum: Hold"),
+        (row(stage=S1, mom="Strong ↑", ta="Exit"), "CAUTION", "the old export's 'Strong ↑' is not a turn: TA Exit decides"),
+        (row(stage=S1, mom=WEAK, ta="Exit"), "CAUTION", "S1 + Mom Declining, Exit: Caution"),
+        # S4: Caution whatever TA says (owner, 2026-12-27; Maintain/Add or a Bullish Signal was a Hold)
+        (row(stage=S4, mom=UP, ta="Maintain/Add"), "CAUTION", "S4 with TA turning up and momentum up: Caution"),
+        (row(stage=S4, mom=UP, ta="Bullish Signal"), "CAUTION", "S4 + Bullish Signal: Caution"),
         (row(stage=S3, mom=UP, ta="Maintain/Add"), "HOLD", "...nor in S3"),
         (row(stage=S4, mom=UP, ta="Wait/Watch"), "CAUTION", "...nor in S4"),
         # no Stage
@@ -131,16 +146,23 @@ if decide:
     check(v == "CAUTION" and reasons[0] == "Exit signal in S2" and "TA Rules: Exit (broke the 40W EMA)" in reasons
           and reasons[-1].startswith("Context, not counted: Stage Mom n/a · Sentiment Negative"),
           f"an S2 40W break says so, and lists the context it did not count ({reasons})")
-    v, reasons = decide(row(d=1.5), "Positive")
-    check(reasons[0] == "S2 buy zone: +1.5% from the 10W EMA", f"the buy zone names the distance ({reasons[0]})")
-    v, reasons = decide(row(d=8.0), "Positive")
-    check(reasons[0].startswith("S2 extended: +8.0% above the 10W EMA"), f"extended says so ({reasons[0]})")
+    v, reasons = decide(row(d=1.5, rs=24.3, off=6.2), "Positive")
+    check(reasons[0] == "S2 strong stock: weekly RS +24.3, 6.2% under the 52W high, +1.5% from the 10W EMA",
+          f"an S2 Accumulate gives the three numbers that decided it ({reasons[0]})")
+    v, reasons = decide(row(d=12.0), "Positive")
+    check(reasons[0] == "S2 extended: +12.0% above the 10W EMA (over 10%) -- wait", f"extended says so ({reasons[0]})")
+    v, reasons = decide(row(rs=4.2, off=18.1), "Positive")
+    check(v == "HOLD" and reasons[0] == "S2, not strong enough: weekly RS +4.2 (needs above 10); 18.1% under the 52W high (needs 15% or less)"
+          and "10W EMA distance: +1.0%" in reasons, f"a weak S2 names each test it failed ({reasons[:4]})")
+    v, reasons = decide(row(rs=None), "Positive")
+    check(reasons[0] == "S2, not strong enough: weekly RS unknown (needs above 10)", f"...and a missing number as unknown ({reasons[0]})")
+    v, reasons = decide(row(d=-5.0), "Positive")
+    check(reasons[0] == "S2, 5.0% under the 10W EMA (over 3%)", f"under the 10W says so ({reasons[0]})")
     v, reasons = decide(row(stage=S1, mom=REC, ta="Exit"), "Positive")
-    check(reasons[0].startswith("Early Accumulate: an S1 base turning (Stage Mom Recovering; TA Rules not counted"),
-          f"the S1 early Accumulate says why ({reasons[0]})")
-    v, reasons = decide(row(mom=WEAK, d=0.7), "Positive")
-    check(v == "HOLD" and reasons[0] == "S2 buy zone (+0.7% from the 10W EMA) but Stage Mom Declining: wait",
-          f"a fading buy zone says why it is a Hold ({reasons[0]})")
+    check(reasons[0] == "S1 base turning (Stage Mom Recovering): wait for Stage 2 or a breakout", f"the S1 Hold says what it waits for ({reasons[0]})")
+    v, reasons = decide(row(stage=S4, ta="Maintain/Add"), "Positive")
+    check(reasons[0] == "S4 with TA turning up: still a decline, not a buy", f"the S4 Caution says TA is turning ({reasons[0]})")
+    check(decide(row(stage=S4, ta="Wait/Watch"), "Positive")[1][0] == "S4 decline", "...and a plain S4 decline as before")
     v, reasons = decide(row(wrap_s2_status="Continues trend", stage_weeks=14, wrap_rs_rank=93.0, wrap_rs_band="Elite",
                             wrap_warnings=["Guidance cut", "Distribution warning"]), "Positive")
     check(v == "ACCUMULATE" and "S2 run Continues trend (14w)" in reasons[-2] and "Wrap RS rank 93 (Elite)" in reasons[-2]
@@ -231,9 +253,17 @@ check("news_risk" in p and "material_negative" in p and '"verdict"' not in p.spl
       "the schema asks for news_risk, not a verdict")
 check("does NOT change it" in p and "lowered" not in p.lower(),
       "the prompt says a material negative event is FYI and does not change the verdict")
-check("within 3% of the 10W EMA" in p and "unless Stage Mom is Losing momentum or Declining" in p
+check("weekly RS above 10, no more than 15% under the 52-week high, and between 3% under and 10% above the 10W EMA" in p
+      and "S4: CAUTION" in p and "early ACCUMULATE" not in p
       and "Sentiment, Trend, Tech Uptrend, CE, PEAD" in p and "are context for the write-up" in p,
-      "the prompt states the Stage x TA rule, with the 10W buy zone, and what is only context")
+      "the prompt states the Stage x TA rule, with the strong-stock test, and what is only context")
+import glossary
+_g = glossary.column_definitions(dict(sd.DEFAULT_SETTINGS), glossary.ema_col_labels(dict(sd.DEFAULT_SETTINGS)))
+check(all(x in _g["Expert Take"] for x in ("weekly RS above 10", "within 15% of its 52-week high", "10% above the 10W EMA"))
+      and "early Accumulate" not in _g["Expert Take"] and "early Accumulate" not in _g["Stage Mom"],
+      "the Expert Take and Stage Mom definitions state the new rule")
+check((ev.EXPERT_RS_MIN, ev.EXPERT_HIGH_PCT, ev.EXPERT_10W_UNDER_PCT, ev.EXPERT_10W_ABOVE_PCT) == (10.0, 15.0, 3.0, 10.0),
+      "the four limits")
 for c in ev.NEWS_RISK_CATEGORIES:
     check(c in p, f"the prompt lists the category '{c}'")
 

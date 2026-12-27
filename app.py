@@ -159,6 +159,7 @@ from stage_analysis import (
     upload_status as stage_upload_status, late_upload_notice as stage_late_notice,
     STAGE_ANALYSIS_FILE, COLUMN_DEFS as STAGE_COLUMN_DEFS, DEFAULT_VISIBLE_KEYS as STAGE_VISIBLE_KEYS,
     EXPORT_COLUMN_KEYS, TARGET_COLUMN_KEYS, wrap_scan_names, column_notice as stage_column_notice,
+    listing_notices,
     DEFAULT_HIDDEN_LABELS as STAGE_HIDDEN_LABELS,
 )
 from column_layout import reorder as reorder_columns, LAYOUT_FLAG
@@ -4067,6 +4068,12 @@ def render_stage_analysis_upload():
         for column, values in report["bad_values"].items():
             st.warning(f"{column}: unrecognised value(s) {', '.join(values)} -- words are kept as written, "
                        "numbers and dates that would not read were left blank.")
+        # A stock listed on both NSE and BSE: the row of the listing you do not hold.
+        _skipped_note, _listing_warning = listing_notices(records, universe)
+        if _listing_warning:
+            st.warning(_listing_warning)
+        if _skipped_note:
+            st.caption(_skipped_note)
         if unmatched:
             st.caption("In the file but on none of your watchlists: " + ", ".join(unmatched))
         if missing:
