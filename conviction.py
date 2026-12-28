@@ -1,7 +1,7 @@
 """Conviction (owner, 2026-11-29): High / Medium / Low beside Expert Take -- how strongly the business and the
 market's own screens back the stock. It never changes the Expert Take verdict (Stage + TA Rules), which stays the
-"when"; Conviction is the "how much": an Accumulate with High Conviction is a strong Stage 2 stock the business backs too,
-and "Accumulate · Wait" (more than 5% above its 10W EMA) with Positive Sentiment and six strength scans is a leader to add
+"when"; Conviction is the "how much": an Accumulate with High Conviction is a Stage 2 stock the business and the scans back too,
+and "Accumulate · Wait for retracement" (more than 5% above its 10W EMA) with Positive Sentiment and six strength scans is a leader to add
 once it cools.
 
 Points (owner's choices, 2026-11-29):

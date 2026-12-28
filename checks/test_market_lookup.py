@@ -399,7 +399,7 @@ check(zed["ai"]["sentiment"] == old_rec["ai"]["sentiment"]
 _staged = ma.public_record(dict(row, stage="S2 Advancing", stage_mom="Strong ↑", cheat_entry="No", pead="No",
                                 stage_uploaded="2026-10-28"),
                            "screener", fundamental={"sentiment": "Positive", "reasoning": "r"}, as_of=now_iso(30))
-# The recompute carries a 10W EMA 1.5% under the close, weekly RS 20 and a close 5% under the high: a strong S2 stock.
+# The recompute carries a 10W EMA 1.5% under the close: an S2 stock to add.
 _out = ml.lookup(["ZED.NS"], db=FakeDB(LISTINGS, market={"ZED.NS": _staged}),
                  compute=lambda tickers, settings=None, **k: {t: dict(row, ticker=t, ema10=100.0, rs_weekly=20.0, week52_distance=5.0)
                                                                 for t in tickers})
@@ -407,8 +407,7 @@ _m = _out[0]["record"]["metrics"]
 check(_m["expert_take"] == "Accumulate" and _m.get("expert_action") == "Accumulate · Add" and _m["stage"] == "S2 Advancing",
       f"a recomputed screener ticker keeps its stored Stage, and Expert Take uses it (S2, Maintain/Add, "
       f"+1.5% from the 10W -> Accumulate; got {_m['expert_take']})")
-check(str(_m.get("expert_take_why", "")).startswith("Accumulate · Add: S2 strong stock: weekly RS +20.0, 5.0% under the 52W high, "
-                                                       "+1.5% from the 10W EMA; Stage: S2 Advancing"),
+check(str(_m.get("expert_take_why", "")).startswith("Accumulate · Add: S2, 1.5% above the 10W EMA (within 5%); Stage: S2 Advancing"),
       f"...and the explain group's reasons name the Stage ({_m.get('expert_take_why')})")
 # Conviction (2026-11-29): rebuilt from the stored Sentiment and the stored Strength Scans count -- the scan groups are
 # not in the database -- before the verdict, whose reasons name it. It used to be dropped by every live recompute.

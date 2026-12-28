@@ -150,11 +150,10 @@ def column_definitions(settings, labels):
             "wins. No Stage: Pending. S1: Accumulate on a Bullish Signal (base breakout); with Stage Mom Accelerating or "
             "Recovering it is a base turning, Hold until Stage 2 or a breakout (TA not counted). "
             "TA Exit (under the 40W EMA, or a broken support) or Be Cautious (under the 20W): Caution. S4: Caution, even with "
-            "TA turning up. S2: Accumulate on a Bullish Signal, or for a strong stock: weekly RS above 10 and "
-            "within 15% of its 52-week high; otherwise Hold. S1 and S3 otherwise: Hold. "
-            "After the verdict comes what to do (it is the Expert Action column, to filter on): Add up to 5% above the 10W EMA, "
-            "Wait when it is further above; a Hold says what it waits for. Sentiment, Trend, "
-            "Tech Uptrend, Conviction, CE, PEAD, Stage Mom outside S1, the Stage 2 run and the export's RS rank are shown as context, not counted; "
+            "TA turning up. S2: Accumulate. S1 and S3 otherwise: Hold. "
+            "After the verdict comes what to do (it is the Expert Action column, to filter on). In S2 the 10W EMA decides it: Add from "
+            "the line to 5% above the 10W EMA, Wait for retracement further above, Wait for strength below it; a Hold says what it "
+            "waits for. Sentiment, Trend, Tech Uptrend, Conviction, weekly RS, the 52-week high, CE, PEAD, Stage Mom outside S1, the Stage 2 run and the export's RS rank are shown as context, not counted; "
             "the export's warnings (a guidance cut, a distribution warning...) are an FYI line. The nightly AI explains it and writes a "
             f"trade plan, and reads the last {EXPERT_NEWS_WINDOW_DAYS} days of material news: a dated negative "
             "event (fraud, a regulator's action, a lost contract, dilution...) is shown as an FYI, marked ⚑, and "
@@ -163,11 +162,10 @@ def column_definitions(settings, labels):
             "haven't set a Flag. Hover a cell for what decided it and the trade plan."
         ),
         "Expert Action": (
-            "Expert Take with what to do, as its cell shows it. Accumulate · Add: a strong Stage 2 stock within 5% of its "
-            "10W EMA, or a breakout. Accumulate · Wait: the same stock more than 5% above it; wait for it to come back. "
-            "Hold · Wait for strength: Stage 2 but weekly RS is 10 or less, it is over 15% under its 52-week high, or it has "
-            "fallen more than 5% under the 10W EMA. Hold · Wait for breakout: Stage 1, still basing. Hold · Don't add: Stage 3, "
-            "topping. Caution and Pending have nothing to add. Sorting on Expert Take uses this order too."
+            "Expert Take with what to do, as its cell shows it. Accumulate · Add: a Stage 2 stock from its 10W EMA to 5% above it, or "
+            "a Stage 1 breakout. Accumulate · Wait for retracement: Stage 2, more than 5% above the 10W EMA; wait for it to come back. "
+            "Accumulate · Wait for strength: Stage 2, below the 10W EMA; wait for it to get back above. "
+            "Hold · Wait for breakout: Stage 1, still basing. Hold · Don't add: Stage 3, topping. Caution and Pending have nothing to add. Sorting on Expert Take uses this order too."
         ),
         "Expert News?": (
             f"Whether the Expert Take write-up had any news behind it: the last {EXPERT_NEWS_WINDOW_DAYS} days' "
@@ -223,7 +221,7 @@ def column_definitions(settings, labels):
             "52-week high +1, RS above 10 within 5% of it +2. For every stock, a weak price takes 1 off: weekly RS below "
             "-10 and more than 25% under the 52-week high. +2 or more is High, -1 or less Low, else Medium. "
             "It sits beside Expert Take and never changes its verdict: Expert Take says when (the chart), "
-            "Conviction says how much (e.g. an Accumulate with High Conviction is a strong Stage 2 stock the business backs too). Hover for the parts."
+            "Conviction says how much (e.g. an Accumulate with High Conviction is a Stage 2 stock the business and the scans back too). Hover for the parts."
         ),
         "Stage": (
             "Stage Analysis: the current market stage -- S1 Accumulation (sideways, often at the bottom of "

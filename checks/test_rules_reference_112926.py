@@ -57,7 +57,7 @@ RISKS = BIG_SHOCKS | {"regulatory or legal action", "management or auditor exit"
 RULES = {"cutoff": 2, "guidance": 2, "cap": 2, "window": 14, "outlook_needs_blank_mgmt": True,
          "growth_needs_blank_result": True, "shocks_only": True, "strength_one": 3, "strength_two": 6,
          "proxy_one": (0.0, 10.0), "proxy_two": (10.0, 5.0), "high_at": 2, "low_at": -1,
-         "rs_min": 10.0, "high": 15.0, "under": 5.0, "add": 5.0, "wait_is_hold": False, "fading_is_hold": False, "s1_waits": True, "s4_turn": (),
+         "add": 5.0, "floor": 0.0, "strong_only": False, "wait_is_hold": False, "unknown_ta_adds": False, "s1_waits": True, "s4_turn": (),
          "weak": (-10.0, 25.0), "wrap_lists": True, "rating_memory": 90, "optimistic": 0}
 
 
@@ -167,10 +167,8 @@ def ref_expert(row, P=RULES):
     s = stage[:2]
     c, e = row.get("last_close"), row.get("ema10")
     d = round((c / e - 1) * 100, 4) if isinstance(c, (int, float)) and isinstance(e, (int, float)) and e else None
-    rs, off = row.get("rs_weekly"), row.get("week52_distance")
-    known = all(isinstance(x, (int, float)) and not isinstance(x, bool) and x == x for x in (rs, off))
     # Owner, 2026-12-28 (the labels) over 2026-12-27. Written as the table reads, not in the code's order: what is a
-    # warning, what is a buy and whether to add or wait, and what a Hold waits for.
+    # warning, what a Hold waits for, and last Stage 2, which the 10W EMA alone sorts.
     turning_base = s == "S1" and mom in ("Accelerating", "Recovering")
     if s == "S4" or (ta in ("Exit", "Be Cautious") and not (turning_base and P["s1_waits"])):
         return ("HOLD", "Hold · Don't add") if s == "S4" and ta in P["s4_turn"] else ("CAUTION", "Caution")
@@ -178,17 +176,18 @@ def ref_expert(row, P=RULES):
         return "HOLD", "Hold · Don't add"
     if s == "S1":
         return ("ACCUMULATE", "Accumulate · Add") if ta == "Bullish Signal" else ("HOLD", "Hold · Wait for breakout")
-    strong = known and rs > P["rs_min"] and off <= P["high"] and ta in ("Maintain/Add", "Wait/Watch", "Momentum Fading")
-    if P["fading_is_hold"] and ta == "Momentum Fading":
-        strong = False
-    near_or_above = d is not None and d >= -P["under"]
-    # A breakout with no 10W EMA to measure is still one, to wait on; a strong stock without one is not judged.
-    if (ta == "Bullish Signal" and d is None) or ((strong or ta == "Bullish Signal") and near_or_above):
-        stretched = d is None or d > P["add"]
-        if stretched and P["wait_is_hold"]:
-            return "HOLD", "Hold · Wait for strength"
-        return "ACCUMULATE", "Accumulate · Wait" if stretched else "Accumulate · Add"
-    return "HOLD", "Hold · Wait for strength"
+    # Stage 2 with no warning is always an Accumulate: Add from the 10W EMA to 5% above it, a retracement to wait for
+    # further up, strength to wait for underneath. Whatever cannot be read (the 10W EMA, TA Rules) is never an Add.
+    label = "Accumulate · Wait for strength"
+    if d is not None and d > P["add"]:
+        label = "Accumulate · Wait for retracement"
+    elif d is not None and d >= P["floor"] and (ta or P["unknown_ta_adds"]):
+        label = "Accumulate · Add"
+    if P["strong_only"] and not ((row.get("rs_weekly") or 0) > 10 and (row.get("week52_distance") or 0) <= 15):
+        label = "Accumulate · Wait for strength"
+    if P["wait_is_hold"] and label.endswith("strength"):
+        return "HOLD", "Hold · Wait for strength"
+    return "ACCUMULATE", label
 
 
 # --- The cases -------------------------------------------------------------------------------------------------------
@@ -253,13 +252,13 @@ def cases(n, seed):
         prices = {"rs_weekly": pick([15.0, 10.0, 10.0001, 0.0, 0.0001, -3.0, -10.0, -10.0001, -30.0, None, float("nan"), True]),
                   "week52_distance": pick([0.0, 5.0, 5.0001, 10.0, 10.0001, 25.0, 25.0001, 30.0, None])}
         groups = GROUPS if rng.random() < 0.85 else pick([{}, None, {"strength": []}, {"flow_buy": ["Flow X"]}])
-        # Stage 2 on Maintain/Add is drawn often: the strong-stock test has four limits, and each needs cases on both sides.
+        # Stage 2 on Maintain/Add is drawn often: its two lines (the 10W EMA, 5% above it) each need cases on both sides.
         chart = {"stage": pick(["S2 Advancing"] * 4 + ["S1 Accumulation", "S2 Advancing", "S3 Distribution", "S4 Decline", "Unknown", None, "S2"]),
                  "ta_rules": pick(["Maintain/Add"] * 3 + ["Bullish Signal", "Maintain/Add", "Wait/Watch", "Momentum Fading", "Be Cautious", "Exit", None]),
                  "stage_mom": pick(["Accelerating", "Recovering", "Losing momentum", "Declining", "Strong ↑", None]),
                  "ema10": pick([100.0] * 6 + [0, None]),
-                 "last_close": pick([105.0, 95.0, 105.0001, 94.9999, 100.0, 110.0, 80.0, 94.5, 106.0, None])}
-        # Expert Take's own strength numbers, so that a strong S2 stock is common enough to test every edge of the rule.
+                 "last_close": pick([105.0, 95.0, 105.0001, 99.9999, 100.0, 110.0, 80.0, 99.5, 106.0, 104.5, 102.0, None])}
+        # Strong and weak S2 stocks alike: the strength numbers no longer count, and R2 would show it if they did.
         strength = {"rs_weekly": pick([30.0, 15.0, 10.0001, 10.0, 7.0, -5.0, None, float("nan"), True]),
                     "week52_distance": pick([0.0, 5.0, 15.0, 15.0001, 18.0, 40.0, None])}
         yield row, view, expert, prices, groups, chart, strength
@@ -267,11 +266,10 @@ def cases(n, seed):
 
 # How each branch of the Expert Take rule opens its reason: every one must be reached.
 EXPERT_BRANCHES = ("S1 base breakout", "S1 base turning", "S1 basing", "Exit signal in S2", "Trend cracking in S1",
-                   "S4 with TA turning up", "S4 decline", "S2 breakout", "S2 breakout, stretched", "S2 breakout, distance", "S2 strong stock:",
-                   "S2 strong stock, stretched", "S2, not strong", "S2, 5.0% under", "S2, 20.0% under", "S2, distance",
-                   "S2, TA Rules unknown", "S3 topping")
-EXPERT_LABELS = ("Accumulate · Add", "Accumulate · Wait", "Hold · Wait for strength", "Hold · Wait for breakout", "Hold · Don't add",
-                 "Caution", "Pending")
+                   "S4 with TA turning up", "S4 decline", "S2 breakout, 2.0% above", "S2 breakout, 10.0% above", "S2 breakout, 0.5% below",
+                   "S2, 2.0% above", "S2, 10.0% above", "S2, 0.5% below", "S2, distance", "S2, TA Rules unknown", "S3 topping")
+EXPERT_LABELS = ("Accumulate · Add", "Accumulate · Wait for retracement", "Accumulate · Wait for strength", "Hold · Wait for breakout",
+                 "Hold · Don't add", "Caution", "Pending")
 
 
 def compare(n, seed, P=RULES, cover=None):
@@ -345,11 +343,11 @@ PLANTED = {
     "Low at 0": {"low_at": 0},
     "Add up to 6% above the 10W": {"add": 6.0},
     "Add up to 4% above the 10W": {"add": 4.0},
-    "Accumulate down to 4% under the 10W": {"under": 4.0},
-    "a stretched stock on Hold again": {"wait_is_hold": True},
-    "Momentum Fading on Hold again": {"fading_is_hold": True},
-    "a strong stock at weekly RS 5": {"rs_min": 5.0},
-    "a strong stock within 20% of the high": {"high": 20.0},
+    "Add down to 1% below the 10W": {"floor": -1.0},
+    "Add only from 1% above the 10W": {"floor": 1.0},
+    "the strong-stock test back": {"strong_only": True},
+    "an S2 stock below the 10W on Hold again": {"wait_is_hold": True},
+    "an Add with no TA reading": {"unknown_ta_adds": True},
     "a turning S1 on Caution when TA says Exit": {"s1_waits": False},
     "weak price at 30% under the high": {"weak": (-10.0, 30.0)},
     "the Wrap lists ignored": {"wrap_lists": False},

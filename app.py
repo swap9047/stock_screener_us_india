@@ -3125,7 +3125,7 @@ def apply_sort_levels(rows, levels, ranks=None):
     for sort_field, ascending in reversed(levels):
         if sort_field == "expert_take":
             # The cell shows the label ("Accumulate · Add"), the field holds only its first word: order the labels
-            # first, so Add comes above Wait instead of the two mixed together.
+            # first, so Add comes above the Waits instead of all of them mixed together.
             rows = apply_sort(rows, "expert_action", ascending, rank=ranks.get("expert_action"))
         rows = apply_sort(rows, sort_field, ascending, rank=ranks.get(sort_field))
     return rows
@@ -5475,7 +5475,7 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
             # with the columns beside it.
             take = expert_take_for_row(row_now, v)
             verdict = take["verdict"]
-            # With what to do: "🟢 Accumulate · Wait" (owner, 2026-12-28).
+            # With what to do: "🟢 Accumulate · Wait for strength" (owner, 2026-12-28).
             badge = f"{EXPERT_TAKE_EMOJI[verdict.title()]} {take['label']}"
             # ⚑: a material negative news item from the last 14 days, as FYI
             # (owner, 2026-11-01: news no longer changes the verdict; from
