@@ -1,12 +1,12 @@
-"""Expert Take's label says what to do: "Accumulate · Add", "Accumulate · Wait", "Hold · Wait for strength"...
-(owner, 2026-12-28).
+"""Expert Take's label says what to do: "Accumulate · Add", "Accumulate · Wait for retracement", "Hold · Don't add"...
+(owner, 2026-12-28; the same day Stage 2 became an Accumulate throughout, its label set by the 10W EMA alone).
 
 The verdict word stays Accumulate / Hold / Caution / Pending (`expert_take`), so saved rules, alerts and the weekly
 wrap-up read it as before; the full label is a field of its own (`expert_action`), filterable and published.
 
-  Stage 2, strong, from 5% under to 5% above the 10W EMA   Accumulate · Add
-  Stage 2, strong, more than 5% above                      Accumulate · Wait
-  Stage 2, not strong (or more than 5% under the 10W)      Hold · Wait for strength
+  Stage 2, from the 10W EMA to 5% above it                 Accumulate · Add
+  Stage 2, more than 5% above                              Accumulate · Wait for retracement
+  Stage 2, below the 10W EMA                               Accumulate · Wait for strength
   Stage 1 on a Bullish Signal                              Accumulate · Add
   Stage 1 otherwise                                        Hold · Wait for breakout
   Stage 3                                                  Hold · Don't add
@@ -14,17 +14,17 @@ wrap-up read it as before; the full label is a field of its own (`expert_action`
   no Stage                                                 Pending
 
   A1  the label of every row of the table, at its edges
-  A2  on every Stage x TA x momentum x distance x strength: the label opens with the verdict word, is one of the listed
-      values, every listed value is reached, and Sentiment / Conviction never move it
+  A2  on every Stage x TA x momentum x distance: the label opens with the verdict word, is one of the listed values,
+      every listed value is reached, and Sentiment, Conviction, weekly RS and the 52-week high never move it
   A3  one function puts both fields on a row, and every path that sets the verdict sets the label with it: the app's
       rows, the publish, a live lookup
   A4  the label filters: offered best-first in the Filters panel, "Accumulate · Add" picks only those, a saved scan of
-      it matches the same stocks, and a rule on the verdict word still matches Add and Wait alike
+      it matches the same stocks, and a rule on the verdict word still matches every Accumulate alike
   A5  a rule on the label is kept out of the write-up's prompt, like one on the verdict (the model must not be shown
       its own last answer)
   A6  published in the trend group with its definition; the why text opens with the label
-  A7  the rule's wording in the prompt, the glossary and the metric's description states the 5% line, not the old 10%
-  A8  rendered: the cell shows the label, sorting on Expert Take puts Add above Wait, the ticker's hover names the
+  A7  the rule's wording in the prompt, the glossary and the metric's description states the 10W lines, not the old strength test
+  A8  rendered: the cell shows the label, sorting on Expert Take puts Add above the Waits, the ticker's hover names the
       label, the Expert Action column is offered but hidden, and the panel's filter leaves only the Add stock
 
 Offline: invented tickers, synthetic prices, no network, no data files.
@@ -62,14 +62,14 @@ def check(ok, label):
     print("PASS" if ok else "FAIL", label)
 
 
-ADD, WAIT = "Accumulate · Add", "Accumulate · Wait"
-STRENGTH, BREAKOUT, DONT = "Hold · Wait for strength", "Hold · Wait for breakout", "Hold · Don't add"
+ADD, WAIT, STRENGTH = "Accumulate · Add", "Accumulate · Wait for retracement", "Accumulate · Wait for strength"
+BREAKOUT, DONT = "Hold · Wait for breakout", "Hold · Don't add"
 LABELS = [ADD, WAIT, STRENGTH, BREAKOUT, DONT, "Caution", "Pending"]
 S1, S2, S3, S4 = "S1 Accumulation", "S2 Advancing", "S3 Distribution", "S4 Decline"
 
 
 def row(stage=S2, ta="Maintain/Add", d=1.0, rs=20.0, off=5.0, mom=None, **kw):
-    """A strong Stage 2 stock whose close is `d`% from a 10W EMA of 100 (None: no 10W EMA)."""
+    """A Stage 2 stock whose close is `d`% from a 10W EMA of 100 (None: no 10W EMA)."""
     return {"stage": stage, "ta_rules": ta, "stage_mom": mom, "rs_weekly": rs, "week52_distance": off,
             "last_close": 100.0 + (d or 0), "ema10": None if d is None else 100.0, **kw}
 
@@ -80,24 +80,23 @@ def take(r):
 
 # --- A1 ------------------------------------------------------------------------------------------------------
 for r, want, why in (
-    (row(d=5.0), ADD, "S2 strong, 5.0% above the 10W"),
-    (row(d=0.0), ADD, "...on the 10W"),
-    (row(d=-5.0), ADD, "...5.0% under"),
-    (row(d=5.1), WAIT, "...5.1% above: stretched"),
+    (row(d=0.0), ADD, "S2 on its 10W EMA"),
+    (row(d=5.0), ADD, "...5.0% above it"),
+    (row(d=5.1), WAIT, "...5.1% above: wait for a retracement"),
     (row(d=45.0), WAIT, "...45% above: still Accumulate, wait"),
-    (row(d=-5.1), STRENGTH, "...5.1% under the 10W: no longer strong"),
-    (row(d=None), STRENGTH, "...no 10W EMA on the row: never a guess"),
-    (row(rs=10.1), ADD, "weekly RS 10.1"),
-    (row(rs=10.0), STRENGTH, "weekly RS 10.0: not above 10"),
-    (row(off=15.0), ADD, "15.0% under the 52-week high"),
-    (row(off=15.1), STRENGTH, "15.1% under it"),
-    (row(rs=2.0, d=20.0), STRENGTH, "not strong and stretched: strength comes first"),
-    (row(ta="Momentum Fading"), ADD, "S2 strong on Momentum Fading: Stage and strength decide"),
-    (row(ta="Wait/Watch", d=9.0), WAIT, "S2 strong on Wait/Watch, 9% above"),
-    (row(ta=None), STRENGTH, "S2 with no TA reading: an Exit cannot be ruled out, never a guess"),
-    (row(ta="Bullish Signal", rs=-5.0, off=40.0), ADD, "S2 breakout: no strength test"),
-    (row(ta="Bullish Signal", d=12.0), WAIT, "S2 breakout 12% above: wait"),
-    (row(ta="Bullish Signal", d=-9.0), STRENGTH, "S2 breakout that fell 9% under the 10W: not a buy"),
+    (row(d=-0.1), STRENGTH, "...0.1% below: wait for strength"),
+    (row(d=-20.0), STRENGTH, "...20% below: the same"),
+    (row(d=None), STRENGTH, "...no 10W EMA on the row: never an Add on a guess"),
+    (row(rs=-30.0, off=60.0), ADD, "weekly RS and the 52-week high no longer count: a weak S2 stock within 5% is an Add"),
+    (row(rs=None, off=None), ADD, "...nor does a row without them wait"),
+    (row(rs=-30.0, off=60.0, d=20.0), WAIT, "...and a weak one 20% above waits for a retracement"),
+    (row(ta="Momentum Fading"), ADD, "S2 on Momentum Fading: not a warning"),
+    (row(ta="Wait/Watch", d=9.0), WAIT, "S2 on Wait/Watch, 9% above"),
+    (row(ta=None), STRENGTH, "S2 with no TA reading: an Exit cannot be ruled out, so never an Add"),
+    (row(ta=None, d=9.0), WAIT, "...9% above it waits for a retracement as any other"),
+    (row(ta="Bullish Signal"), ADD, "S2 breakout within 5%"),
+    (row(ta="Bullish Signal", d=12.0), WAIT, "S2 breakout 12% above: the same line"),
+    (row(ta="Bullish Signal", d=-9.0), STRENGTH, "S2 breakout that fell 9% below the 10W"),
     (row(ta="Exit"), "Caution", "S2 on Exit"),
     (row(ta="Be Cautious"), "Caution", "S2 on Be Cautious"),
     (row(stage=S1, ta="Bullish Signal", d=12.0), ADD, "S1 breakout"),
@@ -112,24 +111,28 @@ for r, want, why in (
 ):
     got = take(r).get("label")
     check(got == want, f"A1: {why} -> {want} (got {got})")
-check(take(row(d=12.0))["reasons"][0] == "S2 strong stock, stretched: weekly RS +20.0, 5.0% under the 52W high, +12.0% "
-      "from the 10W EMA (over 5%): wait for it to come within 5%", f"A1: Wait says what it waits for ({take(row(d=12.0))['reasons'][0]})")
+for d, want in ((2.3, "S2, 2.3% above the 10W EMA (within 5%)"), (12.0, "S2, 12.0% above the 10W EMA: wait for it to come back within 5%"),
+                (-3.4, "S2, 3.4% below the 10W EMA: wait for it to get back above")):
+    check(take(row(d=d))["reasons"][0] == want, f"A1: the reason gives the distance and what it waits for ({take(row(d=d))['reasons'][0]})")
+check("Weekly RS -4.0 · 22.5% under the 52W high" in take(row(rs=-4.0, off=22.5))["reasons"][-1],
+      "A1: weekly RS and the distance to the high stay in the reasons, as context")
 
 # --- A2 ------------------------------------------------------------------------------------------------------
 seen, bad = set(), []
 for stage, ta, mom, d, rs, off in itertools.product(
         (S1, S2, S3, S4, None, "Unknown"),
         ("Bullish Signal", "Maintain/Add", "Wait/Watch", "Momentum Fading", "Be Cautious", "Exit", None),
-        ("Accelerating", "Declining", None), (-20.0, -5.0, 0.0, 5.0, 5.1, 30.0, None), (25.0, 3.0, None), (2.0, 30.0, None)):
+        ("Accelerating", "Declining", None), (-20.0, -0.1, 0.0, 5.0, 5.1, 30.0, None), (25.0, 3.0, None), (2.0, 30.0, None)):
     r = row(stage, ta, d, rs, off, mom)
     t = take(r)
     label = t.get("label")
     seen.add(label)
     if label not in LABELS or label.split(" · ")[0].upper() != t["verdict"]:
         bad.append((stage, ta, d, label, t["verdict"]))
-    for s, c in (("Positive", "High"), ("Negative", "Low")):
-        if take(dict(r, sentiment=s, conviction=c)).get("label") != label:
-            bad.append(("moved by", s, c, stage, ta))
+    for other in ({"sentiment": "Positive", "conviction": "High"}, {"sentiment": "Negative", "conviction": "Low"},
+                  {"rs_weekly": 40.0, "week52_distance": 0.0}):
+        if take(dict(r, **other)).get("label") != label:
+            bad.append(("moved by", other, stage, ta))
 check(not bad, f"A2: the label opens with the verdict word, is a listed value, and nothing else moves it ({bad[:2] or 'all agree'})")
 check(seen == set(LABELS), f"A2: every listed label is reached ({sorted(map(str, seen ^ set(LABELS))) or 'all'})")
 check(list(getattr(ev, "EXPERT_ACTIONS", ())) == LABELS == filters.CATEGORICAL_METRICS.get("expert_action"),
@@ -167,7 +170,7 @@ check(metrics.get("Expert Action") == "expert_action", "A4: Expert Action is fil
 choice = next((c for c in qf.column_choices(metrics) if c[2] == "expert_action"), None)
 check(choice == ("Expert Action", "cat", "expert_action") and qf.options_for("cat", "expert_action") == LABELS,
       f"A4: the Filters panel offers it as a pick-list, best first ({choice})")
-book = {"a": row(d=1.0), "b": row(d=9.0), "c": row(rs=1.0), "d": row(stage=S4)}
+book = {"a": row(d=1.0), "b": row(d=9.0), "c": row(d=-2.0), "d": row(stage=S4)}
 if hasattr(ev, "attach_expert_take"):
     for r in book.values():
         ev.attach_expert_take(r, {})
@@ -176,8 +179,8 @@ check([k for k, r in book.items() if qf.passes_all(r, [spec])] == ["a"]
       and [k for k, r in book.items() if filters.passes_filter_chain(r, qf.to_conditions([spec]))] == ["a"],
       "A4: 'Accumulate · Add' picks only the Add stock, and so does the scan saved from it")
 word = {"metric_a": "expert_take", "operator": "==", "compare_type": "value", "value": "Accumulate"}
-check([k for k, r in book.items() if filters.passes_filter(r, word)] == ["a", "b"],
-      "A4: a saved rule on the verdict word still matches Add and Wait alike")
+check([k for k, r in book.items() if filters.passes_filter(r, word)] == ["a", "b", "c"],
+      "A4: a saved rule on the verdict word matches every Accumulate alike")
 
 # --- A5 ------------------------------------------------------------------------------------------------------
 rule = {"id": "r1", "conditions": [dict(word, metric_a="expert_action", value=ADD)]}
@@ -189,7 +192,7 @@ check("expert_action" in ma.PUBLIC_FIELDS and "expert_action" in [f for f, *_ in
 cat = {c["field"]: c for c in ma.catalog(dict(sd.DEFAULT_SETTINGS))}
 check("expert_action" in cat and "Add" in cat["expert_action"]["description"], "A6: ...with a definition")
 why = ma.public_record({"ticker": "ACME", **row(d=9.0)}, "library")["metrics"]["expert_take_why"]
-check(why.startswith("Accumulate · Wait: S2 strong stock, stretched"), f"A6: the why text opens with the label ({why[:60]})")
+check(why.startswith("Accumulate · Wait for retracement: S2, 9.0% above the 10W EMA"), f"A6: the why text opens with the label ({why[:60]})")
 
 # --- A7 ------------------------------------------------------------------------------------------------------
 settings = dict(sd.DEFAULT_SETTINGS)
@@ -197,12 +200,13 @@ defs = glossary.column_definitions(settings, glossary.ema_col_labels(settings))
 prompt = ev.build_expert_prompt({"ticker": "ACME", "company_name": "Acme", "market": "wl1", **row(d=9.0)}, "", "", {})
 texts = {"the prompt": prompt, "the glossary": defs["Expert Take"], "the metric": cat["expert_take"]["description"]}
 for name, text in texts.items():
-    check("5%" in text and "10% above the 10W" not in text and "3% under" not in text.replace("more than 3% under the 40W", ""),
-          f"A7: {name} states the 5% line and not the old limits")
-check("Expert Action" in defs and all(x in defs["Expert Action"] for x in ("Add", "Wait", "Wait for strength", "Wait for breakout", "Don't add")),
+    check("5% above" in text and "retracement" in text and "strength" in text and "strong stock" not in text
+          and "RS above 10" not in text and "15%" not in text, f"A7: {name} states the 10W lines and not the old strength test")
+check("Expert Action" in defs and all(x in defs["Expert Action"] for x in LABELS[:5]),
       "A7: the glossary explains each label")
 check(WAIT in prompt, "A7: the write-up is told the label it is written for")
-check(ev.EXPERT_10W_ADD_PCT == 5.0 if hasattr(ev, "EXPERT_10W_ADD_PCT") else False, "A7: one 5% limit, both sides of the 10W")
+check(ev.EXPERT_10W_ADD_PCT == 5.0 and not hasattr(ev, "EXPERT_RS_MIN") and not hasattr(ev, "EXPERT_HIGH_PCT"),
+      "A7: one limit, 5% above the 10W; the strength limits are gone")
 
 # --- A8 rendered ----------------------------------------------------------------------------------------------
 APP = tempfile.mkdtemp(prefix="expert_action_")
@@ -222,7 +226,7 @@ os.environ["SKIP_GITHUB_PULL"] = "1"
 # Listed so that neither the file order nor the alphabet gives the order the sort must produce.
 WANT = {"EWAIT": WAIT, "BCAUT": "Caution", "GADD": ADD, "ADONT": DONT, "FBASE": BREAKOUT, "CPEND": "Pending", "DWEAK": STRENGTH}
 CRAFT = {"EWAIT": row(d=12.0), "BCAUT": row(stage=S4), "GADD": row(d=1.0), "ADONT": row(stage=S3), "FBASE": row(stage=S1),
-         "CPEND": row(stage=None), "DWEAK": row(rs=1.0)}
+         "CPEND": row(stage=None), "DWEAK": row(d=-3.0)}
 TICKERS = list(WANT)
 json.dump({"wl1": {"label": "List 1", "benchmark": "SPY"}}, open("markets.json", "w"))
 json.dump({"wl1": TICKERS}, open("watchlist.json", "w"))
@@ -324,11 +328,12 @@ def cell_colours(at, col):
 
 
 colours = cell_colours(at, i_et) if i_et is not None else {}
-check(colours.get("GADD") == colours.get("EWAIT") == "#1e8449" and colours.get("DWEAK") == colours.get("ADONT") == "#d4ac0d"
+check(colours.get("GADD") == colours.get("EWAIT") == colours.get("DWEAK") == "#1e8449"
+      and colours.get("FBASE") == colours.get("ADONT") == "#d4ac0d"
       and colours.get("BCAUT") == "#c0392b", f"A8: green, yellow and red follow the verdict word ({colours})")
 order = [WANT[t] for t in cells]
-check(order == LABELS, f"A8: sorted on Expert Take, Add comes above Wait and the Holds run best first ({order})")
-check('title="Expert Take: Accumulate · Wait' in cells.get("EWAIT", [""])[0], "A8: the ticker's hover names the label")
+check(order == LABELS, f"A8: sorted on Expert Take, Add comes first and the Holds after every Accumulate ({order})")
+check('title="Expert Take: Accumulate · Wait for retracement' in cells.get("EWAIT", [""])[0], "A8: the ticker's hover names the label")
 check(not any(h.startswith("Expert Action") for h in heads), "A8: the Expert Action column repeats the cell, so it starts hidden")
 picker = next((m for m in at.sidebar.multiselect if m.label == "Columns to show"), None)
 check(picker is not None and "Expert Action" in picker.options, "A8: ...and is offered in the column picker")

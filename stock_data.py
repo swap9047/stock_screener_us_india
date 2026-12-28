@@ -3028,7 +3028,7 @@ def apply_view_fields_to_rows(rows, fundamentals=None, expert_views=None, intere
       - sentiment is fundamentals_eval.sentiment_for_row's label (2026-11-29): the Stage export's Curr Result +
         Curr Mgmt plus the AI view's guidance change and analyst action, or, for a stock the export has no word
         for, the GUARDED AI value (_validate_sentiment), never the raw one;
-      - expert_take and expert_action (the same with what to do: "Accumulate · Wait")
+      - expert_take and expert_action (the same with what to do: "Accumulate · Wait for strength")
         are LIVE (expert_views.attach_expert_take): the verdict the
         row's own columns give -- Stage and TA Rules, the 10W EMA distance, and
         Stage Mom in S1 (Stage set just above); news from the stored write-up is

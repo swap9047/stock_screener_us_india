@@ -276,25 +276,24 @@ def expert_view_has_news(view):
 # So the columns decide, live (it cannot disagree with the table, the filters,
 # the alerts or Claude chat), and the AI explains it and reports the news.
 #
-# Stage x TA Rules since 2026-11-01 (owner: "stage and ta should suffice"); what makes an
-# S2 stock a buy was changed on 2026-12-27 (owner), on six years of weekly closes for the
-# watchlist stocks plus the rule's own inputs since October. "Beat" is the share of cases
-# ahead of the typical watchlist stock of the same market 13 weeks later:
-#   - the old Accumulate beat it 50% of the time (S1 turning 48%, S2 within 3% of the 10W
-#     EMA 53%), while the S2 stocks held back as "extended" did 56%: waiting for a
-#     pullback did not help, strength did. A strong S2 stock (the limits below) did 58%,
-#     and Stage Mom made no difference to it.
-#   - an S4 stock with TA turning up, a Hold until then, did 41%.
+# Stage x TA Rules since 2026-11-01 (owner: "stage and ta should suffice"). The rest rests on six
+# years of weekly closes for the watchlist stocks. "Beat" is the share of cases ahead of the
+# typical watchlist stock of the same market 13 weeks later (the typical stock is 50%):
+#   - S1 turning beat it 48% of the time and an S4 stock with TA turning up 41%: a Hold and a
+#     Caution since 2026-12-27.
+#   - an S2 stock TA Rules does not warn on, 54%: an Accumulate, all of them, since 2026-12-28
+#     (owner). For the two days before, only a strong one was (weekly RS above 10 and no more
+#     than 15% under the 52-week high): those did 57%, the ones held back 52%. The owner chose
+#     the simpler rule knowing that; strength stays in the reasons, as context, and in
+#     Conviction.
+#   - S1 did 47%, S3 45%, S4 44%.
 # Limits of that test: the stocks were today's list (it leans to past winners), Stage was
 # estimated from prices (poorly for S1), and the S4 weakness showed at 13 weeks, not at 4.
-# The labels (owner, 2026-12-28). A strong S2 stock more than 10% above its 10W EMA was a
-# Hold until then, and that line made most of the verdict's flips (39% of Accumulates lasted
-# a day). The same test said the distance hardly matters (up to 5% above beat the typical
-# stock 57% of the time, further above 56%), so it stays an Accumulate and the distance only
-# picks what to do: Add, or Wait. What a Hold waits for is in its label too; in the test Holds
-# came out in that order (S2 not strong 52%, S1 47%, S3 45%, S4 44%). TA Rules only makes the
-# Cautions and the breakouts: inside a Stage it told strong and weak stocks apart no further,
-# so a strong S2 stock on Momentum Fading or Wait/Watch is an Accumulate as well.
+# The labels (owner, 2026-12-28) say what to do. In S2 the 10W EMA alone picks one: "Add"
+# from the line to 5% above it, "Wait for retracement" further up, "Wait for strength" below
+# it. Until then distance could turn the verdict itself into a Hold, and that made most of its
+# flips (39% of Accumulates lasted a day). Inside a Stage, TA Rules' readings other than its
+# two warnings and the breakout told nothing further.
 # Tested top to bottom, first match wins:
 #
 #   no Stage / Unknown          PENDING (no stand-in: a late upload is flagged
@@ -308,22 +307,18 @@ def expert_view_has_news(view):
 #   S4                          CAUTION, also with TA at Maintain/Add or a Bullish Signal
 #   S1 otherwise                HOLD · Wait for breakout
 #   S3                          HOLD · Don't add
-#   S2                          ACCUMULATE on a Bullish Signal (a breakout) or for a strong
-#                               stock: weekly RS above EXPERT_RS_MIN and no more than
-#                               EXPERT_HIGH_PCT under the 52-week high. "· Add" while the
-#                               close is within EXPERT_10W_ADD_PCT of the 10W EMA, "· Wait"
-#                               further above it. Not strong, or further UNDER the 10W:
-#                               HOLD · Wait for strength, naming what is missing (a reading
-#                               the row lacks fails its test)
+#   S2                          ACCUMULATE, by the live close against the 10W EMA:
+#                                 from it to EXPERT_10W_ADD_PCT above  · Add
+#                                 further above                        · Wait for retracement
+#                                 below it                             · Wait for strength
+#                               (no 10W EMA or no TA reading on the row is never an Add)
 #
-# Sentiment, Conviction, Trend, Tech Uptrend, CE, PEAD, the Stage 2 run and the export's
-# RS rank are shown with the reasons as context but never decide, and the export's
+# Sentiment, Conviction, weekly RS, the 52-week high, Trend, Tech Uptrend, CE, PEAD, the Stage 2 run
+# and the export's RS rank are shown with the reasons as context but never decide, and the export's
 # warnings ("Guidance cut", "Distribution warning", ...) are an FYI line (owner,
-# 2026-12-19). The 10W distance is the LIVE close against the 10W
-# EMA (last_close vs ema10), so it follows the price on screen, as weekly RS and the
-# 52-week high do; TA Rules itself is read on the last completed weekly close.
-EXPERT_RS_MIN = 10.0
-EXPERT_HIGH_PCT = 15.0
+# 2026-12-19). The 10W distance is the LIVE close against the 10W EMA (last_close vs
+# ema10), so it follows the price on screen; TA Rules itself is read on the last completed
+# weekly close.
 EXPERT_10W_ADD_PCT = 5.0
 STAGES = ("S1 Accumulation", "S2 Advancing", "S3 Distribution", "S4 Decline")
 # The dot beside the ticker when you have not set a Flag (app._ticker_cell),
@@ -331,14 +326,14 @@ STAGES = ("S1 Accumulation", "S2 Advancing", "S3 Distribution", "S4 Decline")
 EXPERT_TAKE_EMOJI = {"Accumulate": "🟢", "Hold": "🟡", "Caution": "🔴", "Pending": "⚪"}
 # The full label, best first: the verdict word, then what to do. It is the row's `expert_action` (filters.py holds the
 # same list for its pick-lists); `expert_take` stays the word alone, which saved rules and alerts compare with.
-_ADD, _WAIT = "Accumulate · Add", "Accumulate · Wait"
-_WAIT_STRENGTH, _WAIT_BREAKOUT, _DONT_ADD = "Hold · Wait for strength", "Hold · Wait for breakout", "Hold · Don't add"
-EXPERT_ACTIONS = (_ADD, _WAIT, _WAIT_STRENGTH, _WAIT_BREAKOUT, _DONT_ADD, "Caution", "Pending")
+_ADD, _WAIT_RETRACE, _WAIT_STRENGTH = "Accumulate · Add", "Accumulate · Wait for retracement", "Accumulate · Wait for strength"
+_WAIT_BREAKOUT, _DONT_ADD = "Hold · Wait for breakout", "Hold · Don't add"
+EXPERT_ACTIONS = (_ADD, _WAIT_RETRACE, _WAIT_STRENGTH, _WAIT_BREAKOUT, _DONT_ADD, "Caution", "Pending")
 NO_STAGE_REASON = "No Stage Analysis for this stock yet -- upload the weekly CSV"
 # Stage Mom (the TheWrap export's momentum phase, 2026-12-19) turning up: it counts only in S1.
 _MOM_UP = ("Accelerating", "Recovering")
-# The TA Rules readings that neither warn nor break out: an S2 stock on one is judged on its strength.
-_TA_NEUTRAL = ("Maintain/Add", "Wait/Watch", "Momentum Fading")
+# The TA Rules readings that are not a warning. An S2 stock with none of them (too little history) is never an Add.
+_TA_CLEAR = ("Bullish Signal", "Maintain/Add", "Wait/Watch", "Momentum Fading")
 
 
 def _num(x):
@@ -365,35 +360,19 @@ def _ta_reason(row, ta):
     return f"TA Rules: {ta or 'n/a'}" + (f" ({why})" if why else "")
 
 
-def _s2_call(row, ta, d):
-    """(label, why) for an S2 stock not on Exit / Be Cautious. `d` is distance_to_10w; a reading the row lacks fails
-    its test, never a guess."""
-    limit = f"{EXPERT_10W_ADD_PCT:g}%"
-    stretched = d is not None and d > EXPERT_10W_ADD_PCT
-    breakout = ta == "Bullish Signal"
+def _s2_call(ta, d):
+    """(label, why) for an S2 stock not on Exit / Be Cautious: always an Accumulate, and the close against the 10W EMA
+    (`d`, distance_to_10w) says what to do. A reading the row lacks never makes an Add."""
+    what, limit = "S2 breakout" if ta == "Bullish Signal" else "S2", f"{EXPERT_10W_ADD_PCT:g}%"
     if d is None:
-        return (_WAIT, "S2 breakout, distance to the 10W EMA unknown") if breakout else (
-            _WAIT_STRENGTH, "S2, distance to the 10W EMA unknown")
-    if d < -EXPERT_10W_ADD_PCT:
-        return _WAIT_STRENGTH, f"S2, {-d:.1f}% under the 10W EMA (over {limit})"
-    if breakout:
-        return (_WAIT, f"S2 breakout, stretched: {d:+.1f}% above the 10W EMA (over {limit}): wait for it to come "
-                       f"within {limit}") if stretched else (_ADD, "S2 breakout")
-    if ta not in _TA_NEUTRAL:
-        return _WAIT_STRENGTH, "S2, TA Rules unknown"
-    rs, off = _num(row.get("rs_weekly")), _num(row.get("week52_distance"))
-    missing = []
-    if rs is None or rs <= EXPERT_RS_MIN:
-        missing.append(f"weekly RS {'unknown' if rs is None else f'{rs:+.1f}'} (needs above {EXPERT_RS_MIN:g})")
-    if off is None or off > EXPERT_HIGH_PCT:
-        missing.append("52W high unknown" if off is None else
-                       f"{off:.1f}% under the 52W high (needs {EXPERT_HIGH_PCT:g}% or less)")
-    if missing:
-        return _WAIT_STRENGTH, "S2, not strong enough: " + "; ".join(missing)
-    numbers = f"weekly RS {rs:+.1f}, {off:.1f}% under the 52W high, {d:+.1f}% from the 10W EMA"
-    if stretched:
-        return _WAIT, f"S2 strong stock, stretched: {numbers} (over {limit}): wait for it to come within {limit}"
-    return _ADD, f"S2 strong stock: {numbers}"
+        return _WAIT_STRENGTH, f"{what}, distance to the 10W EMA unknown"
+    if d < 0:
+        return _WAIT_STRENGTH, f"{what}, {-d:.1f}% below the 10W EMA: wait for it to get back above"
+    if d > EXPERT_10W_ADD_PCT:
+        return _WAIT_RETRACE, f"{what}, {d:.1f}% above the 10W EMA: wait for it to come back within {limit}"
+    if ta not in _TA_CLEAR:
+        return _WAIT_STRENGTH, f"{what}, TA Rules unknown: a warning can't be ruled out"
+    return _ADD, f"{what}, {d:.1f}% above the 10W EMA (within {limit})"
 
 
 def _decide(row, sentiment):
@@ -419,7 +398,7 @@ def _decide(row, sentiment):
     elif s == "S3":
         label, why = _DONT_ADD, "S3 topping: don't add"
     else:
-        label, why = _s2_call(row, ta, d)
+        label, why = _s2_call(ta, d)
     if d is not None and "10W" not in why:
         reasons.append(f"10W EMA distance: {d:+.1f}%")
     context = [f"Stage Mom {mom or 'n/a'}", f"Sentiment {sentiment or 'Unknown'}"]
@@ -428,6 +407,10 @@ def _decide(row, sentiment):
     if row.get("conviction"):
         context.append(f"Conviction {row['conviction']}")
     context += [f"CE {row.get('cheat_entry') or 'n/a'}", f"PEAD {row.get('pead') or 'n/a'}"]
+    # Strength: it decided S2 for two days and is context again (owner, 2026-12-28), so a weak Add can be seen for one.
+    rs, off = _num(row.get("rs_weekly")), _num(row.get("week52_distance"))
+    context += [f"Weekly RS {rs:+.1f}"] if rs is not None else []
+    context += [f"{off:.1f}% under the 52W high"] if off is not None else []
     # The TheWrap export's own readings (2026-12-19), each only when the row has it.
     if row.get("wrap_s2_status"):
         weeks = row.get("stage_weeks")
@@ -442,12 +425,12 @@ def _decide(row, sentiment):
 
 
 def verdict_word(label):
-    """The verdict in a label: "Accumulate · Wait" -> "Accumulate"."""
+    """The verdict in a label: "Accumulate · Wait for strength" -> "Accumulate"."""
     return label.split(" · ")[0]
 
 
 def decide_expert_verdict(row, sentiment=None):
-    """(verdict, reasons) from the row's Stage, TA Rules, weekly RS, 52-week high and 10W distance (and Stage
+    """(verdict, reasons) from the row's Stage and TA Rules, with the 10W distance for the label (and Stage
     Mom in S1) -- see the rule above; the full label is expert_take_for_row's. `sentiment` is accepted for the
     callers' signature and shown as context, never counted."""
     label, reasons = _decide(row, sentiment)
@@ -538,7 +521,7 @@ def expert_take_for_row(row, view, sentiment=None, today=None):
     LIVE, so it follows the columns on screen. news_lowered is always False; the
     key stays for callers. Returns {"verdict", "label", "base", "reasons",
     "news_lowered", "news_noted", "news_risk"}: `verdict` is the word (ACCUMULATE), `label` what the cell
-    shows ("Accumulate · Wait", one of EXPERT_ACTIONS)."""
+    shows ("Accumulate · Wait for strength", one of EXPERT_ACTIONS)."""
     row = row or {}
     sentiment = row.get("sentiment") if sentiment is None else sentiment
     label, reasons = _decide(row, sentiment)
@@ -613,8 +596,8 @@ VERDICT_RULES = """HOW THE VERDICT IS DECIDED (in code, from Stage Analysis and 
 - TA Rules Exit (weekly close more than 3% under the 40W EMA, or a broken support in a base) or Be Cautious (under the 20W): CAUTION.
 - S4: CAUTION, even with TA Rules turning up (Maintain/Add or a Bullish Signal).
 - S1 otherwise: HOLD, "Wait for breakout". S3: HOLD, "Don't add" (it is topping).
-- S2: ACCUMULATE on a Bullish Signal (a breakout) or for a strong stock: weekly RS above 10 and no more than 15% under the 52-week high. The label says "Add" while the close is within 5% of the 10W EMA and "Wait" when it is further above it (stretched). An S2 stock that is not strong, or is more than 5% under the 10W EMA: HOLD, "Wait for strength".
-Stage Mom outside S1, Sentiment, Trend, Tech Uptrend, CE, PEAD, the Stage 2 run, the export's RS rank and its warnings (e.g. a guidance cut) are context for the write-up, not inputs."""
+- S2: ACCUMULATE. The label says what to do, by the live close against the 10W EMA: "Add" from the 10W EMA up to 5% above it, "Wait for retracement" further above (stretched), "Wait for strength" below it.
+Stage Mom outside S1, Sentiment, Trend, Tech Uptrend, CE, PEAD, weekly RS, the 52-week high, the Stage 2 run, the export's RS rank and its warnings (e.g. a guidance cut) are context for the write-up, not inputs."""
 
 NEWS_RISK_RULES = f"""THE NEWS FYI: the model reads the last {EXPERT_NEWS_WINDOW_DAYS} days of material company news and reports a dated, quoted NEGATIVE event in one of these categories: {"; ".join(NEWS_RISK_CATEGORIES)}. It is shown next to the verdict until it is more than {EXPERT_NEWS_WINDOW_DAYS} days old and never changes the verdict. Quarterly results, guidance and analyst ratings are not news here -- Sentiment covers those."""
 NEWS_UPSIDE_RULES = f"""THE NEWS UPSIDE: the same {EXPERT_NEWS_WINDOW_DAYS} days of news, for a dated, quoted, material POSITIVE event in one of these categories: {"; ".join(NEWS_UPSIDE_CATEGORIES)}. "Material" means large for this company (an order that is a meaningful share of a year's revenue, not a routine one). It never changes the verdict; Sentiment counts it while it is under {EXPERT_NEWS_WINDOW_DAYS} days old."""
@@ -892,7 +875,8 @@ B. THE NOTE, for the verdict {base_verdict}:
 3. Catalyst assessment covering sections 4 and 5 -- if both are empty, say "No material news found;
    verdict based on the columns only."
 4. Actionable take (2-3 sentences): entry/add zones, trailing stop levels, or exit triggers from the key
-   levels. Follow the label in brackets: for a "Wait", name the level to wait for, not an entry now.
+   levels. Follow the label in brackets: for a "Wait", name the level to wait for, not an entry now
+   ("Wait for retracement": back within 5% above the 10W EMA; "Wait for strength": back above the 10W EMA).
    If RSI is overbought, say to add on a pullback rather than chase. Write it as analysis for the
    reader's own research, not as personal investment advice, and do not state certainty about future prices.
 Do not argue against the verdict; explain it.

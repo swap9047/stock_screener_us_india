@@ -96,12 +96,11 @@ check(why["trend_why"] == glossary.trend_tooltip(full, glossary.ema_col_labels(s
 # verdict is Stage-led since 2026-10-31: Pending, saying why.
 check(why["expert_take_why"] == "Pending: No Stage Analysis for this stock yet -- upload the weekly CSV",
       f"Expert Take's reasons, for a library ticker with no Stage ({why['expert_take_why']!r})")
-# Stage x TA Rules since 2026-11-01; a strong S2 stock on Maintain/Add is the Accumulate since 2026-12-27.
+# Stage x TA Rules since 2026-11-01; an S2 stock TA Rules does not warn on is an Accumulate since 2026-12-28.
 full = dict(full, stage="S2 Advancing", stage_mom="Strong ↑", cheat_entry="No", pead="Mod",
             last_close=101.0, ema10=100.0, rs_weekly=20.0, week52_distance=5.0)
 why = ma.public_record(full, "library", settings=settings)["metrics"]
-check(why["expert_take_why"].startswith("Accumulate · Add: S2 strong stock: weekly RS +20.0, 5.0% under the 52W high, +1.0% from the "
-                                        "10W EMA; Stage: S2 Advancing")
+check(why["expert_take_why"].startswith("Accumulate · Add: S2, 1.0% above the 10W EMA (within 5%); Stage: S2 Advancing")
       and "Sentiment Unknown" in why["expert_take_why"] and "PEAD Mod" in why["expert_take_why"],
       f"Expert Take's reasons, for a row with a Stage and no Sentiment ({why['expert_take_why']!r})")
 import datetime as _dt  # noqa: E402
