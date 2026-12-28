@@ -552,6 +552,7 @@ def get_filterable_metrics(settings=None):
         "Notes": "note",
         "Thesis": "thesis",
         "Expert Take": "expert_take",
+        "Expert Action": "expert_action",
         "Conviction": "conviction",
         "Expert News?": "expert_news_backed",
         # Table columns that were never registered here, so they couldn't be
@@ -2933,7 +2934,7 @@ def fetch_all_markets(watchlists=None, period="5y", settings=None, completed_ses
 def enrich_rows(rows, settings=None):
     """Attach every non-price field to `rows` in place, from the files as they
     are NOW: custom columns, notes/flags (with the auto-flag vote), and
-    interested / sentiment / expert_take / expert_news_backed.
+    interested / sentiment / expert_take / expert_action / expert_news_backed.
 
     One entry point because two callers need it and one of them forgot: the
     judging jobs fetch (enriched) rows, then let reject_stale_rows /
@@ -3006,7 +3007,7 @@ def refresh_data_end_age(rows, today=None):
 
 
 def apply_view_fields_to_rows(rows, fundamentals=None, expert_views=None, interested=None, stage=None, scan_groups=None):
-    """Attach `interested`, `sentiment`, `expert_take` and `expert_news_backed`
+    """Attach `interested`, `sentiment`, `expert_take`, `expert_action` and `expert_news_backed`
     to every row, in place -- the fields that come from interested.json and the
     two AI result files rather than from prices -- and the Stage Analysis fields
     from stage_analysis.json (`stage`, `stage_mom`, `cheat_entry`, `pead`, ...).
@@ -3027,7 +3028,8 @@ def apply_view_fields_to_rows(rows, fundamentals=None, expert_views=None, intere
       - sentiment is fundamentals_eval.sentiment_for_row's label (2026-11-29): the Stage export's Curr Result +
         Curr Mgmt plus the AI view's guidance change and analyst action, or, for a stock the export has no word
         for, the GUARDED AI value (_validate_sentiment), never the raw one;
-      - expert_take is LIVE (expert_views.expert_take_for_row): the verdict the
+      - expert_take and expert_action (the same with what to do: "Accumulate · Wait")
+        are LIVE (expert_views.attach_expert_take): the verdict the
         row's own columns give -- Stage and TA Rules, the 10W EMA distance, and
         Stage Mom in S1 (Stage set just above); news from the stored write-up is
         FYI only. It needs no write-up at all, so a failed or missing AI run
@@ -3037,7 +3039,7 @@ def apply_view_fields_to_rows(rows, fundamentals=None, expert_views=None, intere
     The Stage fields are attached FIRST: the verdict is Stage-led since
     2026-10-31, and with them attached after it (as they were until then) every
     row would have read Pending."""
-    from expert_views import load_expert_views, expert_take_for_row, expert_view_has_news
+    from expert_views import load_expert_views, attach_expert_take, expert_view_has_news
     from fundamentals_eval import load_fundamentals, sentiment_for_row
     from conviction import conviction_for_row
     fundamentals = load_fundamentals() if fundamentals is None else fundamentals
@@ -3059,7 +3061,7 @@ def apply_view_fields_to_rows(rows, fundamentals=None, expert_views=None, intere
         row["conviction"] = conv["label"]
         row["conviction_detail"] = conv
         row["strength_scans"] = conv["strength_scans"]
-        row["expert_take"] = expert_take_for_row(row, view)["verdict"].title()
+        attach_expert_take(row, view)
         row["expert_news_backed"] = "Yes" if expert_view_has_news(view) else "No"
     return rows
 

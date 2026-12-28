@@ -82,7 +82,8 @@ METRIC_GROUPS = {
         ("trend", "Trend", "", "Strong Uptrend / Uptrend / Mixed / Downtrend / Strong Downtrend, from price vs the slow WEMA, its slope, fast vs slow WEMA and weekly RS."),
         ("tech_uptrend", "Tech Uptrend", "", "1 when the close is above an upward weekly VStop (up for 3+ weeks) and the slow WEMA, on reasonable volume."),
         ("ta_rules", "TA Rules", "", "The weekly EMA flowchart on the last completed week: Maintain/Add, Momentum Fading, Be Cautious, Exit, Bullish Signal or Wait/Watch."),
-        ("expert_take", "Expert Take", "", "Accumulate, Hold or Caution, decided in code from Stage Analysis and the TA Rules flowchart (in Stage 2 it takes a strong stock: weekly RS above 10, within 15% of the 52-week high, 3% under to 10% above the 10W EMA); Pending without a Stage."),
+        ("expert_take", "Expert Take", "", "Accumulate, Hold or Caution, decided in code from Stage Analysis and the TA Rules flowchart (in Stage 2 it takes a strong stock: weekly RS above 10 and within 15% of the 52-week high); Pending without a Stage. expert_action says what to do with it: Add within 5% of the 10W EMA, Wait further above it."),
+        ("expert_action", "Expert Action", "", "Expert Take with what to do: Accumulate · Add (a strong Stage 2 stock within 5% of its 10W EMA, or a breakout), Accumulate · Wait (the same stock more than 5% above it), Hold · Wait for strength (Stage 2, not strong), Hold · Wait for breakout (Stage 1), Hold · Don't add (Stage 3), Caution or Pending."),
         ("conviction", "Conviction", "", "High, Medium or Low: how strongly Sentiment and the strength scans (or, without scans, weekly RS near the 52-week high) back the stock, less a point when the price is weak (weekly RS below -10 and more than 25% under the 52-week high). Shown beside Expert Take; never changes its verdict."),
         ("vstop_weekly", "VStop-W", "price", "Weekly volatility stop (ATR stop-and-reverse)."),
         ("vstop_weekly_direction", "VStop Dir", "", "Up or Down."),
@@ -345,7 +346,7 @@ def explanations(row, settings=None, expert_view=None):
         out["volume_trend_why"] = glossary.vol_trend_tooltip(row, settings)
     if row.get("trend") or row.get("stage"):
         take = expert_take_for_row(row, expert_view or {})
-        why = f"{take['verdict'].title()}: " + "; ".join(take["reasons"])
+        why = f"{take['label']}: " + "; ".join(take["reasons"])
         risk = take.get("news_risk") or {}
         if take.get("news_noted"):
             why += (". News FYI (does not change the verdict): "
@@ -444,21 +445,14 @@ def _compute_once(tickers, settings, ticker_index):
     groups = {}
     for t in tickers:
         groups.setdefault(benchmark_for(t, ticker_index), []).append(t)
+    # Expert Take as the dashboard decides it, for a row with no nightly write-up (no news FYI to attach). A row with no
+    # Stage Analysis -- every library-only ticker, since the weekly upload covers the watchlists only -- is Pending.
+    from expert_views import attach_expert_take
     rows = {}
     for (index_name, benchmark), members in groups.items():
         results, _as_of = stock_data.fetch_snapshot(members, benchmark=benchmark, settings=settings)
         for row in results:
             row.setdefault("index_name", index_name)
-            row["expert_take"] = columns_verdict(row)
+            attach_expert_take(row, {})
             rows[row["ticker"]] = row
     return rows
-
-
-def columns_verdict(row):
-    """Expert Take as the dashboard decides it from the columns (Stage, TA Rules, weekly RS, the 52-week high,
-    the 10W EMA distance, Stage Mom in S1), for a row with no nightly write-up -- a library ticker the screener doesn't track, or
-    a screener ticker recomputed live. Same function as the dashboard's (expert_views.expert_take_for_row),
-    with no news FYI to attach. A row with no Stage Analysis (every
-    library-only ticker: the weekly upload covers the watchlists only) is Pending."""
-    from expert_views import expert_take_for_row
-    return expert_take_for_row(row, {})["verdict"].title()

@@ -612,7 +612,8 @@ def lookup(queries, refresh=False, db=None, compute=None, yahoo=yahoo_symbol, se
                 # lookup on a weekend, when no publish runs -- stored the row with no Conviction until the next publish.
                 # Before the verdict, whose reasons name it.
                 row["conviction"] = conviction_for_row(row, None, strength_count=row.get("strength_scans"))["label"]
-                row["expert_take"] = market_api.columns_verdict(row)
+                from expert_views import attach_expert_take   # here, as market_api does: a stored row needs none of it
+                attach_expert_take(row, {})
             record = priced_record(t, row, "live", settings=settings)
             keep_previous(record, old, row.get("details_failed"), row.get("eps_history_loaded"))
             if not record["ai"] and old.get("ai"):
