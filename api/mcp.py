@@ -65,7 +65,7 @@ INSTRUCTIONS = (
     "news, a single company's results and guidance, which these tools do not have.")
 
 GROUP_HELP = ("price, returns, moving_averages, momentum (RSI, ADX), relative_strength (Mansfield RS vs Nifty 500 / "
-              "S&P 500), trend (Trend, Tech Uptrend, TA Rules, Expert Take, Conviction, weekly VStop; always comes with stage), volume, range (52-week, "
+              "S&P 500), trend (Trend, Tech Uptrend, TA Rules, Expert Take, Expert Action (the same with what to do: Add, Wait, ...), Conviction, weekly VStop; always comes with stage), volume, range (52-week, "
               "5-year high, breakouts), valuation (P/E TTM and forward, P/B, EV/EBITDA, P/Cashflow, market cap at the last close, shares outstanding), quality_growth "
               "(ROE, ROCE, cash conversion, latest quarter's growth), stage (Stage Analysis: Stage, Stage Mom, CE, "
               "PEAD, Stage Vol, Scans, Scan Count and Strength Scans, Curr / Prev Result, Curr / Prev Mgmt, analyst target (Target Avg / Median / Min / Max, Analysts, Target Upside %), Wrap Scans and Wrap Match Count (the owner's own scans), Wrap Extra Scans, Wrap Warnings, "

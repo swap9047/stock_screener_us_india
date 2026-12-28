@@ -859,7 +859,7 @@ def style_row(row, ema_labels):
             _color = CONVICTION_COLORS.get(val.strip())
             if _color:
                 styles[i] = f"color:{_color};font-weight:700"
-        elif col == "Expert Take" and isinstance(val, str):
+        elif col in ("Expert Take", "Expert Action") and isinstance(val, str):
             if "Accumulate" in val:
                 styles[i] = "color:#1e8449;font-weight:700"
             elif "Caution" in val:
@@ -1116,7 +1116,7 @@ def build_ai_review_payload(
             take = expert_take_for_row(r, v)
             out.append("\n### Expert Take")
             # The live verdict, the same one the table shows and filters on.
-            out.append(f"Verdict: {take['verdict']} — decided by the columns: {'; '.join(take['reasons'])}")
+            out.append(f"Verdict: {take['label']} — decided by the columns: {'; '.join(take['reasons'])}")
             if take["news_noted"]:
                 risk = take["news_risk"]
                 out.append(f"News FYI (does not change the verdict): {risk['category']} ({risk['date']}): {risk['quote']}")
@@ -2906,6 +2906,7 @@ def build_column_defs(labels, custom_columns=None):
         ("company_name", "Company Name"),
         ("index_name", "Index"),
         ("expert_take", "Expert Take"),
+        ("expert_action", "Expert Action"),
         ("conviction", "Conviction"),
         ("expert_news_backed", "Expert News?"),
         ("trend", "Trend"),
@@ -3006,7 +3007,8 @@ def build_column_defs(labels, custom_columns=None):
     # each exists to back a specific external scan rule, and defaulting nine
     # more columns on would push the table sideways for everyone who never
     # runs those scans.
-    default_hidden = {"Vol 10D", "Vol 20D", "Vol 100D", "Flag", "Interested",
+    # Expert Action is the label the Expert Take cell already shows: here to filter on, not to repeat.
+    default_hidden = {"Expert Action", "Vol 10D", "Vol 20D", "Vol 100D", "Flag", "Interested",
                       "Breakout Window", "26WH Distance", "52WH Distance", "52W High Age",
                       "Overhead Supply",
                       "5Y High", "5Y High Distance", "ADX-W", "ADX-M", "RSI-M (12)",
@@ -3121,6 +3123,10 @@ def apply_sort_levels(rows, levels, ranks=None):
     without an entry sorts naturally."""
     ranks = load_category_order() if ranks is None else ranks
     for sort_field, ascending in reversed(levels):
+        if sort_field == "expert_take":
+            # The cell shows the label ("Accumulate · Add"), the field holds only its first word: order the labels
+            # first, so Add comes above Wait instead of the two mixed together.
+            rows = apply_sort(rows, "expert_action", ascending, rank=ranks.get("expert_action"))
         rows = apply_sort(rows, sort_field, ascending, rank=ranks.get(sort_field))
     return rows
 
@@ -3788,7 +3794,7 @@ def render_category_order_manager(label_by_key):
     # a metric with no column of its own.
     label_for = {
         "trend": "Trend", "volume_trend": "Vol Trend", "sentiment": "Sentiment",
-        "expert_take": "Expert Take", "expert_news_backed": "Expert News?", "conviction": "Conviction",
+        "expert_take": "Expert Take", "expert_action": "Expert Action", "expert_news_backed": "Expert News?", "conviction": "Conviction",
         "flag": "Flag", "tech_uptrend": "Tech Uptrend", "ta_rules": "TA Rules",
         "vstop_weekly_direction": "VStop Dir", "interested": "Interested",
     }
@@ -5395,10 +5401,9 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
             if flag in FLAG_EMOJI:
                 emoji, reason = FLAG_EMOJI[flag], html.escape(f"Flag: {flag} (set by you)")
             else:
-                take = r.get("expert_take") or "Pending"
-                emoji = EXPERT_TAKE_EMOJI.get(take)
+                emoji = EXPERT_TAKE_EMOJI.get(r.get("expert_take") or "Pending")
                 why = expert_take_for_row(r, expert_views.get(r["ticker"], {}))
-                reason = html.escape(f"Expert Take: {take} — {'; '.join(why['reasons'])}"
+                reason = html.escape(f"Expert Take: {why['label']} — {'; '.join(why['reasons'])}"
                                      + (" (news FYI ⚑)" if why["news_noted"] else "")) if emoji else ""
             markers = []
             if emoji and reason:
@@ -5470,8 +5475,8 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
             # with the columns beside it.
             take = expert_take_for_row(row_now, v)
             verdict = take["verdict"]
-            badge = {"ACCUMULATE": "🟢 Accumulate", "HOLD": "🟡 Hold",
-                     "CAUTION": "🔴 Caution"}.get(verdict, "⚪ Pending")
+            # With what to do: "🟢 Accumulate · Wait" (owner, 2026-12-28).
+            badge = f"{EXPERT_TAKE_EMOJI[verdict.title()]} {take['label']}"
             # ⚑: a material negative news item from the last 14 days, as FYI
             # (owner, 2026-11-01: news no longer changes the verdict; from
             # 2026-10-04 the flag meant news had lowered it one step).

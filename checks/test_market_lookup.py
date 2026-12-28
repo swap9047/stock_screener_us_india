@@ -392,7 +392,7 @@ check(zed["ai"]["sentiment"] == old_rec["ai"]["sentiment"]
       and zed["ai"]["expert"] == ma.expert_write_up(old_rec["ai"]["expert"], zed["metrics"]["expert_take"])
       and zed["ai"]["expert"]["write_up_verdict"] == "AVOID" and "verdict" not in zed["ai"]["expert"]
       and zed["metrics"]["expert_take"] in zed["ai"]["expert"]["verdict_note"]
-      and zed["metrics"]["expert_take"] == ma.columns_verdict(dict(row, sentiment="Negative")),
+      and zed["metrics"]["expert_take"] == "Pending" == zed["metrics"]["expert_action"],
       "a recomputed screener ticker keeps its AI write-ups and its guarded Sentiment, so Expert Take matches the dashboard")
 # Expert Take is Stage-led (2026-10-31): a recomputed screener ticker takes its stored Stage
 # Analysis (only the screener's publish has it) before the verdict, or it would read Pending.
@@ -404,10 +404,10 @@ _out = ml.lookup(["ZED.NS"], db=FakeDB(LISTINGS, market={"ZED.NS": _staged}),
                  compute=lambda tickers, settings=None, **k: {t: dict(row, ticker=t, ema10=100.0, rs_weekly=20.0, week52_distance=5.0)
                                                                 for t in tickers})
 _m = _out[0]["record"]["metrics"]
-check(_m["expert_take"] == "Accumulate" and _m["stage"] == "S2 Advancing",
+check(_m["expert_take"] == "Accumulate" and _m.get("expert_action") == "Accumulate · Add" and _m["stage"] == "S2 Advancing",
       f"a recomputed screener ticker keeps its stored Stage, and Expert Take uses it (S2, Maintain/Add, "
       f"+1.5% from the 10W -> Accumulate; got {_m['expert_take']})")
-check(str(_m.get("expert_take_why", "")).startswith("Accumulate: S2 strong stock: weekly RS +20.0, 5.0% under the 52W high, "
+check(str(_m.get("expert_take_why", "")).startswith("Accumulate · Add: S2 strong stock: weekly RS +20.0, 5.0% under the 52W high, "
                                                        "+1.5% from the 10W EMA; Stage: S2 Advancing"),
       f"...and the explain group's reasons name the Stage ({_m.get('expert_take_why')})")
 # Conviction (2026-11-29): rebuilt from the stored Sentiment and the stored Strength Scans count -- the scan groups are

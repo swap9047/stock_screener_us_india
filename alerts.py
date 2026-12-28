@@ -651,7 +651,7 @@ def active_alerts_by_ticker(rules, snapshot_results, metric_labels=None):
 # hand, so a rule on it is the user's own judgement and may go in. (The
 # automatic read is Expert Take itself, which since 2026-10-04 the columns
 # decide in code.)
-PRIOR_VERDICT_METRICS = {"expert_take", "expert_news_backed"}
+PRIOR_VERDICT_METRICS = {"expert_take", "expert_action", "expert_news_backed"}
 
 
 def rules_using_prior_verdict(all_rules):

@@ -139,7 +139,7 @@ def screener_records(snapshot, expert_views, fundamentals, settings=None, stage=
     an upload lands between refreshes (and on a weekend, when none run), so the snapshot's copy can
     be a week behind the file. The owner's thesis is taken from ticker_notes.json (`notes`) when given,
     for the same reason: it is edited in the dashboard between refreshes."""
-    from expert_views import expert_take_for_row
+    from expert_views import attach_expert_take
     from ticker_notes import get_ticker_thesis
     as_of = snapshot.get("generated_at") or _now()
     records = {}
@@ -160,7 +160,7 @@ def screener_records(snapshot, expert_views, fundamentals, settings=None, stage=
                 # Conviction reads that Sentiment and the upload's scans (conviction.py, 2026-11-29).
                 _conv = conviction_for_row(row, (settings or {}).get("scan_groups"))
                 row["conviction"], row["strength_scans"] = _conv["label"], _conv["strength_scans"]
-                row["expert_take"] = expert_take_for_row(row, expert_views.get(t))["verdict"].title()
+                attach_expert_take(row, expert_views.get(t))
             # A blank thesis is published as None (left out of a reply), never "".
             row = {**row, "thesis": (get_ticker_thesis(notes, t) if notes is not None else row.get("thesis")) or None}
             detail = detail or row.get("sentiment_detail")
