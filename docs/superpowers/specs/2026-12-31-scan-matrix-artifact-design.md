@@ -25,6 +25,14 @@ TheWrap calls. So, in one set of screener answers (its calls do not count agains
   not load, this week's Stage is used, marked as new, and the page says so.
 * **Surveillance** is read from TheWrap's surveillance figures (is it on a list now?) instead of its "put on a list
   lately" scan.
+* **A Sheet view** (owner, later the same day: "can we view sheet view in this artifact?"): one market at a time, a row per
+  stock and every column side by side, as in the workbook: the labels, distance from the averages, Stage, the five counts,
+  every scan (those with no match hidden unless asked for), guidance, lists, and a totals row. The scans come before the
+  guidance so ticks are in view sooner. It adds the workbook's guidance columns from TheWrap's figures, about 3 more calls
+  a refresh: guided sales growth, promises kept (75% or more of those due is Reliable, 50% or more Mixed, less Unreliable,
+  fewer than three due Too early, which is how the workbook worded them), margin guidance and the last call's date. They are
+  shown, never scored, and a refresh goes on without them if they fail. The workbook's wording of a margin guide (a range
+  and a year) would need a call a stock, so only its change is shown.
 
 * One extra warning: a credit rating cut in the last 90 days (India), as TheWrap tags it.
 
