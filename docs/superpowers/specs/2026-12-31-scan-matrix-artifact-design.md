@@ -18,15 +18,19 @@ TheWrap calls. So, in one set of screener answers (its calls do not count agains
 * **Stock list, list names and thesis notes** come from the screener's own tabs, not TheWrap's watchlists.
 * **TA reading** comes from the screener by default. Working it out from TheWrap's weekly bars, as approved below, stays
   as a switch in Settings, and fills in any stock the screener has no reading for when that switch is on.
-* **The Stage as of the last weekly close** comes from the screener's weekly upload when that upload is from after the
-  last close, so mid-week changes show from the very first refresh. Otherwise it is the one saved at the last refresh.
+* **Every Stage is TheWrap's** (owner, later the same day: "stage needs to be fetched directly from wrap mcp"). For a few
+  hours the Stage as of the last weekly close was taken from the screener's upload; now a stock whose Stage began after
+  that close is looked up in TheWrap's own Stage history (`company_technicals`, one call a stock), and the answer is kept
+  for the week. A refresh made since that close already knows it, so regular refreshes ask for none. If the history does
+  not load, this week's Stage is used, marked as new, and the page says so.
 * **Surveillance** is read from TheWrap's surveillance figures (is it on a list now?) instead of its "put on a list
   lately" scan.
 
 * One extra warning: a credit rating cut in the last 90 days (India), as TheWrap tags it.
 
-Everything else is still from TheWrap. A refresh is about 40 TheWrap calls instead of 50, with no weekly extra: about 850
-a month if refreshed every trading day, instead of 1,500 (an estimate until the first live refresh). The tables below show
+Everything else is still from TheWrap. A refresh is about 40 TheWrap calls instead of 50, plus about 15 on the first one
+after a gap (the stocks whose Stage moved since the weekly close): about 850 to 900 a month if refreshed every trading day,
+instead of 1,500 (an estimate until the first live refresh). The tables below show
 the approved numbers.
 
 Because the TA reading now comes from the screener by default, the "at least 30 stocks" check of the weekly-bars reading
