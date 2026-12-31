@@ -51,6 +51,11 @@ TheWrap calls. So, in one set of screener answers (its calls do not count agains
     top and the totals row at the bottom of the screen.
   * In the Sheet, Stock and the four label columns stay put sideways from 900 px wide. Below that they would fill the screen,
     so only Stock is frozen and three of the labels (not the TA reading) are repeated under the name.
+  * The first live refresh with the rating check used 41 TheWrap calls and turned the wrong tag round.
+* **TradingView links** (owner, later the same day): a blue diagonal arrow beside every stock name opens its chart in a new
+  tab. The address names the exchange, because a bare ticker can open another market's company: from the suffix for India,
+  from TheWrap's `exchange` figure for the US (it fits a call already made). Funds and foreign listings TheWrap has no figures
+  for use a short built-in list from the workbook; a new one of those opens by its bare ticker.
 
 Everything else is still from TheWrap. A refresh is about 41 TheWrap calls instead of 50, plus about 15 on the first one
 after a gap (the stocks whose Stage moved since the weekly close): about 850 to 900 a month if refreshed every trading day,
