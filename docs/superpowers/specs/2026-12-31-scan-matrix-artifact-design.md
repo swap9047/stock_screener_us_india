@@ -10,6 +10,22 @@ and Sentiment copied in from the screener. The sheet mixes two dates (this week'
 warnings as positives in its Total, has no history, and has to be rebuilt every time. The page replaces it and is meant
 for two daily questions: what is worth adding, and which holdings need a look.
 
+## Changes after approval (owner, 2026-12-31)
+
+The owner approved this design and added: take the stocks from the screener, and use anything else there that saves
+TheWrap calls. So, in one set of screener answers (its calls do not count against TheWrap's allowance):
+
+* **Stock list, list names and thesis notes** come from the screener's own tabs, not TheWrap's watchlists.
+* **TA reading** comes from the screener by default. Working it out from TheWrap's weekly bars, as approved below, stays
+  as a switch in Settings, and fills in any stock the screener has no reading for when that switch is on.
+* **The Stage as of the last weekly close** comes from the screener's weekly upload when that upload is from after the
+  last close, so mid-week changes show from the very first refresh. Otherwise it is the one saved at the last refresh.
+* **Surveillance** is read from TheWrap's surveillance figures (is it on a list now?) instead of its "put on a list
+  lately" scan.
+
+Everything else is still from TheWrap. A refresh is about 37 TheWrap calls instead of 50, with no weekly extra: about 800
+a month if refreshed every trading day, instead of 1,500. The tables below show the approved numbers.
+
 ## Goals
 
 1. One private page (a Claude artifact) that opens on the last saved data and has a Refresh button.
