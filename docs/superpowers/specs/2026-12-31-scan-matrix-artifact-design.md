@@ -23,8 +23,15 @@ TheWrap calls. So, in one set of screener answers (its calls do not count agains
 * **Surveillance** is read from TheWrap's surveillance figures (is it on a list now?) instead of its "put on a list
   lately" scan.
 
-Everything else is still from TheWrap. A refresh is about 37 TheWrap calls instead of 50, with no weekly extra: about 800
-a month if refreshed every trading day, instead of 1,500. The tables below show the approved numbers.
+* One extra warning: a credit rating cut in the last 90 days (India), as TheWrap tags it.
+
+Everything else is still from TheWrap. A refresh is about 40 TheWrap calls instead of 50, with no weekly extra: about 850
+a month if refreshed every trading day, instead of 1,500 (an estimate until the first live refresh). The tables below show
+the approved numbers.
+
+Because the TA reading now comes from the screener by default, the "at least 30 stocks" check of the weekly-bars reading
+(Testing, 2) was not done; it was compared with the screener on 7 real stocks and with this repo's code on 3,000 made-up
+price paths, with no differences.
 
 ## Goals
 

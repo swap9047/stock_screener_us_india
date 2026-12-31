@@ -32,21 +32,21 @@
 **Produces:** `SM.expertTake({stage,ta,mom,dist})`, `SM.conviction({sentiment,rs,off})`, `SM.sentiment(v)`,
 `SM.zones(bars)`, `SM.taRules(bars, today)`, `SM.weekStart(d)`, `SM.officialStage(...)`, `SM.SCANS`, `SM.ticks(rec)`,
 `SM.counts(ids)`, `SM.diff(prev, cur)`.
-- [ ] Test Expert Take and Conviction against `expert_views` / `conviction` on every combination and 5,000 random rows.
-- [ ] Test zones and the TA reading against `stock_data.find_sr_zones` / `compute_ta_rules` on 3,000 random price paths.
-- [ ] Test every Sentiment line of the spec, and the edges: exactly 15 / 25 / 10 / 0, turned to profit, loss narrowed, nothing.
-- [ ] Test the scan rules against the 30 December sheet: every figure-based scan equal on every stock.
+- [x] Test Expert Take and Conviction against `expert_views` / `conviction` on every combination and 5,000 random rows.
+- [x] Test zones and the TA reading against `stock_data.find_sr_zones` / `compute_ta_rules` on 3,000 random price paths.
+- [x] Test every Sentiment line of the spec, and the edges: exactly 15 / 25 / 10 / 0, turned to profit, loss narrowed, nothing.
+- [x] Test the scan rules against the 30 December sheet: every figure-based scan equal on every stock.
 
 ### Task 2: Data (`data.js`)
 **Consumes:** `SM.SCANS`. **Produces:** `SM.refresh({ask, today, prior, settings, onStep}) -> snapshot`, `SM.Pacer`.
-- [ ] Test parsing on the real answers (table, cards, list, list page 2, nothing matched, price bars).
-- [ ] Test each Review Focus line, a limit message, a retry that works, a retry that does not, and the 40-a-minute pacing.
-- [ ] Test the call count: at most 45 for the owner's list.
+- [x] Test parsing on the real answers (table, cards, list, list page 2, nothing matched, price bars).
+- [x] Test each Review Focus line, a limit message, a retry that works, a retry that does not, and the 40-a-minute pacing.
+- [x] Test the call count: at most 45 for the owner's list.
 
 ### Task 3: Page (`index.html`, `app.js`)
-- [ ] The four views, stock details, definitions, settings, refresh progress, saved history.
-- [ ] Check in Chromium at 390 and 1280 px, light and dark: first visit, saved data, refreshing, each failure, hostile text.
+- [x] The four views, stock details, definitions, settings, refresh progress, saved history.
+- [x] Check in Chromium at 390 and 1280 px, light and dark: first visit, saved data, refreshing, each failure, hostile text.
 
 ### Task 4: Hand over
-- [ ] Declare `mcp` and `db`, publish to the existing link, read the stored declaration back.
+- [x] Declare `mcp` and `db`, publish to the existing link, read the stored declaration back.
 - [ ] Hand over with what could not be tested here: the owner's first live refresh.
