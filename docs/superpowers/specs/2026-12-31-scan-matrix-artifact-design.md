@@ -245,3 +245,5 @@ into this repo.
 
 Colours and type, table styling, how snapshots are split in storage, and the order of the calls. The existing test page is
 updated in place, so its link stays the same.
+- **Narrower Sheet (owner, 2026-12-31):** each scan column is 34 px, headings wrap at their words, and the table is about a fifth narrower. A click on a section heading (Labels, Price and Stage, Scans matched, the five scan groups, Guidance) folds the section to a 34 px strip; a scan section's strip shows its count for each stock and, at the bottom, how many stocks match. Folded sections are saved with the other settings (`settings/main`, `folds`) and apply to both markets.
+- **Short label words in the two tables (owner, 2026-12-31):** Expert Take reads Add, Wait · pullback, Wait · strength, Hold · breakout, Hold · don't add, Caution, Pending; the TA reading is one word. The full wording is in the cell's tooltip, under the table and in the stock's details, and everywhere else on the page. The stored values and the rules are unchanged.
