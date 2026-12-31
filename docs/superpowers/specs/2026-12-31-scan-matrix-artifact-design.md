@@ -1,0 +1,192 @@
+# Scan matrix page: replaces the Excel scan matrix, on TheWrap data alone
+
+Owner request, 2026-12-30/31. This repo is public, so stocks, list names and scan names are left out here; the scan
+rules and groups are in a private companion file (see "Where the private parts live").
+
+## Why
+
+The owner tracks ~160 Indian and US stocks in an Excel sheet built by hand from TheWrap, with Expert Take, Conviction
+and Sentiment copied in from the screener. The sheet mixes two dates (this week's scans beside last week's Stage), counts
+warnings as positives in its Total, has no history, and has to be rebuilt every time. The page replaces it and is meant
+for two daily questions: what is worth adding, and which holdings need a look.
+
+## Goals
+
+1. One private page (a Claude artifact) that opens on the last saved data and has a Refresh button.
+2. Every figure from TheWrap. Expert Take, Conviction and Sentiment are worked out in the page.
+3. Show what changed since the last refresh.
+4. Every label can be opened to see exactly why it says what it says.
+5. About 50 TheWrap calls a refresh, and never close to its limits.
+
+## Non-goals
+
+* No scheduled task: a day the page is not refreshed has no snapshot (owner's choice).
+* No change to the screener. Its own Expert Take, Conviction and Sentiment stay as they are.
+* No news reading and no "which scans worked" analysis in this version. Snapshots store closes, so the second can be
+  added later without losing the history gathered until then.
+
+## What would make it a failure
+
+* A label that looks certain when an input was missing.
+* Old figures shown as if they were today's.
+* A refresh that trips TheWrap's per-minute limit and pauses the account.
+
+## Constraints
+
+* TheWrap allows 60 calls a minute, 1,500 a day and 15,000 a month; going over the per-minute limit repeatedly pauses the
+  account. A figures call takes 8 figures and up to 200 stocks, and its answer runs to a second page at about 40 KB.
+* TheWrap's data is descriptive. The page shows labels and reasons, never an instruction, and links to TheWrap.
+* An artifact can call a connector only for the person viewing it, and stores up to 100 MB.
+* Text from a connector is shown as plain text, never as page markup.
+
+## Approaches considered
+
+| | How it works | Trade-off |
+|---|---|---|
+| **A. Save when you refresh (chosen)** | Each refresh stores that day's data | Fewest parts; gaps on days without a refresh |
+| B. Also save daily by a scheduled task | A Claude task fills every day | No gaps, but can fail unnoticed and uses Claude allowance |
+| C. Weekly upload only | Read the scans from the screener's weekly export | Fewest calls, but scan ticks go stale within days |
+
+For the three columns the owner chose **TheWrap alone** over keeping the screener's result and management ratings.
+Compared with the screener's labels on 149 stocks (prices of 2026-12-30): Expert Take is the same on 133 (13 of the other
+16 are stocks whose Stage changed since the last upload), Conviction on 110 and Sentiment on 102; no Conviction moved
+between High and Low.
+
+## The three columns
+
+**TA reading** (input to Expert Take). The screener's own TA Rules flowchart and settings, on TheWrap's weekly bars,
+judged on the last completed week. It gave the screener's reading on all 7 stocks tried, 5 of them with converging averages.
+The 133 above assumes it does on the rest; the build checks that (see Testing).
+
+**Expert Take.** The screener's rule unchanged; the first line that fits decides:
+
+| Case | Label |
+|---|---|
+| No Stage | Pending |
+| Stage 1, TA Bullish Signal | Accumulate · Add |
+| Stage 1, momentum accelerating or recovering | Hold · Wait for breakout |
+| TA Exit or Be Cautious | Caution |
+| Stage 4 | Caution |
+| Stage 1 otherwise | Hold · Wait for breakout |
+| Stage 3 | Hold · Don't add |
+| Stage 2, close 0-5% above the 10-week average | Accumulate · Add (Wait for strength if there is no TA reading) |
+| Stage 2, more than 5% above it | Accumulate · Wait for retracement |
+| Stage 2, below it or distance unknown | Accumulate · Wait for strength |
+
+**Stage changes in mid-week.** TheWrap dates each Stage's start. If the Stage began before the last weekly close, it is
+used as it is. If it began this week, Expert Take keeps the Stage it was using at the last refresh and shows "if this week's
+Stage holds: ..." beside it. With no earlier refresh to look back on, it uses the new Stage and marks it "new this week".
+
+**Sentiment.** How good the last quarter was, not a forecast. Growth is against the same quarter a year ago (the same half
+year for a company that reports half-yearly):
+
+| Latest quarter | Points |
+|---|---|
+| Sales up 15%+ and profit up 25%+ | +2 |
+| Sales up and profit up 10%+ | +1 |
+| Profit down | -1 |
+| Sales and profit both down | -2 |
+| Anything else | 0 |
+| Guidance raised / cut on the last call | +1 / -1 |
+
++2 or more is Positive, -2 or less is Negative, else Neutral. A turn from loss to profit counts as profit up 25%+; a new or
+wider loss counts as profit down; a narrower loss scores 0. When profit growth is missing the page uses operating profit
+growth, then EPS growth, then whether the operating margin rose (as profit up 25%+) or fell (as profit down), and says
+which one it used. With neither sales nor profit growth the label is **No view**, which adds nothing to Conviction.
+
+**Conviction.** The screener's own version for stocks that have no scan list:
+
+| Part | Points |
+|---|---|
+| Sentiment Positive / Negative | +1 / -1 |
+| Relative strength above 0 and within 10% of the 52-week high | +1 |
+| Relative strength above 10 and within 5% of the high (instead of the line above) | +2 |
+| Relative strength below -10 and more than 25% under the high | -1 |
+
++2 or more is High, -1 or less is Low, else Medium.
+
+## Scans
+
+* **Worked out in the page** where TheWrap's rule can be repeated from its figures: 37 of 47 India scans and 14 of 17 US ones.
+* **Read from TheWrap's own list** for the rest. Three rarely ticked India lists were not confirmed against the sheet
+  because it had no ticks to compare; reading them from the list avoids the question.
+* The sheet's single Total is dropped. Each stock gets five counts: **Setup, Strength, Business, Ownership, Warnings**.
+  Warnings are never added to the others.
+* Scans that say the same thing count once (for example the two buying-pressure scans).
+* A scan nobody matches is hidden, and comes back the day a stock matches it.
+* Two warnings are added that the sheet lacks: exchange surveillance lists (India) and distribution warnings (US).
+* US stocks lead with relative strength and distance from the 52-week high, since most have no scan ticks.
+
+## The page
+
+```
+ Scan matrix            India 30 Dec · US 30 Dec      [ Refresh ]
+ [Changes 14] [Worth adding 9] [Holdings to check 6] [All stocks]
+ ---------------------------------------------------------------
+ Changes since 24 Dec                       (holdings first)
+ STOCK A  *   Stage 4 -> 2 this week        Caution (if it holds: Accumulate)
+ STOCK B      Conviction Medium -> High     Sentiment Neutral -> Positive
+ STOCK C  *   New warning: distribution
+```
+
+* **Changes**: Stage, the three labels and scan ticks that differ from the previous snapshot. Holdings first.
+* **Worth adding**: Expert Take "Accumulate · Add", best Conviction first, then most Setup and Strength ticks. Warnings
+  stay visible on the row. The two "Wait for..." groups follow, folded.
+* **Holdings to check**: holdings with Caution, Don't add, Low Conviction, Negative Sentiment or any warning, most
+  reasons first, each reason written out.
+* **All stocks**: the matrix. Filter by market, list or label; sort by any column; open a group to see its scans.
+* **A stock**: tap a row for the points behind each label, its ticks, results dates, guidance and a TheWrap link.
+* It must work on a phone: the first three views are lists there, and only the matrix scrolls sideways.
+* Holdings are the stocks on the lists marked as holdings in the page's settings, which start as the two invested lists.
+* A results date already past is not shown as the next one.
+* A stock on several lists appears once, with all its lists shown. TheWrap's lists also carry a thesis note; the page
+  shows it when it is filled in.
+
+## Refresh and calls
+
+| Step | Calls |
+|---|---|
+| Watchlists | 11 |
+| India figures (8 calls, some with a second page) | about 12 |
+| US figures | 5 |
+| India scan lists, including surveillance | 13 |
+| US scan lists | 8 |
+| **Each refresh** | **about 50 (at most 53)** |
+| Weekly bars, once a week, for stocks in Stage 1-3 | about 100 |
+
+* At most 40 calls a minute, 4 at a time: a normal refresh takes 1-2 minutes and the first of the week about 4.
+* The weekly bars are read on the first refresh after the week closes, and for a stock that newly needs them. Only the
+  result is stored (week, close, averages, zones, reading), not the bars.
+* Before starting, the page says how many calls it will make. No Claude, screener or StockScans calls are made.
+
+## When something fails
+
+* A failed call is tried twice more after a pause. A limit message stops the refresh at once and says when to try again.
+* One unknown name makes TheWrap refuse the whole figures call, so a stock it does not know, or has no figures for (such as
+  a fund), is listed as "no data" and left out of the calls.
+* If the figures fail, nothing is saved and the last data stays on screen with its date.
+* If one scan list fails, its column shows "not checked" for that day, never "no", and Changes ignores it.
+* If weekly bars fail for a stock, Expert Take uses last week's reading and says so; with none, it can never say Add.
+* If TheWrap's data is still from the last saved day, the refresh updates that snapshot instead of adding one.
+* If storage is not available, the page still works for that visit and says that nothing is being saved.
+
+## Where the private parts live
+
+The page is private to the owner and holds the list names, scan names and scan rules in its own Definitions view. During
+the build they are also in `docs/private/scan-matrix-rules.md`, which git ignores. Nothing about the owner's stocks goes
+into this repo.
+
+## Testing
+
+1. Expert Take, Conviction, the TA reading and its support/resistance zones: the page's versions against this repo's own
+   functions on thousands of made-up rows, with no differences allowed.
+2. The TA reading on real weekly bars for at least 30 stocks, against the screener's. Any difference is explained before
+   the page is handed over.
+3. Scan ticks against the owner's 30 December sheet.
+4. A whole refresh on saved answers, including each failure above, on a phone-sized and a desktop screen.
+5. The owner's first live refresh, with the page showing the calls it used.
+
+## Left to the builder
+
+Colours and type, table styling, how snapshots are split in storage, and the order of the calls. The existing test page is
+updated in place, so its link stays the same.
