@@ -33,13 +33,17 @@ TheWrap calls. So, in one set of screener answers (its calls do not count agains
   fewer than three due Too early, which is how the workbook worded them), margin guidance and the last call's date. They are
   shown, never scored, and a refresh goes on without them if they fail. The workbook's wording of a margin guide (a range
   and a year) would need a call a stock, so only its change is shown.
-
 * One extra warning: a credit rating cut in the last 90 days (India), as TheWrap tags it.
+* **Review of the whole page** (owner, later the same day): the first live refresh, recomputed with this repo's own Python,
+  gave the same Expert Take and Conviction on all 157 stocks with figures, and all 4,747 India scan ticks matched the
+  workbook of the same close. Changed after it: a missing TA reading, or one more than 4 days old, is named at the top of the
+  page and in the stock's reason; a stock with no figures shows a dash under each scan instead of a blank; and only the
+  figures the page shows are saved, so the India part takes about 100 KB instead of 175 KB of the 256 KB a document may hold
+  (it would have been full at about 140 Indian stocks).
 
 Everything else is still from TheWrap. A refresh is about 40 TheWrap calls instead of 50, plus about 15 on the first one
 after a gap (the stocks whose Stage moved since the weekly close): about 850 to 900 a month if refreshed every trading day,
-instead of 1,500 (an estimate until the first live refresh). The tables below show
-the approved numbers.
+instead of 1,500. The first live refresh used 52. The tables below show the approved numbers.
 
 Because the TA reading now comes from the screener by default, the "at least 30 stocks" check of the weekly-bars reading
 (Testing, 2) was not done; it was compared with the screener on 7 real stocks and with this repo's code on 3,000 made-up

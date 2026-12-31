@@ -49,4 +49,4 @@
 
 ### Task 4: Hand over
 - [x] Declare `mcp` and `db`, publish to the existing link, read the stored declaration back.
-- [ ] Hand over with what could not be tested here: the owner's first live refresh.
+- [x] Hand over with what could not be tested here: the owner's first live refresh (done the same day, 52 calls).
