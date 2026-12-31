@@ -40,8 +40,19 @@ TheWrap calls. So, in one set of screener answers (its calls do not count agains
   page and in the stock's reason; a stock with no figures shows a dash under each scan instead of a blank; and only the
   figures the page shows are saved, so the India part takes about 100 KB instead of 175 KB of the 256 KB a document may hold
   (it would have been full at about 140 Indian stocks).
+* **Rating direction, frozen labels, page scroll** (owner, later the same day: "keep the columns till label frozen as we
+  scroll right", "can we make it full page scrollable"):
+  * TheWrap's rating figures can carry the wrong direction (one upgrade date was a cut of one notch). A refresh now makes one
+    `credit_ratings` call for the Indian stocks with a rating change in the last 90 days and lets the filing's own words
+    decide: filings within 14 days of the date that all point the other way turn it round. Unclear, mixed or missing filings
+    leave the tag as it was, and the stock's page quotes the filing or says none was found. If the call fails the refresh goes
+    on and says the changes were not checked. A stock's saved tag changes only at the next refresh.
+  * The Sheet and All stocks tables have no window of their own any more: the page scrolls both ways, with the headings at the
+    top and the totals row at the bottom of the screen.
+  * In the Sheet, Stock and the four label columns stay put sideways from 900 px wide. Below that they would fill the screen,
+    so only Stock is frozen and three of the labels (not the TA reading) are repeated under the name.
 
-Everything else is still from TheWrap. A refresh is about 40 TheWrap calls instead of 50, plus about 15 on the first one
+Everything else is still from TheWrap. A refresh is about 41 TheWrap calls instead of 50, plus about 15 on the first one
 after a gap (the stocks whose Stage moved since the weekly close): about 850 to 900 a month if refreshed every trading day,
 instead of 1,500. The first live refresh used 52. The tables below show the approved numbers.
 
