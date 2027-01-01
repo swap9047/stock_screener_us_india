@@ -96,6 +96,19 @@ price paths, with no differences.
   This replaces the two ranges above. The edges are the owner's choice: in a two-year price test Stage 2 stocks 4-5% above the
   average did no worse than those inside the range. Saved days keep their rule's number (now 3), and a day saved under any earlier
   range is read so that only a stock that moved counts as a change.
+- **Close to Add, the same day (the owner: "show 4-5% above under close to add"):** it now also lists Stage 2 stocks 4% to 5% above
+  the 10-week average. Only the section changes: their label stays Wait for retracement, so the screener app is not affected.
+- **Market breadth tab, the same day (the owner: "build the breadth tab"):** context only; it changes no label, scan or section. Top
+  to bottom: TheWrap's market mood (score, its parts, a year of it); the market's main index against the holdings list with the most
+  stocks there (200- and 50-day averages, 52-week highs and lows, how far below the high), from the screener; all stocks (Stage 2
+  share, new highs and lows), from TheWrap; sectors by TheWrap's strength ranking with the holdings and the stocks at Add in each,
+  which follows Held | All; and the screener's AI-written read, folded. One line of it opens Opportunities. The two sources are
+  never mixed in one figure, because one counts every stock on exponential averages and the other an index's members on simple ones.
+  - A refresh asks for it first: four TheWrap calls and five screener calls. Every part is read on its own. One that fails keeps
+    its last reading, whose day is then said, and never stops the refresh; only TheWrap's call limit does.
+  - A day whose session had not ended when the screener worked it out is left out, because every other figure is a close.
+  - It is saved as one more document beside the others, as text, and a page opened without it says to press Refresh.
+  - Charts are drawn in percentages of their box, read by pointer, touch or arrow keys, and have their figures in a table.
 
 ## Goals
 
