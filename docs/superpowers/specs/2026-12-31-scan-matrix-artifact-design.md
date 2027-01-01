@@ -77,6 +77,19 @@ price paths, with no differences.
 - **A Stage that turns down this week (review, 2027-01-01):** Expert Take keeps the Stage of the last weekly close, so a stock at Add or Wait can already be in a later Stage this week. Opportunities showed only the two Stage numbers. Every row there now says in red what the stock becomes if this week's Stage holds, when that is no longer an Accumulate. The stock stays in its section until the week closes.
 - **Slanted headings in the Sheet (owner, 2027-01-01: "Build slanted headings", chosen over level ones):** each scan has a short name of at most 19 characters, drawn at 52 degrees over its own column; the full name and what the scan looks for show on hover, and How it works lists both names. A highlighted scan has a yellow line under its heading instead of a solid yellow block. The table is as wide as before (level headings made it a third wider and showed half as many scans at once). The heading rows stick to the top as one opaque block, because a slanted name reaches over its neighbours' cells. All stocks uses the same headings for its scan group.
 - **Plainer Opportunities wording (review, 2027-01-01):** Close to Add says what the stock has to do ("Needs to get back above its 10-week average (1.2% below)") instead of a distance in points from a range. A section with no stocks is one line: its name, 0 and why.
+- **Changed 1 January 2027, after use (the Add range, in the page and the screener app):** the owner asked for "range of -1.5% to
+  5%", so a Stage 2 stock is an Add from 1.5% below its 10-week average to 5% above it, both ends included; it started on the
+  average before. Close to Add is within 1 point of that range (the owner: "make it 1% of range, instead of 1.5%"). Both apps hold
+  the same rule, and the page's is tested against the screener's own code (18,913 cases).
+- A stock at Add whose label would become a Hold or Caution if this week's Stage holds is never a good add, a standout or backed by
+  a narrator. A holding goes under "check first", the rest under "not a standout", and Holdings to check gives the same reason.
+- Labels are worked out again when saved data is opened, so a changed rule shows without a refresh. Each saved day carries its
+  rule's number; a day saved under the old range is read so that only the stock moving counts as a change, not the rule.
+- **Stocks TheWrap doesn't cover are filled from the screener** (the owner: "fill missing from screener"). Every Stage still comes
+  from TheWrap where it has one. Where it has no figures, the Stage (from the weekly upload), close, averages, relative strength and
+  the quarter's growth come from the screener: one more screener call for each list that holds such a stock, none to TheWrap. The
+  labels use the page's own rules, the stock is marked, its scans show as not checked, and it is never a good add or a standout,
+  because nobody checked its warnings. If that call fails, the last refresh's averages stand in, and a note says so.
 
 ## Goals
 

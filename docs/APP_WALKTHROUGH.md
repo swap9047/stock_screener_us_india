@@ -378,8 +378,8 @@ retries it.
 ### Conviction (`conviction.py`, live)
 
 High / Medium / Low beside Expert Take; it never changes the verdict. Expert Take says *when* (the chart),
-Conviction says *how much*: "Accumulate · High" is a strong Stage 2 stock the business backs too, and "Hold ·
-High" is a leader Expert Take holds because it is more than 10% above its 10-week average, worth adding once it cools.
+Conviction says *how much*: "Accumulate · Add" with High is a Stage 2 stock the business backs too, and "Accumulate ·
+Wait for retracement" with High is a leader more than 5% above its 10-week average, to add once it cools.
 
 - Sentiment Positive +1, Negative -1.
 - For a stock the Stage export scanned: the scans you put in the **Strength / breakout** group, 3-5 +1, 6 or
@@ -523,24 +523,32 @@ earlier view is more than 4 days old it is replaced by an honest Unknown.
 **The verdict is decided in code**, from the other columns, and recomputed live
 (`expert_views.decide_expert_verdict`, used by the table, its filter and the alerts), so
 it never disagrees with them. The owner made this change on 2026-10-04; Stage Analysis and
-TA Rules decide since 2026-11-01, and the Stage 2 strength test is from 2026-12-27.
-First match wins:
+TA Rules decide since 2026-11-01. First match wins:
 
-| When | Verdict |
+| When | Label |
 |---|---|
 | No Stage | **Pending** |
-| Stage 1, TA Rules **Bullish Signal** (base breakout) | **Accumulate** |
-| Stage 1, Stage Mom Accelerating or Recovering | **Hold**, whatever TA says: wait for Stage 2 or a breakout |
+| Stage 1, TA Rules **Bullish Signal** (base breakout) | **Accumulate · Add** |
+| Stage 1, Stage Mom Accelerating or Recovering | **Hold · Wait for breakout**, whatever TA says |
 | TA Rules **Exit** or **Be Cautious** | **Caution** |
 | Stage 4 | **Caution**, even with TA turning up |
-| Stage 2, TA Rules **Bullish Signal** (breakout) | **Accumulate** |
-| Stage 2, **Maintain/Add**, and strong: weekly RS above 10, within 15% of the 52-week high, 3% under to 10% above the 10-week EMA | **Accumulate** |
-| Anything else in Stage 1, 2 or 3 | **Hold** (the hover names what is missing) |
+| Any other Stage 1 | **Hold · Wait for breakout** |
+| Stage 3 | **Hold · Don't add** |
+| Stage 2, from 1.5% below the 10-week EMA to 5% above it | **Accumulate · Add** |
+| Stage 2, more than 5% above it | **Accumulate · Wait for retracement** |
+| Stage 2, more than 1.5% below it | **Accumulate · Wait for strength** |
 
-Why: over six years of weekly prices for the watchlist stocks, the earlier Accumulate (Stage 1
-turning up, or Stage 2 within 3% of the 10-week EMA) beat the typical stock over the next 13
-weeks 50% of the time, no better than a coin flip; a strong Stage 2 stock did 58%, and a Stage 4
-stock with TA turning up 41%. The test used today's list, which leans to past winners.
+The first word is the verdict (the Expert Take column and its alerts); the whole label is the
+Expert Action column. A Stage 2 stock with no 10-week EMA or no TA Rules reading is never an Add.
+The distance is the live close against the 10-week EMA. An Add started on the EMA itself until
+2027-01-01, when the owner moved it to 1.5% below.
+
+Why: over six years of weekly prices for the watchlist stocks, a Stage 2 stock TA Rules does not
+warn on beat the typical stock over the next 13 weeks 54% of the time, Stage 1 47%, Stage 3 45%
+and Stage 4 44%. For two days in December 2026 only a strong Stage 2 stock was an Accumulate
+(those did 57%, the ones held back 52%); the owner chose the simpler rule. In a shorter test
+(two years, 88 stocks) Stage 2 stocks up to 1.5% below the 10-week EMA did 62% and those from it
+to 5% above 55%, a gap that can be chance. Both tests used today's list, which leans to past winners.
 
 Overbought RSI is **not** a Caution point. In a trend it is strength; "add on a pullback"
 goes in the trade plan.

@@ -57,7 +57,7 @@ RISKS = BIG_SHOCKS | {"regulatory or legal action", "management or auditor exit"
 RULES = {"cutoff": 2, "guidance": 2, "cap": 2, "window": 14, "outlook_needs_blank_mgmt": True,
          "growth_needs_blank_result": True, "shocks_only": True, "strength_one": 3, "strength_two": 6,
          "proxy_one": (0.0, 10.0), "proxy_two": (10.0, 5.0), "high_at": 2, "low_at": -1,
-         "add": 5.0, "floor": 0.0, "strong_only": False, "wait_is_hold": False, "unknown_ta_adds": False, "s1_waits": True, "s4_turn": (),
+         "add": 5.0, "floor": -1.5, "strong_only": False, "wait_is_hold": False, "unknown_ta_adds": False, "s1_waits": True, "s4_turn": (),
          "weak": (-10.0, 25.0), "wrap_lists": True, "rating_memory": 90, "optimistic": 0}
 
 
@@ -176,7 +176,7 @@ def ref_expert(row, P=RULES):
         return "HOLD", "Hold · Don't add"
     if s == "S1":
         return ("ACCUMULATE", "Accumulate · Add") if ta == "Bullish Signal" else ("HOLD", "Hold · Wait for breakout")
-    # Stage 2 with no warning is always an Accumulate: Add from the 10W EMA to 5% above it, a retracement to wait for
+    # Stage 2 with no warning is always an Accumulate: Add from 1.5% below the 10W EMA to 5% above it, a retracement to wait for
     # further up, strength to wait for underneath. Whatever cannot be read (the 10W EMA, TA Rules) is never an Add.
     label = "Accumulate · Wait for strength"
     if d is not None and d > P["add"]:
@@ -252,12 +252,12 @@ def cases(n, seed):
         prices = {"rs_weekly": pick([15.0, 10.0, 10.0001, 0.0, 0.0001, -3.0, -10.0, -10.0001, -30.0, None, float("nan"), True]),
                   "week52_distance": pick([0.0, 5.0, 5.0001, 10.0, 10.0001, 25.0, 25.0001, 30.0, None])}
         groups = GROUPS if rng.random() < 0.85 else pick([{}, None, {"strength": []}, {"flow_buy": ["Flow X"]}])
-        # Stage 2 on Maintain/Add is drawn often: its two lines (the 10W EMA, 5% above it) each need cases on both sides.
+        # Stage 2 on Maintain/Add is drawn often: its two lines (1.5% below the 10W EMA, 5% above it) each need cases on both sides.
         chart = {"stage": pick(["S2 Advancing"] * 4 + ["S1 Accumulation", "S2 Advancing", "S3 Distribution", "S4 Decline", "Unknown", None, "S2"]),
                  "ta_rules": pick(["Maintain/Add"] * 3 + ["Bullish Signal", "Maintain/Add", "Wait/Watch", "Momentum Fading", "Be Cautious", "Exit", None]),
                  "stage_mom": pick(["Accelerating", "Recovering", "Losing momentum", "Declining", "Strong ↑", None]),
                  "ema10": pick([100.0] * 6 + [0, None]),
-                 "last_close": pick([105.0, 95.0, 105.0001, 99.9999, 100.0, 110.0, 80.0, 99.5, 106.0, 104.5, 102.0, None])}
+                 "last_close": pick([105.0, 95.0, 105.0001, 99.9999, 100.0, 110.0, 80.0, 98.5, 98.4999, 99.0, 98.0, 106.0, 104.5, 102.0, None])}
         # Strong and weak S2 stocks alike: the strength numbers no longer count, and R2 would show it if they did.
         strength = {"rs_weekly": pick([30.0, 15.0, 10.0001, 10.0, 7.0, -5.0, None, float("nan"), True]),
                     "week52_distance": pick([0.0, 5.0, 15.0, 15.0001, 18.0, 40.0, None])}
@@ -266,8 +266,8 @@ def cases(n, seed):
 
 # How each branch of the Expert Take rule opens its reason: every one must be reached.
 EXPERT_BRANCHES = ("S1 base breakout", "S1 base turning", "S1 basing", "Exit signal in S2", "Trend cracking in S1",
-                   "S4 with TA turning up", "S4 decline", "S2 breakout, 2.0% above", "S2 breakout, 10.0% above", "S2 breakout, 0.5% below",
-                   "S2, 2.0% above", "S2, 10.0% above", "S2, 0.5% below", "S2, distance", "S2, TA Rules unknown", "S3 topping")
+                   "S4 with TA turning up", "S4 decline", "S2 breakout, 2.0% above", "S2 breakout, 10.0% above", "S2 breakout, 2.0% below",
+                   "S2, 2.0% above", "S2, 10.0% above", "S2, 1.0% below", "S2, 2.0% below", "S2, distance", "S2, TA Rules unknown", "S3 topping")
 EXPERT_LABELS = ("Accumulate · Add", "Accumulate · Wait for retracement", "Accumulate · Wait for strength", "Hold · Wait for breakout",
                  "Hold · Don't add", "Caution", "Pending")
 
@@ -344,7 +344,8 @@ PLANTED = {
     "Add up to 6% above the 10W": {"add": 6.0},
     "Add up to 4% above the 10W": {"add": 4.0},
     "Add down to 1% below the 10W": {"floor": -1.0},
-    "Add only from 1% above the 10W": {"floor": 1.0},
+    "Add down to 2% below the 10W": {"floor": -2.0},
+    "Add only from the 10W up, as before 2027-01-01": {"floor": 0.0},
     "the strong-stock test back": {"strong_only": True},
     "an S2 stock below the 10W on Hold again": {"wait_is_hold": True},
     "an Add with no TA reading": {"unknown_ta_adds": True},

@@ -243,17 +243,17 @@ check("news_risk" in p and "material_negative" in p and '"verdict"' not in p.spl
       "the schema asks for news_risk, not a verdict")
 check("does NOT change it" in p and "lowered" not in p.lower(),
       "the prompt says a material negative event is FYI and does not change the verdict")
-check("up to 5% above" in p and "Wait for retracement" in p and "Wait for strength" in p and "strong stock" not in p
+check("from 1.5% below the 10W EMA up to 5% above it" in p and "back within 1.5% of the 10W EMA" in p and "Wait for retracement" in p and "Wait for strength" in p and "strong stock" not in p
       and "S4: CAUTION" in p and "early ACCUMULATE" not in p
       and "Sentiment, Trend, Tech Uptrend, CE, PEAD" in p and "are context for the write-up" in p,
       "the prompt states the Stage x TA rule, with the 10W lines for S2, and what is only context")
 import glossary
 _g = glossary.column_definitions(dict(sd.DEFAULT_SETTINGS), glossary.ema_col_labels(dict(sd.DEFAULT_SETTINGS)))
-check(all(x in _g["Expert Take"] for x in ("Wait for retracement", "Wait for strength", "5% above the 10W EMA"))
+check(all(x in _g["Expert Take"] for x in ("Wait for retracement", "Wait for strength", "1.5% below the 10W EMA to 5% above it"))
       and "strong stock" not in _g["Expert Take"]
       and "early Accumulate" not in _g["Expert Take"] and "early Accumulate" not in _g["Stage Mom"],
       "the Expert Take and Stage Mom definitions state the new rule")
-check(ev.EXPERT_10W_ADD_PCT == 5.0, "the one limit")
+check((ev.EXPERT_10W_ADD_LOW, ev.EXPERT_10W_ADD_PCT) == (-1.5, 5.0), "the two limits")
 for c in ev.NEWS_RISK_CATEGORIES:
     check(c in p, f"the prompt lists the category '{c}'")
 

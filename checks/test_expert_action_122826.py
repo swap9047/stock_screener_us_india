@@ -1,12 +1,13 @@
 """Expert Take's label says what to do: "Accumulate · Add", "Accumulate · Wait for retracement", "Hold · Don't add"...
-(owner, 2026-12-28; the same day Stage 2 became an Accumulate throughout, its label set by the 10W EMA alone).
+(owner, 2026-12-28; the same day Stage 2 became an Accumulate throughout, its label set by the 10W EMA alone). Since
+2027-01-01 (owner: "range of -1.5% to 5%") an Add starts 1.5% under the 10W EMA; it used to start on it.
 
 The verdict word stays Accumulate / Hold / Caution / Pending (`expert_take`), so saved rules, alerts and the weekly
 wrap-up read it as before; the full label is a field of its own (`expert_action`), filterable and published.
 
-  Stage 2, from the 10W EMA to 5% above it                 Accumulate · Add
+  Stage 2, from 1.5% below the 10W EMA to 5% above it      Accumulate · Add
   Stage 2, more than 5% above                              Accumulate · Wait for retracement
-  Stage 2, below the 10W EMA                               Accumulate · Wait for strength
+  Stage 2, more than 1.5% below                            Accumulate · Wait for strength
   Stage 1 on a Bullish Signal                              Accumulate · Add
   Stage 1 otherwise                                        Hold · Wait for breakout
   Stage 3                                                  Hold · Don't add
@@ -84,7 +85,9 @@ for r, want, why in (
     (row(d=5.0), ADD, "...5.0% above it"),
     (row(d=5.1), WAIT, "...5.1% above: wait for a retracement"),
     (row(d=45.0), WAIT, "...45% above: still Accumulate, wait"),
-    (row(d=-0.1), STRENGTH, "...0.1% below: wait for strength"),
+    (row(d=-0.1), ADD, "...0.1% below: still an Add"),
+    (row(d=-1.5), ADD, "...1.5% below: the lower edge"),
+    (row(d=-1.6), STRENGTH, "...1.6% below: wait for strength"),
     (row(d=-20.0), STRENGTH, "...20% below: the same"),
     (row(d=None), STRENGTH, "...no 10W EMA on the row: never an Add on a guess"),
     (row(rs=-30.0, off=60.0), ADD, "weekly RS and the 52-week high no longer count: a weak S2 stock within 5% is an Add"),
@@ -94,6 +97,7 @@ for r, want, why in (
     (row(ta="Wait/Watch", d=9.0), WAIT, "S2 on Wait/Watch, 9% above"),
     (row(ta=None), STRENGTH, "S2 with no TA reading: an Exit cannot be ruled out, so never an Add"),
     (row(ta=None, d=9.0), WAIT, "...9% above it waits for a retracement as any other"),
+    (row(ta=None, d=-1.0), STRENGTH, "...and 1% below is no Add either"),
     (row(ta="Bullish Signal"), ADD, "S2 breakout within 5%"),
     (row(ta="Bullish Signal", d=12.0), WAIT, "S2 breakout 12% above: the same line"),
     (row(ta="Bullish Signal", d=-9.0), STRENGTH, "S2 breakout that fell 9% below the 10W"),
@@ -112,7 +116,8 @@ for r, want, why in (
     got = take(r).get("label")
     check(got == want, f"A1: {why} -> {want} (got {got})")
 for d, want in ((2.3, "S2, 2.3% above the 10W EMA (within 5%)"), (12.0, "S2, 12.0% above the 10W EMA: wait for it to come back within 5%"),
-                (-3.4, "S2, 3.4% below the 10W EMA: wait for it to get back above")):
+                (-1.2, "S2, 1.2% below the 10W EMA (within 1.5%)"),
+                (-3.4, "S2, 3.4% below the 10W EMA: wait for it to get back within 1.5%")):
     check(take(row(d=d))["reasons"][0] == want, f"A1: the reason gives the distance and what it waits for ({take(row(d=d))['reasons'][0]})")
 check("Weekly RS -4.0 · 22.5% under the 52W high" in take(row(rs=-4.0, off=22.5))["reasons"][-1],
       "A1: weekly RS and the distance to the high stay in the reasons, as context")
@@ -122,7 +127,7 @@ seen, bad = set(), []
 for stage, ta, mom, d, rs, off in itertools.product(
         (S1, S2, S3, S4, None, "Unknown"),
         ("Bullish Signal", "Maintain/Add", "Wait/Watch", "Momentum Fading", "Be Cautious", "Exit", None),
-        ("Accelerating", "Declining", None), (-20.0, -0.1, 0.0, 5.0, 5.1, 30.0, None), (25.0, 3.0, None), (2.0, 30.0, None)):
+        ("Accelerating", "Declining", None), (-20.0, -1.6, -1.5, 0.0, 5.0, 5.1, 30.0, None), (25.0, 3.0, None), (2.0, 30.0, None)):
     r = row(stage, ta, d, rs, off, mom)
     t = take(r)
     label = t.get("label")
@@ -200,13 +205,15 @@ defs = glossary.column_definitions(settings, glossary.ema_col_labels(settings))
 prompt = ev.build_expert_prompt({"ticker": "ACME", "company_name": "Acme", "market": "wl1", **row(d=9.0)}, "", "", {})
 texts = {"the prompt": prompt, "the glossary": defs["Expert Take"], "the metric": cat["expert_take"]["description"]}
 for name, text in texts.items():
-    check("5% above" in text and "retracement" in text and "strength" in text and "strong stock" not in text
+    check("1.5% below" in text and "5% above" in text and "retracement" in text and "strength" in text and "strong stock" not in text
           and "RS above 10" not in text and "15%" not in text, f"A7: {name} states the 10W lines and not the old strength test")
 check("Expert Action" in defs and all(x in defs["Expert Action"] for x in LABELS[:5]),
       "A7: the glossary explains each label")
 check(WAIT in prompt, "A7: the write-up is told the label it is written for")
-check(ev.EXPERT_10W_ADD_PCT == 5.0 and not hasattr(ev, "EXPERT_RS_MIN") and not hasattr(ev, "EXPERT_HIGH_PCT"),
-      "A7: one limit, 5% above the 10W; the strength limits are gone")
+check((ev.EXPERT_10W_ADD_LOW, ev.EXPERT_10W_ADD_PCT) == (-1.5, 5.0) and not hasattr(ev, "EXPERT_RS_MIN") and not hasattr(ev, "EXPERT_HIGH_PCT"),
+      "A7: two limits, 1.5% below and 5% above the 10W; the strength limits are gone")
+check("1.5% below" in cat["expert_action"]["description"] and "1.5% below" in defs["Expert Action"],
+      "A7: the label's own definitions give the lower limit too")
 
 # --- A8 rendered ----------------------------------------------------------------------------------------------
 APP = tempfile.mkdtemp(prefix="expert_action_")
