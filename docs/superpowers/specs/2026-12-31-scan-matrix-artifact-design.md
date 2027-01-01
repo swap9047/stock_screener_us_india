@@ -109,6 +109,16 @@ price paths, with no differences.
   - A day whose session had not ended when the screener worked it out is left out, because every other figure is a close.
   - It is saved as one more document beside the others, as text, and a page opened without it says to press Refresh.
   - Charts are drawn in percentages of their box, read by pointer, touch or arrow keys, and have their figures in a table.
+- **Turning up, the same day (the owner: "build turning up section and add pullback scans to close to add"):** a section after Close to
+  Add for stocks leaving a base while Expert Take still says Hold or Caution. One of five early-turn scans gets a stock in, with a
+  relative strength rank of 70 or more; a weaker one goes in a fold. It is a watch list: it changes no label, and the tab's number
+  leaves it out. A stock another section already shows at Add or as a wait stays there, so none appears twice.
+  - Order: holdings, then the stocks new to Stage 2, then by strength. Each row says which scan matched, its label now and after the
+    week, who is buying, and its warnings.
+  - The strength floor comes from a small price test (two years, 88 stocks, Stage estimated from prices): new Stage 2 stocks that were
+    already strong beat the typical stock 70% of the time after 4 weeks, weaker ones 42%. After 13 weeks the gap was mostly gone.
+  - Close to Add shows which pullback scans a stock matches and, after the holdings, lists those that match the most first.
+  - Nothing new is read from either source.
 
 ## Goals
 
