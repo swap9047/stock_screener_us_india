@@ -219,8 +219,9 @@ check(stage_fields[stage_fields.index("target_upside") + 1:stage_fields.index("t
       "W5: the stage group (Claude chat, kg_market_catalog) carries both after Target Upside %")
 check({"wrap_scans", "wrap_match_count"} <= set(market_lookup.STAGE_FIELDS), "W5: a live recompute keeps them (STAGE_FIELDS)")
 mcp_src = (REPO / "api" / "mcp.py").read_text()
-check("Wrap Scans" in mcp_src and "Wrap Match Count" in mcp_src and mcp_src.count("Wrap scans") >= 2,
-      "W5: api/mcp.py's group help, instructions and tool description name them")
+check("Wrap Scans" in mcp_src and "Wrap Match Count" in mcp_src and "Wrap scans" in mcp_src
+      and mcp_src.count("weekly upload carries them") == 2,
+      "W5: api/mcp.py's group help and instructions name them, and say they are blank unless the upload carries them")
 snap = {"generated_at": "2026-12-19T05:00:00+00:00", "per_market": {"wl1": [
     {"ticker": "ACME.NS", "company_name": "Acme", "last_close": 10.0},
     {"ticker": "QUX", "company_name": "Qux", "last_close": 7.0}]}}

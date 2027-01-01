@@ -94,6 +94,7 @@ METRIC_GROUPS = {
     # so the definitions come from the same glossary entries as the column tooltips.
     "stage": ("Stage Analysis (weekly upload)", [
         ("stage", "Stage", "", "Stage Analysis stage: S1 Accumulation, S2 Advancing, S3 Distribution, S4 Decline."),
+        ("weeks_in_stage", "Stage Weeks", "", "Weeks the stock has been in its current stage, whichever stage it is, to the upload's latest closed week."),
         ("stage_mom", "Stage Mom", "", "The indicator's momentum phase: Accelerating, Recovering, Losing momentum or Declining."),
         ("cheat_entry", "CE", "", "Cheat Entry: Yes or No."),
         ("pead", "PEAD", "", "Post-earnings announcement drift: Strong / Moderate / Weak positive or negative (the export sometimes leaves the direction out); blank = none."),
@@ -138,6 +139,8 @@ METRIC_GROUPS = {
         ("wrap_asm", "ASM/ESM/GSM", "", "The exchange surveillance list and stage the stock is on, if any (India only)."),
         ("wrap_days_flagged", "Days Flagged", "", "Days the stock has been on that surveillance list."),
         ("wrap_board", "Board", "", "Main board or SME (India only)."),
+        # Not a dashboard column (the Stage cell's hover shows it).
+        ("stage_prev", "Previous Stage", "", "The stage it was in before the current one."),
         ("stage_uploaded", "Stage Uploaded", "", "When the CSV carrying these values was uploaded. Every value is the latest "
                                                   "full closed week as of then, so an older upload means older stages."),
     ]),

@@ -2,13 +2,17 @@
 
 Agreed with the owner: the verdict and the Stage Analysis columns first, then the price today, results and management,
 scans, analyst targets, technicals, performance, fundamentals, the rest of the TheWrap columns, and reference columns
-last. Four columns that repeat another are hidden (`REPEAT_HIDDEN_LABELS`): a list cell already shows its "+N" count,
-and the Stage cell carries the Stage 2 run's weeks (its hover the start date). Wrap Net was in the order, with its
+last. Five columns that repeat another are hidden (`REPEAT_HIDDEN_LABELS`): a list cell already shows its "+N" count,
+and the Stage cell carries the weeks in the stage (its hover the Stage 2 run's start date). Wrap Net was in the order, with its
 Bullish / Bearish split on hover, until the owner dropped the export's signal counts on 2026-12-26.
 
 `reorder` is applied ONCE to the saved layout (app.py, `layout_121926_applied` in column_prefs.json), so a column the
 owner moves or hides afterwards stays where they put it. Labels, not keys: two of the columns are the owner's custom
 columns, whose keys are per-install ids. A label this install does not have is skipped.
+
+The TheWrap columns hold nothing since the weekly upload became the StockScans export (owner, 2027-01-01), so the app
+leaves them out of the table and the column picker (`stage_analysis.unused_columns`) -- but the saved layout keeps their
+places (`with_parked`), so a TheWrap upload brings each back where the owner had it.
 
 Stdlib only, and its own module for the reason watchlist_labels.py is: an edit in stock_data.py marks the snapshot stale.
 """
@@ -59,3 +63,15 @@ def reorder(order, key_by_label):
             first.append(key)
     rest = [k for k in order if k not in first and k not in hidden]
     return first + rest
+
+
+def with_parked(shown, saved, parked):
+    """The layout to save when the table shows only `shown`: the `parked` keys of the `saved` layout (columns with
+    nothing in them, kept out of the picker) put back, each right after the column it followed there, or first when it
+    followed none that is left. `shown` keeps its order."""
+    out = list(shown)
+    for i, key in enumerate(saved):
+        if key in parked and key not in out:
+            before = next((k for k in reversed(saved[:i]) if k in out), None)
+            out.insert(out.index(before) + 1 if before is not None else 0, key)
+    return out

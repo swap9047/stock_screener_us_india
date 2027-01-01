@@ -161,9 +161,9 @@ from stage_analysis import (
     STAGE_ANALYSIS_FILE, COLUMN_DEFS as STAGE_COLUMN_DEFS, DEFAULT_VISIBLE_KEYS as STAGE_VISIBLE_KEYS,
     EXPORT_COLUMN_KEYS, TARGET_COLUMN_KEYS, wrap_scan_names, column_notice as stage_column_notice,
     listing_notices,
-    DEFAULT_HIDDEN_LABELS as STAGE_HIDDEN_LABELS,
+    DEFAULT_HIDDEN_LABELS as STAGE_HIDDEN_LABELS, unused_columns as unused_stage_columns, WRAP_FIELDS, KEPT_FIELDS,
 )
-from column_layout import reorder as reorder_columns, LAYOUT_FLAG
+from column_layout import reorder as reorder_columns, with_parked, LAYOUT_FLAG
 from conviction import (
     normalize_groups as normalize_scan_groups, SCAN_GROUP_KEYS, SCAN_GROUP_LABELS, grouped_scans, conviction_hover,
     group_options as scan_group_options,
@@ -861,8 +861,8 @@ def style_row(row, ema_labels):
                 styles[i] = f"color:{color};font-weight:600"
         elif col == "Stage" and isinstance(val, str):
             # Stage 2 is the one worth owning, 4 the one to avoid; 1 and 3 are the
-            # transitions either side of it. The cell reads "S2 Advancing · 14w" (weeks of a
-            # Stage 2 run): coloured by the stage before the dot.
+            # transitions either side of it. The cell reads "S2 Advancing · 14w" (weeks in
+            # the stage): coloured by the stage before the dot.
             current = val.split("·")[0].strip()
             color = next((c for name, c in STAGE_COLORS.items() if current.startswith(name)), None)
             if color:
@@ -1305,7 +1305,7 @@ DIST_PCT_COLS = ["26WH Distance", "52WH Distance", "Overhead Supply", "5Y High D
 # One decimal, no unit: the TheWrap export's RS percentile (0-100).
 ONE_DECIMAL_COLS = ["Wrap RS Rank"]
 # A count of trading days, not a price or a ratio -- whole numbers only.
-COUNT_COLS = ["Breakout Window", "52W High Age", "S2 Weeks", "Scan Count", "Strength Scans", "Analysts",
+COUNT_COLS = ["Breakout Window", "52W High Age", "Stage Weeks", "S2 Weeks", "Scan Count", "Strength Scans", "Analysts",
               "Wrap Match Count", "Wrap Extra Count", "Wrap Warning Count", "Days Flagged"]
 # Stored as a raw ratio (e.g. 0.85), unlike PCT_COLS' ROE %/ROCE % which are
 # pre-multiplied by 100 at computation time (stock_data.py) -- formatted here
@@ -3508,13 +3508,18 @@ def render_shared_column_picker(labels, active_market=None, active_market_label=
     it. Returns (visible_keys, label_by_key, key_by_label)."""
     custom_columns = load_custom_columns()
     optional_defs, label_by_key, key_by_label, all_labels, default_visible = build_column_defs(labels, custom_columns)
+    # Columns no stock has a value for: the ones only the other Stage Analysis export fills (owner, 2027-01-01: 13 TheWrap
+    # columns went empty with the new weekly file). Left out of the sort, the picker and the table, but never out of the
+    # saved order (with_parked), so an upload that fills them brings each back where it was.
+    unused = unused_stage_columns(load_stage_analysis())
 
     if active_market:
         # Each sidebar panel is contained on its own (see _Contained): one that
         # raises shows an error in the sidebar, and the tabs still render.
         with _Contained("The sort control", st.sidebar):
             render_sort_control(active_market, active_market_label or active_market,
-                                label_by_key, key_by_label, sample_rows, other_tabs)
+                                {k: lbl for k, lbl in label_by_key.items() if k not in unused},
+                                {lbl: k for lbl, k in key_by_label.items() if k not in unused}, sample_rows, other_tabs)
 
     SHARED_ORDER_KEY = "shared_col_order"
     # Contained like the panels below; a failure here falls back to the default
@@ -3716,14 +3721,16 @@ def render_shared_column_picker(labels, active_market=None, active_market_label=
             if show_fundamentals != fund_settings.get("show_fundamental_columns", True):
                 _set_show_fundamentals(show_fundamentals)
 
-            current_labels = [label_by_key[k] for k in st.session_state[SHARED_ORDER_KEY] if k in label_by_key]
+            current_labels = [label_by_key[k] for k in st.session_state[SHARED_ORDER_KEY]
+                              if k in label_by_key and k not in unused]
             # sha1, not the builtin hash(): that is salted per process, so the key
             # changed on every container restart. The key still changes whenever
             # the ORDER does, which is what re-seeds the widget from the new order.
             _order_digest = hashlib.sha1("\x1f".join(st.session_state[SHARED_ORDER_KEY]).encode()).hexdigest()[:12]
             multiselect_key = f"shared_col_multiselect_{_order_digest}"
             visible_labels = st.multiselect(
-                "Columns to show", options=all_labels, default=current_labels, key=multiselect_key
+                "Columns to show", options=[lbl for lbl in all_labels if key_by_label[lbl] not in unused],
+                default=current_labels, key=multiselect_key
             )
             selected_keys = [key_by_label[lbl] for lbl in visible_labels if lbl in key_by_label]
 
@@ -3733,9 +3740,10 @@ def render_shared_column_picker(labels, active_market=None, active_market_label=
             for k in selected_keys:
                 if k not in order:
                     order.append(k)
-            if order != st.session_state[SHARED_ORDER_KEY]:
-                st.session_state[SHARED_ORDER_KEY] = order
-                save_column_prefs(order)
+            to_save = with_parked(order, st.session_state[SHARED_ORDER_KEY], unused)
+            if to_save != st.session_state[SHARED_ORDER_KEY]:
+                st.session_state[SHARED_ORDER_KEY] = to_save
+                save_column_prefs(to_save)
 
             if order:
                 st.caption("Drag to reorder (top = leftmost column in the table):")
@@ -3755,8 +3763,8 @@ def render_shared_column_picker(labels, active_market=None, active_market_label=
                 )
                 new_order = [key_by_label[lbl] for lbl in sorted_labels if lbl in key_by_label]
                 if new_order and new_order != order:
-                    st.session_state[SHARED_ORDER_KEY] = new_order
-                    save_column_prefs(new_order)
+                    st.session_state[SHARED_ORDER_KEY] = with_parked(new_order, to_save, unused)
+                    save_column_prefs(st.session_state[SHARED_ORDER_KEY])
                     st.rerun()
 
     with _Contained("Category sort order", st.sidebar):
@@ -3778,7 +3786,7 @@ def render_shared_column_picker(labels, active_market=None, active_market_label=
     order = st.session_state.get(SHARED_ORDER_KEY)
     if order is None:   # the column panel itself failed before seeding it
         order = [key_by_label[lbl] for lbl in default_visible if lbl in key_by_label]
-    return order, label_by_key, key_by_label
+    return [k for k in order if k not in unused], label_by_key, key_by_label
 
 
 # The flowchart the TA Rules column follows. The image lives in the PRIVATE
@@ -4052,8 +4060,8 @@ def render_custom_columns_manager():
 
 
 def render_stage_analysis_upload():
-    """Sidebar 'Stage Analysis upload': import the TradingView + TheWrap CSV export (see stage_analysis.py) into
-    the Stage, Stage Mom, CE, PEAD, Stage Vol and TheWrap columns. Nothing is written until 'Import' is pressed, and the preview says what
+    """Sidebar 'Stage Analysis upload': import the weekly CSV export (see stage_analysis.py) into the Stage, Stage Mom,
+    CE, PEAD, Stage Vol, scan, results and target columns. Nothing is written until 'Import' is pressed, and the preview says what
     matched first -- the export carries bare symbols, so a ticker held under another
     exchange suffix would otherwise just stay blank."""
     stored = load_stage_analysis()
@@ -4075,8 +4083,7 @@ def render_stage_analysis_upload():
         else:
             st.caption("Nothing uploaded yet.")
         st.caption(
-            "Upload the TradingView + TheWrap CSV export (columns Ticker, Exchange, wrap_stage, "
-            "wrap_mom_phase, ...). Tickers it lists replace their stored values; the rest are kept. "
+            "Upload the weekly CSV export (columns Ticker, Exchange, Stage, MOM, AvgVol, ...). Tickers it lists replace their stored values; the rest are kept. "
             "The indicator reads the latest full closed week, so upload once a week, after it closes. "
             "Saved to stage_analysis.json and pushed to the data repo."
         )
@@ -4112,11 +4119,17 @@ def render_stage_analysis_upload():
             st.warning(f"{report['wrap_mismatch']} row(s): wrap_combined_scans and the tick columns disagree -- both "
                        "were kept (every name from either).")
         if report["bad_stage"]:
-            st.warning(f"{report['bad_stage']} row(s) have a wrap_stage that is not 1-4: imported with no Stage "
+            st.warning(f"{report['bad_stage']} row(s) have a Stage that could not be read: imported with no Stage "
                        "(their Expert Take is Pending).")
-        _no_stage = sum(1 for f in matched.values() if not f.get("stage"))
+        # "Unknown" is the indicator saying it has too little history; neither is a Stage Expert Take can use.
+        _no_stage = sum(1 for f in matched.values() if f.get("stage") in (None, "Unknown"))
         if _no_stage:
             st.caption(f"{_no_stage} matched ticker(s) have no Stage in the file: their Expert Take stays Pending.")
+        # This file has nothing of TheWrap's: importing it clears those columns for every stock (stage_analysis.merge_upload).
+        if not report["has_wrap"] and any((e or {}).get(f) is not None for e in stored["tickers"].values()
+                                          for f in WRAP_FIELDS if f not in KEPT_FIELDS):
+            st.caption("This file has no TheWrap columns: importing clears the Wrap scans, warnings, RS and Stage 2 run "
+                       "stored for every stock. Sector, Industry and Board are kept.")
         for column, values in report["bad_values"].items():
             st.warning(f"{column}: unrecognised value(s) {', '.join(values)} -- words are kept as written, "
                        "numbers and dates that would not read were left blank.")
@@ -4132,7 +4145,8 @@ def render_stage_analysis_upload():
             st.caption("On your watchlists but not in the file (kept as they were): " + ", ".join(missing))
         if st.button(f"Import {len(matched)} tickers", key="stage_upload_import", disabled=not matched,
                      type="primary"):
-            save_stage_analysis(merge_upload(stored, matched, uploaded.name, wrap_names=report.get("wrap_scan_names")))
+            save_stage_analysis(merge_upload(stored, matched, uploaded.name, wrap_names=report.get("wrap_scan_names"),
+                                             clear_wrap=not report["has_wrap"]))
             st.session_state["stage_upload_nonce"] = nonce + 1
             gh_token, gh_repo, gh_branch = get_data_repo_config(st.secrets)
             if gh_token and gh_repo and not os.environ.get("SKIP_GITHUB_PULL"):
@@ -5167,8 +5181,11 @@ def render_market_tab(market, results, settings, visible_keys, label_by_key, sor
     qf_key = f"qf_specs_{market}"
     qf_specs = quick_filters.clean_specs(st.session_state.get(qf_key))
     # Each Wrap scan the stored upload knows is its own Yes / No entry (2026-12-19), right after Wrap Match Count.
-    qf_choices = quick_filters.column_choices(filterable_metrics,
-                                              wrap_scan_names(globals().get("stage_analysis_now") or {}))
+    # A column no stock has a value for (the other export's) is not offered: a filter on it would match nothing.
+    qf_stage = globals().get("stage_analysis_now") or {}
+    qf_unused = unused_stage_columns(qf_stage)
+    qf_choices = quick_filters.column_choices({lbl: k for lbl, k in filterable_metrics.items() if k not in qf_unused},
+                                              wrap_scan_names(qf_stage))
     qf_by_label = {lbl: (kind, key) for lbl, kind, key in qf_choices}
 
     with st.expander("Filters", expanded=False):

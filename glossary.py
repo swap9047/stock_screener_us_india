@@ -226,23 +226,29 @@ def column_definitions(settings, labels):
         "Stage": (
             "Stage Analysis: the current market stage -- S1 Accumulation (sideways, often at the bottom of "
             "a downtrend), S2 Advancing (higher highs and higher lows), S3 Distribution (momentum slows, sideways "
-            "at the top), S4 Decline (lower highs and lower lows). Read from the TradingView + TheWrap CSV export, uploaded in "
+            "at the top), S4 Decline (lower highs and lower lows). Read from the weekly CSV export uploaded in "
             "the sidebar's 'Stage Analysis upload': the screener does not compute it. Every Stage Analysis column reflects the "
-            "latest full closed week, so it moves once a week, not daily. A stock in a Stage 2 run also shows how "
-            "many weeks it has lasted ('S2 Advancing · 14w'); hover for the run's status, start and return."
+            "latest full closed week, so it moves once a week, not daily. Every stage also shows how many weeks the stock "
+            "has been in it ('S4 Decline · 12w'); hover for the stage it came from."
+        ),
+        "Stage Weeks": (
+            "How many weeks the stock has been in its current stage, to the latest full closed week, counted from the last "
+            "change of stage. The Stage cell shows it ('S2 Advancing · 9w'), so this column starts hidden: it is there to "
+            "filter on, e.g. a Stage 2 that began in the last 4 weeks."
         ),
         "Stage Mom": (
-            "The momentum phase, from the TheWrap export: Accelerating, Recovering, Losing momentum or Declining. "
+            "The momentum phase, from the Stage Analysis export: Accelerating, Recovering, Losing momentum or Declining "
+            "(the TradingView export's Strong, Recovering, Weakening and Weak). "
             "Expert Take reads it in Stage 1 only: a stock that is Accelerating or Recovering is a base turning and stays "
             "on Hold, whatever TA Rules says, until Stage 2 or a breakout. Taken as exported."
         ),
         "CE": "Cheat Entry (Yes / No), from the Stage Analysis indicator. Taken as exported, not computed here.",
         "PEAD": (
-            "Post-Earnings Announcement Drift, from the TheWrap export: Strong, Moderate or Weak, positive or "
-            "negative (the export sometimes leaves the direction out); blank = no drift. Taken as exported."
+            "Post-Earnings Announcement Drift, from the Stage Analysis export: Strong, Moderate or Weak. The weekly export "
+            "does not say whether the drift is up or down (the TheWrap export did); blank = no drift. Taken as exported."
         ),
         "Stage Vol": (
-            "Where volume is heading, from the TheWrap export: Explosive, Rising, Stable, Declining or Drying Up. "
+            "Where volume is heading, from the Stage Analysis export: Explosive, Rising, Stable, Declining or Drying Up. "
             "Taken as exported, not "
             "computed here -- it is the indicator's weekly reading, separate from Vol Trend (10D vs 100D median volume)."
         ),
@@ -515,15 +521,20 @@ def ta_rules_tooltip(row):
 
 
 def stage_tooltip(row):
-    """Hover text for a Stage cell, from the fields stage_analysis attached: the
-    Stage 2 run (status, weeks, start, return) when there is one, and the day the CSV
-    carrying it was uploaded (the indicator is not live here, so an old upload should
-    read as old)."""
+    """Hover text for a Stage cell, from the fields stage_analysis attached: the weeks in
+    the stage and the stage before it (the weekly export), or the Stage 2 run's status,
+    weeks, start and return (the TheWrap export), and the day the CSV carrying it was
+    uploaded (the indicator is not live here, so an old upload should read as old)."""
     if not row.get("stage"):
         return "No Stage Analysis upload covers this ticker yet."
     if row["stage"] == "Unknown":
         return "The indicator had too little history to place this ticker in a stage."
     lines = [f"Stage: {row['stage']}"]
+    weeks = row.get("weeks_in_stage")
+    if weeks is not None:
+        lines.append(f"In this stage for {weeks} week{'' if weeks == 1 else 's'}")
+    if row.get("stage_prev"):
+        lines.append(f"Before it: {row['stage_prev']}")
     if row.get("wrap_s2_status"):
         lines.append(f"Stage 2 run: {row['wrap_s2_status']}")
     if row.get("stage_weeks") is not None:
