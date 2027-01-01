@@ -147,6 +147,38 @@ price paths, with no differences.
   - **Growth TheWrap lacks.** Where it cannot say how profit did, the screener's sales and profit growth are used together and said so.
     Where both have figures that would score differently, TheWrap's count and the stock's details show the screener's.
 
+## A copy inside the screener app (owner, 2027-01-01)
+
+The owner's office computer can't open Claude but can open the screener app. Asked for: every refresh made on the phone
+pushes the same page to the app, readable there after sign-in; refreshing from the app is not needed.
+
+Approaches considered:
+
+* **Through the screener's own connector into the research library's database** (chosen). The page already calls that
+  connector, the app already reads that server, and the market reads are already kept in the same table
+  (`kg_market_meta`), so there is no new storage, secret or service.
+* Through the connector into the private data repo: a commit of the whole page per refresh, a new GitHub token on the server,
+  and up to five minutes before the app pulls it.
+* Rebuilding the page inside the app: TheWrap can only be read through Claude's connectors, and two versions would drift.
+
+What was decided:
+
+* **The page sends its own source along with its data** (built into it, packed), so the copy is always the version it came
+  from and nothing about the page is written in this public repo. TheWrap's raw figures, which only a refresh needs, stay out.
+* **One call a refresh** (`save_page_copy`, about 270 KB; a page's call may carry 1 MiB), after the refresh is saved and
+  drawn. It uses no TheWrap call. A failed send is never repeated by itself: the page says why and shows **Send to screener
+  app**, which is also under How it works.
+* **Only the newest copy is kept**, replaced whole and only by one that opens.
+* **In the app**: a switch at the top, Screener or Scan matrix, bound to the address so the view can be bookmarked. The
+  copy fills the window (owner's choice over a tab beside News). It is drawn before the app loads anything, so it opens without
+  the watchlists, and never before sign-in.
+* **The copy reads only.** No Refresh, no Send, no TA setting; a switch or a fold changed there lasts until it is closed.
+* **Sealed**: anything holding the connector's address could send a "page", so the app runs the copy in a frame with no
+  access to the app's own page, where the stored sign-in lives, and with a policy that lets it connect to nothing.
+
+Checked: `checks/test_page_copy_010127.py`, and by hand the whole chain in a browser (a refresh on the page, its own call through
+the real connector code, the real app after sign-in): all six tabs showed the same words as the page, on a desktop and a phone.
+
 ## Goals
 
 1. One private page (a Claude artifact) that opens on the last saved data and has a Refresh button.

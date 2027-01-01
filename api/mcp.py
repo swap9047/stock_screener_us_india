@@ -19,6 +19,8 @@ Tools:
   get_watchlist       one tab as a table: a row per stock with the groups asked for, sortable, summarised
   get_market_breadth  an index's or a tab's breadth, day by day
   get_price_history   daily closes of a tab or of named companies
+  save_page_copy      the one write: the owner's Scan matrix page sends a copy of itself for the screener app to
+                      show (page_copy.py); not for a chat
   (market_lists, over what publish_market.py's watchlists mode stores hourly)
 
 The tool descriptions are what Claude reads when deciding which tool to use, in any chat where the
@@ -38,6 +40,7 @@ import index_registry  # noqa: E402
 import market_api  # noqa: E402
 import market_lists  # noqa: E402
 import market_lookup  # noqa: E402
+import page_copy  # noqa: E402
 
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 # A JSON-RPC batch may hold this many messages (2026-10-23). Unbounded, one POST could carry any
@@ -231,6 +234,26 @@ TOOLS = [
         "inputSchema": {"type": "object", "properties": {}},
         "annotations": {"readOnlyHint": True},
     },
+    {
+        "name": "save_page_copy",
+        "title": "Save the Scan matrix page's copy for the screener app",
+        "description": (
+            "Called by the owner's Scan matrix page itself after each refresh, so the screener app can show the same page "
+            "where claude.ai can't be opened. It replaces the one stored copy. Never call it from a chat: it needs the "
+            "page's own source and saved data, which only the page has."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string", "description": "The refresh's own id."},
+                "saved_at": {"type": "string", "description": "When the page was refreshed, an ISO time with its zone."},
+                "page": {"type": "string", "description": "The page's source, gzipped and base64-encoded."},
+                "data": {"type": "string", "description": "The page's saved documents by path, as JSON, gzipped and base64-encoded."},
+            },
+            "required": ["id", "saved_at", "page", "data"],
+        },
+        "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
+    },
 ]
 
 
@@ -241,6 +264,10 @@ LIST_TOOLS = ("list_watchlists", "get_watchlist", "get_market_breadth", "get_qua
 def call_tool(name, args, db=None, compute=None, yahoo=market_lookup.yahoo_symbol, search=market_lookup.yahoo_search,
               fetch=None):
     """(result dict, is_error) for one tools/call."""
+    if name == "save_page_copy":
+        if db is None:
+            return {"error": "the screener's database is not reachable right now"}, True
+        return page_copy.save(db, args)
     settings = market_lookup.screener_settings(db)
     if name == "metric_catalog":
         return {"groups": GROUP_HELP, "metrics": [{k: c[k] for k in ("group", "field", "label", "unit", "description")}

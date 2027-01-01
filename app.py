@@ -116,6 +116,7 @@ import index_registry
 import model_settings
 import quarterly_results
 import market_read
+import page_copy
 import llm_util
 from alerts import (load_rules, save_rules, preview_rules, DISCORD_CONFIG_FILE,
                      send_discord_batch, build_discord_messages_for_rule, describe_schedule, DISCLAIMER,
@@ -547,6 +548,49 @@ def render_logout_button():
 
 
 require_login()
+
+# ---------- the Scan matrix view ----------
+# Two views behind one switch (owner, 2027-01-01): this app, or the copy the owner's Scan matrix page sends after each
+# refresh (page_copy.py), for a computer that can't open claude.ai. The switch is bound to the address (?view=...), so
+# the view can be bookmarked and comes back after the sign-in reload. The copy is drawn BEFORE anything is loaded and the
+# run ends there: it opens without the watchlists, and no data file is read or saved on such a run.
+APP_VIEWS = ("Screener", "Scan matrix")
+
+
+def _render_page_copy():
+    """The stored copy over the whole window, or one line saying why there is none."""
+    url, token = llm_util._usage_endpoint(), os.environ.get("MARKET_API_TOKEN", "").strip()
+    if not (url and token):
+        st.info("To show the Scan matrix here, add MARKET_API_URL and MARKET_API_TOKEN to this app's secrets (the same "
+                "values the transcription app uses).")
+        return
+    with st.spinner("Opening the latest copy..."):
+        record, why = page_copy.fetch(url, token)
+    if record is None:
+        st.info("No copy has arrived yet. Open the Scan matrix page in Claude and press Refresh, or press Send to "
+                "screener app under its How it works tab." if why == "none"
+                else f"The copy couldn't be opened ({why}).")
+        st.button("Try again", key="page_copy_again")
+        return
+    # st.html applies a <style> block (st.markdown strips it). The switch moves into Streamlit's own top bar (3.75rem),
+    # which would otherwise cover half of it, and the frame takes the rest of the window.
+    st.html("<style>.stMainBlockContainer{padding:3.75rem 0 0;max-width:none}"
+            ".stMainBlockContainer>.stVerticalBlock{gap:0}"
+            ".st-key-app_view_bar{position:fixed;top:.65rem;left:1rem;width:auto;z-index:999999}"
+            ".st-key-page_copy iframe{height:calc(100dvh - 3.75rem)!important;display:block}</style>")
+    with st.container(key="page_copy"):
+        st.iframe(page_copy.frame_html(record), height=800)
+
+
+with st.container(key="app_view_bar"):
+    st.segmented_control("View", APP_VIEWS, default=APP_VIEWS[0], required=True, key="view", bind="query-params",
+                         label_visibility="collapsed")
+if st.session_state.get("view") == APP_VIEWS[1]:
+    # Nothing below is drawn on this run, and a keyed widget that isn't drawn loses its value: keep the open tab.
+    if "main_tabs" in st.session_state:
+        st.session_state["main_tabs"] = st.session_state["main_tabs"]
+    _render_page_copy()
+    st.stop()
 
 # ---------- helpers ----------
 

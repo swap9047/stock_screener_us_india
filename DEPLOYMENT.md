@@ -191,6 +191,11 @@ knows still works.
 - `api/market.py` -- REST, for the transcription app: `GET /api/market?q=<name or ticker>&groups=price,valuation`.
 - `api/mcp.py` -- an MCP server, for Claude chat: `POST /mcp/<token>`, tools `get_market_metrics` and `metric_catalog`.
 
+**The Scan matrix view (owner, 2027-01-01).** The screener app can show a copy of the owner's Scan matrix page from claude.ai, which
+the page sends after each of its refreshes (`page_copy.py`). It needs `MARKET_API_URL` and `MARKET_API_TOKEN` in this app's own Streamlit
+secrets (the same two as for Calls per key today) and, once, a disconnect and reconnect of the screener's connector in claude.ai, so that
+Claude sees the connector's `save_page_copy` tool. Bookmark `<app address>/?view=Scan+matrix` to open it directly.
+
 Set up:
 
 1. Import this repo into Vercel (Hobby plan, framework "Other", root `./`).
