@@ -83,6 +83,10 @@ price paths, with no differences.
   the same rule, and the page's is tested against the screener's own code (18,913 cases).
 - A stock at Add whose label would become a Hold or Caution if this week's Stage holds is never a good add, a standout or backed by
   a narrator. A holding goes under "check first", the rest under "not a standout", and Holdings to check gives the same reason.
+- **TheWrap takes precedence (owner, 2027-01-01: "wrap takes precedence. dont worry on deviation between screener and wrap"):** where
+  TheWrap and the screener differ on a stock, the page uses TheWrap's figure and says nothing of the difference. A stock's details no
+  longer show the screener's own Expert Take and Conviction, or its other growth figures for the quarter. The screener still fills in
+  what TheWrap leaves blank, and the page says where it did.
 - Labels are worked out again when saved data is opened, so a changed rule shows without a refresh. Each saved day carries its
   rule's number; a day saved under the old range is read so that only the stock moving counts as a change, not the rule.
 - **Stocks TheWrap doesn't cover are filled from the screener** (the owner: "fill missing from screener"). Every Stage still comes
