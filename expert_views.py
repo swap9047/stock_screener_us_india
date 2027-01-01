@@ -290,10 +290,17 @@ def expert_view_has_news(view):
 # Limits of that test: the stocks were today's list (it leans to past winners), Stage was
 # estimated from prices (poorly for S1), and the S4 weakness showed at 13 weeks, not at 4.
 # The labels (owner, 2026-12-28) say what to do. In S2 the 10W EMA alone picks one: "Add"
-# from the line to 5% above it, "Wait for retracement" further up, "Wait for strength" below
-# it. Until then distance could turn the verdict itself into a Hold, and that made most of its
-# flips (39% of Accumulates lasted a day). Inside a Stage, TA Rules' readings other than its
-# two warnings and the breakout told nothing further.
+# from 1% below the line to 4% above it, "Wait for retracement" further up, "Wait for
+# strength" further below. Until then distance could turn the verdict itself into a Hold, and
+# that made most of its flips (39% of Accumulates lasted a day).
+# An Add ran from the line itself to 5% above it until 2027-01-01 (owner: "make add range from
+# -1 to 4%", replacing a first -1.5% to 5%). The edges are the owner's choice, not a
+# finding. A quick test the same day (two years of weekly closes, 88 stocks on today's lists,
+# Stage estimated from prices): over the next 13 weeks S2 stocks up to 1% below the line beat
+# the typical stock 62% of the time, those from it to 4% above 51% and those 4-5% above 66%;
+# over 4 weeks 60%, 56% and 56%. A stock's weeks overlap, so gaps like these can be chance.
+# Inside a Stage, TA Rules' readings other than its two warnings and the breakout told nothing
+# further.
 # Tested top to bottom, first match wins:
 #
 #   no Stage / Unknown          PENDING (no stand-in: a late upload is flagged
@@ -308,9 +315,9 @@ def expert_view_has_news(view):
 #   S1 otherwise                HOLD · Wait for breakout
 #   S3                          HOLD · Don't add
 #   S2                          ACCUMULATE, by the live close against the 10W EMA:
-#                                 from it to EXPERT_10W_ADD_PCT above  · Add
+#                                 EXPERT_10W_ADD_LOW to _ADD_PCT        · Add
 #                                 further above                        · Wait for retracement
-#                                 below it                             · Wait for strength
+#                                 further below                        · Wait for strength
 #                               (no 10W EMA or no TA reading on the row is never an Add)
 #
 # Sentiment, Conviction, weekly RS, the 52-week high, Trend, Tech Uptrend, CE, PEAD, the Stage 2 run
@@ -319,7 +326,7 @@ def expert_view_has_news(view):
 # 2026-12-19). The 10W distance is the LIVE close against the 10W EMA (last_close vs
 # ema10), so it follows the price on screen; TA Rules itself is read on the last completed
 # weekly close.
-EXPERT_10W_ADD_PCT = 5.0
+EXPERT_10W_ADD_LOW, EXPERT_10W_ADD_PCT = -1.0, 4.0      # % from the 10W EMA, both ends an Add
 STAGES = ("S1 Accumulation", "S2 Advancing", "S3 Distribution", "S4 Decline")
 # The dot beside the ticker when you have not set a Flag (app._ticker_cell),
 # keyed by the row's expert_take value. It replaced the Signal dot, 2026-10-04.
@@ -363,16 +370,17 @@ def _ta_reason(row, ta):
 def _s2_call(ta, d):
     """(label, why) for an S2 stock not on Exit / Be Cautious: always an Accumulate, and the close against the 10W EMA
     (`d`, distance_to_10w) says what to do. A reading the row lacks never makes an Add."""
-    what, limit = "S2 breakout" if ta == "Bullish Signal" else "S2", f"{EXPERT_10W_ADD_PCT:g}%"
+    what = "S2 breakout" if ta == "Bullish Signal" else "S2"
+    limit, low = f"{EXPERT_10W_ADD_PCT:g}%", f"{-EXPERT_10W_ADD_LOW:g}%"
     if d is None:
         return _WAIT_STRENGTH, f"{what}, distance to the 10W EMA unknown"
-    if d < 0:
-        return _WAIT_STRENGTH, f"{what}, {-d:.1f}% below the 10W EMA: wait for it to get back above"
+    if d < EXPERT_10W_ADD_LOW:
+        return _WAIT_STRENGTH, f"{what}, {-d:.1f}% below the 10W EMA: wait for it to get back within {low}"
     if d > EXPERT_10W_ADD_PCT:
         return _WAIT_RETRACE, f"{what}, {d:.1f}% above the 10W EMA: wait for it to come back within {limit}"
     if ta not in _TA_CLEAR:
         return _WAIT_STRENGTH, f"{what}, TA Rules unknown: a warning can't be ruled out"
-    return _ADD, f"{what}, {d:.1f}% above the 10W EMA (within {limit})"
+    return _ADD, f"{what}, {abs(d):.1f}% {'below' if d < 0 else 'above'} the 10W EMA (within {low if d < 0 else limit})"
 
 
 def _decide(row, sentiment):
@@ -596,7 +604,7 @@ VERDICT_RULES = """HOW THE VERDICT IS DECIDED (in code, from Stage Analysis and 
 - TA Rules Exit (weekly close more than 3% under the 40W EMA, or a broken support in a base) or Be Cautious (under the 20W): CAUTION.
 - S4: CAUTION, even with TA Rules turning up (Maintain/Add or a Bullish Signal).
 - S1 otherwise: HOLD, "Wait for breakout". S3: HOLD, "Don't add" (it is topping).
-- S2: ACCUMULATE. The label says what to do, by the live close against the 10W EMA: "Add" from the 10W EMA up to 5% above it, "Wait for retracement" further above (stretched), "Wait for strength" below it.
+- S2: ACCUMULATE. The label says what to do, by the live close against the 10W EMA: "Add" from 1% below the 10W EMA up to 4% above it, "Wait for retracement" further above (stretched), "Wait for strength" further below.
 Stage Mom outside S1, Sentiment, Trend, Tech Uptrend, CE, PEAD, weekly RS, the 52-week high, the Stage 2 run, the export's RS rank and its warnings (e.g. a guidance cut) are context for the write-up, not inputs."""
 
 NEWS_RISK_RULES = f"""THE NEWS FYI: the model reads the last {EXPERT_NEWS_WINDOW_DAYS} days of material company news and reports a dated, quoted NEGATIVE event in one of these categories: {"; ".join(NEWS_RISK_CATEGORIES)}. It is shown next to the verdict until it is more than {EXPERT_NEWS_WINDOW_DAYS} days old and never changes the verdict. Quarterly results, guidance and analyst ratings are not news here -- Sentiment covers those."""
@@ -876,7 +884,7 @@ B. THE NOTE, for the verdict {base_verdict}:
    verdict based on the columns only."
 4. Actionable take (2-3 sentences): entry/add zones, trailing stop levels, or exit triggers from the key
    levels. Follow the label in brackets: for a "Wait", name the level to wait for, not an entry now
-   ("Wait for retracement": back within 5% above the 10W EMA; "Wait for strength": back above the 10W EMA).
+   ("Wait for retracement": back within 4% above the 10W EMA; "Wait for strength": back within 1% of the 10W EMA).
    If RSI is overbought, say to add on a pullback rather than chase. Write it as analysis for the
    reader's own research, not as personal investment advice, and do not state certainty about future prices.
 Do not argue against the verdict; explain it.
