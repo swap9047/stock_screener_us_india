@@ -119,6 +119,29 @@ price paths, with no differences.
     already strong beat the typical stock 70% of the time after 4 weeks, weaker ones 42%. After 13 weeks the gap was mostly gone.
   - Close to Add shows which pullback scans a stock matches and, after the holdings, lists those that match the most first.
   - Nothing new is read from either source.
+- **Review for faults, and fewer TheWrap calls, 2027-01-01 (the owner: "take a fresh look and thorughly review artifact for failure and
+  inaccuracies . see if we can make wrao mcp calls more efficient and reduce it"):** about 36 TheWrap calls a refresh instead of 47,
+  and about 20 when no price has moved since the last one.
+  - **Packing.** TheWrap splits an answer at about 39,000 characters, and each further page is a call. Figures are now grouped by their
+    measured size as well as the limit of eight, and the page picks the plan with the fewest pages for the number of stocks.
+  - **Lists worked out instead of read.** Two US lists follow exactly from figures (471 of 471 and 22 of 22 companies on the day
+    checked). This also lets companies under $1B be checked for them. One India list runs from the largest company down, so its
+    first page, with the last row's size and TheWrap's own score for the small ones, settles every stock; if the score and the list
+    ever disagree, all of it is read.
+  - **Nothing read twice.** The figures are saved as they came. The first call of a market holds its closes, averages, ranks and
+    Stages. When they equal the saved ones for every stock, what comes from prices alone is taken from the save, and results,
+    guidance, filings, brokers and funds are still read. Not when the save was read within four hours of the close, lacks a stock or
+    a figure, or came from another version of the page. "Read everything again" under How it works skips this.
+  - A credit rating change already checked against its filing is not looked up again.
+  - **A figure TheWrap drops or renames** used to fail the whole refresh. It is left out, the scans that need it are "not checked",
+    and a note names it. Only the eight figures the labels cannot do without stop a refresh. A call that keeps failing is asked once
+    more for the label figures alone.
+  - **One slow list or Stage history** no longer stops a refresh. A list still dated before the figures is named in a note.
+  - **Sentiment and losses.** A US company still making a loss scored +2 for a better margin, even one whose loss grew. It now scores 0,
+    as a smaller loss always has in India; a turn to profit, which TheWrap states, stays +2. Days saved before are compared as if they
+    had used this rule.
+  - **Growth TheWrap lacks.** Where it cannot say how profit did, the screener's sales and profit growth are used together and said so.
+    Where both have figures that would score differently, TheWrap's count and the stock's details show the screener's.
 
 ## Goals
 
@@ -201,8 +224,8 @@ year for a company that reports half-yearly):
 
 +2 or more is Positive, -2 or less is Negative, else Neutral. A turn from loss to profit counts as profit up 25%+; a new or
 wider loss counts as profit down; a narrower loss scores 0. When profit growth is missing the page uses operating profit
-growth, then EPS growth, then whether the operating margin rose (as profit up 25%+) or fell (as profit down), and says
-which one it used. With neither sales nor profit growth the label is **No view**, which adds nothing to Conviction.
+growth, then EPS growth, then the screener's sales and profit growth together. A company still making a loss scores 0 when its
+margin rose and counts as profit down when it fell. The details say which was used. With neither sales nor profit growth the label is **No view**, which adds nothing to Conviction.
 
 **Conviction.** The screener's own version for stocks that have no scan list:
 
@@ -254,17 +277,19 @@ which one it used. With neither sales nor profit growth the label is **No view**
 
 ## Refresh and calls
 
-| Step | Calls |
-|---|---|
-| Watchlists | 11 |
-| India figures (8 calls, some with a second page) | about 12 |
-| US figures | 5 |
-| India scan lists, including surveillance | 13 |
-| US scan lists | 8 |
-| **Each refresh** | **about 50 (at most 53)** |
-| Weekly bars, once a week, for stocks in Stage 1-3 | about 100 |
+| Step | Calls | When no price has moved |
+|---|---|---|
+| Watchlists | 0 (the screener's) | 0 |
+| India figures | 12 | 8 |
+| US figures | 6 | 4 |
+| India scan lists | 10 | 5 |
+| US scan lists | 3 | 2 |
+| Fear and greed, sectors | 4 | 0 |
+| Credit ratings, last week's Stage of stocks that moved | as needed | as needed |
+| **Each refresh** | **about 36** | **about 20** |
+| Weekly bars, once a week, only when chosen in the settings | about 100 | 0 |
 
-* At most 40 calls a minute, 4 at a time: a normal refresh takes 1-2 minutes and the first of the week about 4.
+* At most 40 calls a minute, 4 at a time: a normal refresh stays under that, so it no longer waits out a minute.
 * The weekly bars are read on the first refresh after the week closes, and for a stock that newly needs them. Only the
   result is stored (week, close, averages, zones, reading), not the bars.
 * Before starting, the page says how many calls it will make. No Claude, screener or StockScans calls are made.
