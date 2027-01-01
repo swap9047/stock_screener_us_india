@@ -137,9 +137,9 @@ price paths, with no differences.
     and a note names it. Only the eight figures the labels cannot do without stop a refresh. A call that keeps failing is asked once
     more for the label figures alone.
   - **One slow list or Stage history** no longer stops a refresh. A list still dated before the figures is named in a note.
-  - **Sentiment and losses.** A US company still making a loss scored +2 for a better margin, even one whose loss grew. It now scores 0,
-    as a smaller loss always has in India; a turn to profit, which TheWrap states, stays +2. Days saved before are compared as if they
-    had used this rule.
+  - **Sentiment and losses.** A US company still making a loss can score +2 for a better margin, even one whose loss grew. The review
+    changed that to 0; the owner did not want it ("no dont want to keep it"), so the scoring is as it was before. The details now say
+    when a company is still making a loss.
   - **Growth TheWrap lacks.** Where it cannot say how profit did, the screener's sales and profit growth are used together and said so.
     Where both have figures that would score differently, TheWrap's count and the stock's details show the screener's.
 
@@ -224,8 +224,9 @@ year for a company that reports half-yearly):
 
 +2 or more is Positive, -2 or less is Negative, else Neutral. A turn from loss to profit counts as profit up 25%+; a new or
 wider loss counts as profit down; a narrower loss scores 0. When profit growth is missing the page uses operating profit
-growth, then EPS growth, then the screener's sales and profit growth together. A company still making a loss scores 0 when its
-margin rose and counts as profit down when it fell. The details say which was used. With neither sales nor profit growth the label is **No view**, which adds nothing to Conviction.
+growth, then EPS growth, then whether the operating margin rose (as profit up 25%+) or fell (as profit down). Where TheWrap does
+not say either whether the company makes a profit, the screener's sales and profit growth are used together instead. The details say
+which was used. With neither sales nor profit growth the label is **No view**, which adds nothing to Conviction.
 
 **Conviction.** The screener's own version for stocks that have no scan list:
 
