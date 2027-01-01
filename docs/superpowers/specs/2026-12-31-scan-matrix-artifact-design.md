@@ -105,8 +105,8 @@ price paths, with no differences.
 - **Market breadth tab, the same day (the owner: "build the breadth tab"):** context only; it changes no label, scan or section. Top
   to bottom: TheWrap's market mood (score, its parts, a year of it); the market's main index against the holdings list with the most
   stocks there (200- and 50-day averages, 52-week highs and lows, how far below the high), from the screener; all stocks (Stage 2
-  share, new highs and lows), from TheWrap; sectors by TheWrap's strength ranking with the holdings and the stocks at Add in each,
-  which follows Held | All; and the screener's AI-written read, folded. One line of it opens Opportunities. The two sources are
+  share, new highs and lows), from TheWrap; sectors by TheWrap's strength ranking with the holdings and the stocks at Add in each
+  (changed below); and the screener's AI-written read, folded. One line of it opens Opportunities. The two sources are
   never mixed in one figure, because one counts every stock on exponential averages and the other an index's members on simple ones.
   - A refresh asks for it first: four TheWrap calls and five screener calls. Every part is read on its own. One that fails keeps
     its last reading, whose day is then said, and never stops the refresh; only TheWrap's call limit does.
@@ -146,6 +146,16 @@ price paths, with no differences.
     when a company is still making a loss.
   - **Growth TheWrap lacks.** Where it cannot say how profit did, the screener's sales and profit growth are used together and said so.
     Where both have figures that would score differently, TheWrap's count and the stock's details show the screener's.
+- **Sectors and Stage 2, the same day (the owner: "can we compute how many of invested universe are in stage 2" and "another column
+  that highlights top opportunities not in my invested universe ... maximum to 2 max per sector"):** both come from what a refresh
+  already saves, so neither adds a call.
+  - The line on top of Opportunities gives the share and count of the holdings in Stage 2 beside the share of all stocks. It counts
+    the Stage the labels use, of the holdings that have one.
+  - The sector table has a last column, at most two stocks a sector from the owner's lists that are not held: at Add, and passing the
+    checks of a good add or backed by a narrator. Standouts come first and are marked, then the ones a narrator backs (also marked), then
+    the rest, each in the order of Opportunities. One with a warning, or whose Stage is turning this week, is left out.
+  - The table no longer follows Held | All. The At Add column holds only holdings in both, because with All it would repeat the new one.
+    A sector with no holding shows when it has such a stock.
 
 ## A copy inside the screener app (owner, 2027-01-01)
 
