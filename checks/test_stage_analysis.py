@@ -1,5 +1,6 @@
-"""Stage Analysis upload: parsing the TradingView + TheWrap CSV export, matching it to
-the screener's tickers, storing it, and the columns it feeds.
+"""Stage Analysis upload: parsing the TradingView + TheWrap CSV export (the weekly one since 2027-01-01 is the
+TradingView + StockScans export: test_stockscans_export_010127.py), matching it to the screener's tickers, storing it,
+and the columns it feeds.
 
 The fixture has the real export's header and cell shapes with invented tickers
 (ACME, ZED.NS, KAPPA.BO ...). What it pins:
@@ -117,17 +118,9 @@ check(set(z) == set(sa.ROW_FIELDS), f"a record carries exactly ROW_FIELDS ({sort
 for bad in ("Symbol,wrap_stage\nACME,2\n", "Ticker,Close\nACME,1\n", ""):
     try:
         sa.parse_stage_csv(bad)
-        check(False, f"a file without Ticker and wrap_stage is refused ({bad[:20]!r})")
+        check(False, f"a file without a Ticker and a Stage column is refused ({bad[:20]!r})")
     except ValueError as e:
-        check("Ticker" in str(e) and "wrap_stage" in str(e), f"a file without Ticker and wrap_stage is refused ({bad[:20]!r})")
-try:
-    sa.parse_stage_csv("Ticker,Exchange,Stage,MOM,CE,PEAD\nACME,NASDAQ,S1 - S2 (New 1P),Strong ↑,No,No\n")
-    check(False, "the earlier export is refused")
-except ValueError as e:
-    check("earlier Stage Analysis export" in str(e) and "wrap_stage" in str(e),
-          "the earlier export (a 'S1 - S2 (...)' Stage cell) is refused with a message saying which file to upload")
-check(not hasattr(sa, "parse_stage_cell") and not hasattr(sa, "parse_avg_vol_label"),
-      "the earlier export's readers are gone (owner, 2026-12-19: drop the old upload logic)")
+        check("Ticker" in str(e) and "Stage" in str(e), f"a file without a Ticker and a Stage column is refused ({bad[:20]!r})")
 
 # --- matching -------------------------------------------------------------------
 matched, unmatched, missing = sa.match_to_universe(records, UNIVERSE)
@@ -242,13 +235,13 @@ check(any(isinstance(n, ast.Starred) and getattr(n.value, "id", "") == "STAGE_CO
 check(sa.DEFAULT_VISIBLE_KEYS == ("stage", "stage_mom", "cheat_entry", "pead", "stage_vol", "scans", "scan_count",
                                   "strength_scans", "curr_result", "curr_mgmt", "prev_result", "prev_mgmt",
                                   "target_avg", "target_median", "target_min", "target_max", "analysts", "target_upside")
-      and sa.DEFAULT_HIDDEN_LABELS == {"Wrap Extra Count", "Wrap Warning Count", "S2 Weeks", "S2 Start"}
-      and [k for k, _l in sa.COLUMN_DEFS[:18]] == list(sa.DEFAULT_VISIBLE_KEYS)
-      and list(sa.EXPORT_COLUMN_KEYS) == [k for k, _l in sa.COLUMN_DEFS[5:12] if k not in sa.DERIVED_KEYS]
+      and sa.DEFAULT_HIDDEN_LABELS == {"Wrap Extra Count", "Wrap Warning Count", "Stage Weeks", "S2 Weeks", "S2 Start"}
+      and [k for k, _l in sa.COLUMN_DEFS[:19] if k != "weeks_in_stage"] == list(sa.DEFAULT_VISIBLE_KEYS)
+      and list(sa.EXPORT_COLUMN_KEYS) == [k for k, _l in sa.COLUMN_DEFS[6:13] if k not in sa.DERIVED_KEYS]
       and sa.DERIVED_KEYS == ("strength_scans",) and "strength_scans" not in sa.ROW_FIELDS,
       "stage, mom, CE, PEAD, Stage Vol, the six export columns, Strength Scans (after Scan Count, derived, not "
-      "stored with the upload) and the six analyst-target columns show by default; every TheWrap column starts "
-      "hidden (owner, 2026-12-19: visibility is decided later)")
+      "stored with the upload) and the six analyst-target columns show by default, in that order; Stage Weeks, which the "
+      "Stage cell shows, starts hidden")
 
 # a lightweight job (the alert gate) must still import filters without numpy
 imports = {n.module for n in ast.walk(ast.parse((REPO / "stage_analysis.py").read_text()))
