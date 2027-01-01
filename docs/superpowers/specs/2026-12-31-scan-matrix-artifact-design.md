@@ -83,6 +83,10 @@ price paths, with no differences.
   the same rule, and the page's is tested against the screener's own code (18,913 cases).
 - A stock at Add whose label would become a Hold or Caution if this week's Stage holds is never a good add, a standout or backed by
   a narrator. A holding goes under "check first", the rest under "not a standout", and Holdings to check gives the same reason.
+- **TheWrap takes precedence (owner, 2027-01-01: "wrap takes precedence. dont worry on deviation between screener and wrap"):** where
+  TheWrap and the screener differ on a stock, the page uses TheWrap's figure and says nothing of the difference. A stock's details no
+  longer show the screener's own Expert Take and Conviction, or its other growth figures for the quarter. The screener still fills in
+  what TheWrap leaves blank, and the page says where it did.
 - Labels are worked out again when saved data is opened, so a changed rule shows without a refresh. Each saved day carries its
   rule's number; a day saved under the old range is read so that only the stock moving counts as a change, not the rule.
 - **Stocks TheWrap doesn't cover are filled from the screener** (the owner: "fill missing from screener"). Every Stage still comes
@@ -119,6 +123,61 @@ price paths, with no differences.
     already strong beat the typical stock 70% of the time after 4 weeks, weaker ones 42%. After 13 weeks the gap was mostly gone.
   - Close to Add shows which pullback scans a stock matches and, after the holdings, lists those that match the most first.
   - Nothing new is read from either source.
+- **Review for faults, and fewer TheWrap calls, 2027-01-01 (the owner: "take a fresh look and thorughly review artifact for failure and
+  inaccuracies . see if we can make wrao mcp calls more efficient and reduce it"):** about 36 TheWrap calls a refresh instead of 47,
+  and about 20 when no price has moved since the last one.
+  - **Packing.** TheWrap splits an answer at about 39,000 characters, and each further page is a call. Figures are now grouped by their
+    measured size as well as the limit of eight, and the page picks the plan with the fewest pages for the number of stocks.
+  - **Lists worked out instead of read.** Two US lists follow exactly from figures (471 of 471 and 22 of 22 companies on the day
+    checked). This also lets companies under $1B be checked for them. One India list runs from the largest company down, so its
+    first page, with the last row's size and TheWrap's own score for the small ones, settles every stock; if the score and the list
+    ever disagree, all of it is read.
+  - **Nothing read twice.** The figures are saved as they came. The first call of a market holds its closes, averages, ranks and
+    Stages. When they equal the saved ones for every stock, what comes from prices alone is taken from the save, and results,
+    guidance, filings, brokers and funds are still read. Not when the save was read within four hours of the close, lacks a stock or
+    a figure, or came from another version of the page. "Read everything again" under How it works skips this.
+  - A credit rating change already checked against its filing is not looked up again.
+  - **A figure TheWrap drops or renames** used to fail the whole refresh. It is left out, the scans that need it are "not checked",
+    and a note names it. Only the eight figures the labels cannot do without stop a refresh. A call that keeps failing is asked once
+    more for the label figures alone.
+  - **One slow list or Stage history** no longer stops a refresh. A list still dated before the figures is named in a note.
+  - **Sentiment and losses.** A US company still making a loss can score +2 for a better margin, even one whose loss grew. The review
+    changed that to 0; the owner did not want it ("no dont want to keep it"), so the scoring is as it was before. The details now say
+    when a company is still making a loss.
+  - **Growth TheWrap lacks.** Where it cannot say how profit did, the screener's sales and profit growth are used together and said so.
+    Where both have figures that would score differently, TheWrap's count and the stock's details show the screener's.
+
+## A copy inside the screener app (owner, 2027-01-01)
+
+The owner's office computer can't open Claude but can open the screener app. Asked for: every refresh made on the phone
+pushes the same page to the app, readable there after sign-in; refreshing from the app is not needed.
+
+Approaches considered:
+
+* **Through the screener's own connector into the research library's database** (chosen). The page already calls that
+  connector, the app already reads that server, and the market reads are already kept in the same table
+  (`kg_market_meta`), so there is no new storage, secret or service.
+* Through the connector into the private data repo: a commit of the whole page per refresh, a new GitHub token on the server,
+  and up to five minutes before the app pulls it.
+* Rebuilding the page inside the app: TheWrap can only be read through Claude's connectors, and two versions would drift.
+
+What was decided:
+
+* **The page sends its own source along with its data** (built into it, packed), so the copy is always the version it came
+  from and nothing about the page is written in this public repo. TheWrap's raw figures, which only a refresh needs, stay out.
+* **One call a refresh** (`save_page_copy`, about 270 KB; a page's call may carry 1 MiB), after the refresh is saved and
+  drawn. It uses no TheWrap call. A failed send is never repeated by itself: the page says why and shows **Send to screener
+  app**, which is also under How it works.
+* **Only the newest copy is kept**, replaced whole and only by one that opens.
+* **In the app**: a switch at the top, Screener or Scan matrix, bound to the address so the view can be bookmarked. The
+  copy fills the window (owner's choice over a tab beside News). It is drawn before the app loads anything, so it opens without
+  the watchlists, and never before sign-in.
+* **The copy reads only.** No Refresh, no Send, no TA setting; a switch or a fold changed there lasts until it is closed.
+* **Sealed**: anything holding the connector's address could send a "page", so the app runs the copy in a frame with no
+  access to the app's own page, where the stored sign-in lives, and with a policy that lets it connect to nothing.
+
+Checked: `checks/test_page_copy_010127.py`, and by hand the whole chain in a browser (a refresh on the page, its own call through
+the real connector code, the real app after sign-in): all six tabs showed the same words as the page, on a desktop and a phone.
 
 ## Goals
 
@@ -201,8 +260,9 @@ year for a company that reports half-yearly):
 
 +2 or more is Positive, -2 or less is Negative, else Neutral. A turn from loss to profit counts as profit up 25%+; a new or
 wider loss counts as profit down; a narrower loss scores 0. When profit growth is missing the page uses operating profit
-growth, then EPS growth, then whether the operating margin rose (as profit up 25%+) or fell (as profit down), and says
-which one it used. With neither sales nor profit growth the label is **No view**, which adds nothing to Conviction.
+growth, then EPS growth, then whether the operating margin rose (as profit up 25%+) or fell (as profit down). Where TheWrap does
+not say either whether the company makes a profit, the screener's sales and profit growth are used together instead. The details say
+which was used. With neither sales nor profit growth the label is **No view**, which adds nothing to Conviction.
 
 **Conviction.** The screener's own version for stocks that have no scan list:
 
@@ -254,17 +314,19 @@ which one it used. With neither sales nor profit growth the label is **No view**
 
 ## Refresh and calls
 
-| Step | Calls |
-|---|---|
-| Watchlists | 11 |
-| India figures (8 calls, some with a second page) | about 12 |
-| US figures | 5 |
-| India scan lists, including surveillance | 13 |
-| US scan lists | 8 |
-| **Each refresh** | **about 50 (at most 53)** |
-| Weekly bars, once a week, for stocks in Stage 1-3 | about 100 |
+| Step | Calls | When no price has moved |
+|---|---|---|
+| Watchlists | 0 (the screener's) | 0 |
+| India figures | 12 | 8 |
+| US figures | 6 | 4 |
+| India scan lists | 10 | 5 |
+| US scan lists | 3 | 2 |
+| Fear and greed, sectors | 4 | 0 |
+| Credit ratings, last week's Stage of stocks that moved | as needed | as needed |
+| **Each refresh** | **about 36** | **about 20** |
+| Weekly bars, once a week, only when chosen in the settings | about 100 | 0 |
 
-* At most 40 calls a minute, 4 at a time: a normal refresh takes 1-2 minutes and the first of the week about 4.
+* At most 40 calls a minute, 4 at a time: a normal refresh stays under that, so it no longer waits out a minute.
 * The weekly bars are read on the first refresh after the week closes, and for a stock that newly needs them. Only the
   result is stored (week, close, averages, zones, reading), not the bars.
 * Before starting, the page says how many calls it will make. No Claude, screener or StockScans calls are made.

@@ -16,6 +16,8 @@ The same route also carries the daily Gemini call counts per key (owner, 2026-11
 GET  /api/market?usage=today|YYYY-MM-DD  -> {"day", "quota_tz", "rows": [{key_id, model, calls}]}  (the dashboard's table)
 POST /api/market  {"key_usage": [[day, key_id, model, calls], ...]}  -> {"added": n}  (adds to the stored counts; the dashboard
 sends its own calls this way, since it holds no database secret). Keys are 8-hex fingerprints, never keys.
+And the copy of the owner's Scan matrix page the dashboard draws (owner, 2027-01-01; page_copy.py says why and how):
+GET  /api/market?page_copy=latest  -> {"id", "saved_at", "received_at", "page", "data"}, or 404 before the first one
 Vercel's Python runtime runs this file's `handler` class; vercel.json routes /api/market here.
 """
 
@@ -32,6 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import market_http  # noqa: E402  (first: sets the runtime up before yfinance is imported)
 import market_api  # noqa: E402
 import market_lookup  # noqa: E402
+import page_copy  # noqa: E402
 
 MAX_TICKERS = market_lookup.MAX_QUERIES
 KEY_USAGE_MAX_ROWS = 500          # rows one POST may carry
@@ -93,6 +96,22 @@ def add_usage_response(payload, db=None):
     return {"added": added}, 200
 
 
+def page_copy_response(db=None):
+    """The stored copy of the Scan matrix page for the dashboard: (record, status)."""
+    own_db = db is None
+    if own_db:
+        db, err = market_lookup.MarketDB.from_env()
+    if db is None:
+        return {"error": err or "no database configured"}, 503
+    try:
+        return page_copy.response(db)
+    except Exception as e:
+        return {"error": f"could not read the copy ({type(e).__name__})"}, 502
+    finally:
+        if own_db:
+            db.close()
+
+
 def market_response(queries, groups, refresh=False, db=None, compute=None, yahoo=market_lookup.yahoo_symbol,
                     search=market_lookup.yahoo_search):
     """The JSON body for one request, and its HTTP status."""
@@ -134,6 +153,9 @@ class handler(BaseHTTPRequestHandler):
         usage = parse_qs(url.query, keep_blank_values=True).get("usage")
         if usage is not None:
             body, status = usage_response((usage or [""])[0])
+            return self._send(body, status)
+        if "page_copy" in query:
+            body, status = page_copy_response()
             return self._send(body, status)
         queries = [q for q in query.get("q", []) if q.strip()]
         queries += [t for v in query.get("ticker", []) for t in v.split(",") if t.strip()]

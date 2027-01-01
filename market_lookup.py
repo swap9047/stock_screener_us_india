@@ -196,6 +196,17 @@ class MarketDB:
                         "value = (COALESCE(NULLIF(kg_market_meta.value, ''), '{}')::jsonb || excluded.value::jsonb)::text",
                         (SYMBOLS_KEY, json.dumps(found)))
 
+    def meta(self, key):
+        """One stored value as text, or None (page_copy's copy of the Scan matrix page)."""
+        rows = self._all("SELECT value FROM kg_market_meta WHERE key = %s", (key,))
+        return rows[0]["value"] if rows else None
+
+    def save_meta(self, key, value):
+        """Store one value, replacing what was there."""
+        with self.conn.cursor() as cur:
+            cur.execute("INSERT INTO kg_market_meta (key, value) VALUES (%s, %s) "
+                        "ON CONFLICT (key) DO UPDATE SET value = excluded.value", (key, value))
+
     # The screener's lists (publish_market.py watchlists): read by market_lists for Claude chat's connector.
     def watchlists(self):
         return self._all("SELECT name, label, kind, benchmark, members, ord FROM kg_watchlists ORDER BY ord, name")
