@@ -90,6 +90,12 @@ price paths, with no differences.
   the quarter's growth come from the screener: one more screener call for each list that holds such a stock, none to TheWrap. The
   labels use the page's own rules, the stock is marked, its scans show as not checked, and it is never a good add or a standout,
   because nobody checked its warnings. If that call fails, the last refresh's averages stand in, and a note says so.
+- **The Add range again, the same day (the owner: "make add range from -1 to 4%, close to add -1 to -2%"):** a Stage 2 stock is an
+  Add from 1% below its 10-week average to 4% above it, both ends included, in the page and the screener app. Close to Add is from
+  1% to 2% below it, and a stock that becomes an Add if this week's Stage holds; above the range is always Wait for retracement.
+  This replaces the two ranges above. The edges are the owner's choice: in a two-year price test Stage 2 stocks 4-5% above the
+  average did no worse than those inside the range. Saved days keep their rule's number (now 3), and a day saved under any earlier
+  range is read so that only a stock that moved counts as a change.
 
 ## Goals
 

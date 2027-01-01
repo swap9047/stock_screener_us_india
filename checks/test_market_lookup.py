@@ -407,7 +407,7 @@ _m = _out[0]["record"]["metrics"]
 check(_m["expert_take"] == "Accumulate" and _m.get("expert_action") == "Accumulate · Add" and _m["stage"] == "S2 Advancing",
       f"a recomputed screener ticker keeps its stored Stage, and Expert Take uses it (S2, Maintain/Add, "
       f"+1.5% from the 10W -> Accumulate; got {_m['expert_take']})")
-check(str(_m.get("expert_take_why", "")).startswith("Accumulate · Add: S2, 1.5% above the 10W EMA (within 5%); Stage: S2 Advancing"),
+check(str(_m.get("expert_take_why", "")).startswith("Accumulate · Add: S2, 1.5% above the 10W EMA (within 4%); Stage: S2 Advancing"),
       f"...and the explain group's reasons name the Stage ({_m.get('expert_take_why')})")
 # Conviction (2026-11-29): rebuilt from the stored Sentiment and the stored Strength Scans count -- the scan groups are
 # not in the database -- before the verdict, whose reasons name it. It used to be dropped by every live recompute.

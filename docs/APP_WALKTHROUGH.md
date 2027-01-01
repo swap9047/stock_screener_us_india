@@ -379,7 +379,7 @@ retries it.
 
 High / Medium / Low beside Expert Take; it never changes the verdict. Expert Take says *when* (the chart),
 Conviction says *how much*: "Accumulate · Add" with High is a Stage 2 stock the business backs too, and "Accumulate ·
-Wait for retracement" with High is a leader more than 5% above its 10-week average, to add once it cools.
+Wait for retracement" with High is a leader more than 4% above its 10-week average, to add once it cools.
 
 - Sentiment Positive +1, Negative -1.
 - For a stock the Stage export scanned: the scans you put in the **Strength / breakout** group, 3-5 +1, 6 or
@@ -534,21 +534,22 @@ TA Rules decide since 2026-11-01. First match wins:
 | Stage 4 | **Caution**, even with TA turning up |
 | Any other Stage 1 | **Hold · Wait for breakout** |
 | Stage 3 | **Hold · Don't add** |
-| Stage 2, from 1.5% below the 10-week EMA to 5% above it | **Accumulate · Add** |
-| Stage 2, more than 5% above it | **Accumulate · Wait for retracement** |
-| Stage 2, more than 1.5% below it | **Accumulate · Wait for strength** |
+| Stage 2, from 1% below the 10-week EMA to 4% above it | **Accumulate · Add** |
+| Stage 2, more than 4% above it | **Accumulate · Wait for retracement** |
+| Stage 2, more than 1% below it | **Accumulate · Wait for strength** |
 
 The first word is the verdict (the Expert Take column and its alerts); the whole label is the
 Expert Action column. A Stage 2 stock with no 10-week EMA or no TA Rules reading is never an Add.
-The distance is the live close against the 10-week EMA. An Add started on the EMA itself until
-2027-01-01, when the owner moved it to 1.5% below.
+The distance is the live close against the 10-week EMA. Until 2027-01-01 an Add ran from
+the EMA itself to 5% above it; the owner moved both edges.
 
 Why: over six years of weekly prices for the watchlist stocks, a Stage 2 stock TA Rules does not
 warn on beat the typical stock over the next 13 weeks 54% of the time, Stage 1 47%, Stage 3 45%
 and Stage 4 44%. For two days in December 2026 only a strong Stage 2 stock was an Accumulate
 (those did 57%, the ones held back 52%); the owner chose the simpler rule. In a shorter test
-(two years, 88 stocks) Stage 2 stocks up to 1.5% below the 10-week EMA did 62% and those from it
-to 5% above 55%, a gap that can be chance. Both tests used today's list, which leans to past winners.
+(two years, 88 stocks) Stage 2 stocks up to 1% below the 10-week EMA did 62%, those from it to 4%
+above 51% and those 4-5% above 66%, gaps that can be chance: the edges are the owner's choice, not a
+finding. Both tests used today's list, which leans to past winners.
 
 Overbought RSI is **not** a Caution point. In a trend it is strength; "add on a pullback"
 goes in the trade plan.

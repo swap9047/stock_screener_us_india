@@ -138,11 +138,11 @@ if decide:
           and reasons[-1].startswith("Context, not counted: Stage Mom n/a · Sentiment Negative"),
           f"an S2 40W break says so, and lists the context it did not count ({reasons})")
     v, reasons = decide(row(d=1.5, rs=24.3, off=6.2), "Positive")
-    check(reasons[0] == "S2, 1.5% above the 10W EMA (within 5%)" and "Weekly RS +24.3 · 6.2% under the 52W high" in reasons[-1],
+    check(reasons[0] == "S2, 1.5% above the 10W EMA (within 4%)" and "Weekly RS +24.3 · 6.2% under the 52W high" in reasons[-1],
           f"an S2 Accumulate gives the distance that decided its label, and the strength as context ({reasons[0]}; {reasons[-1]})")
     check(decide(row(ta="Bullish Signal", d=12.0), "Positive")[1][0]
-          == "S2 breakout, 12.0% above the 10W EMA: wait for it to come back within 5%"
-          and decide(row(ta="Bullish Signal", d=2.0), "Positive")[1][0] == "S2 breakout, 2.0% above the 10W EMA (within 5%)",
+          == "S2 breakout, 12.0% above the 10W EMA: wait for it to come back within 4%"
+          and decide(row(ta="Bullish Signal", d=2.0), "Positive")[1][0] == "S2 breakout, 2.0% above the 10W EMA (within 4%)",
           "a breakout says so, with the same lines")
     check(decide(row(ta=None), "Positive")[1][0] == "S2, TA Rules unknown: a warning can't be ruled out", "a missing TA reading is named")
     check(decide(row(d=None), "Positive")[1][0] == "S2, distance to the 10W EMA unknown", "...and so is a missing 10W EMA")
@@ -243,17 +243,17 @@ check("news_risk" in p and "material_negative" in p and '"verdict"' not in p.spl
       "the schema asks for news_risk, not a verdict")
 check("does NOT change it" in p and "lowered" not in p.lower(),
       "the prompt says a material negative event is FYI and does not change the verdict")
-check("from 1.5% below the 10W EMA up to 5% above it" in p and "back within 1.5% of the 10W EMA" in p and "Wait for retracement" in p and "Wait for strength" in p and "strong stock" not in p
+check("from 1% below the 10W EMA up to 4% above it" in p and "back within 1% of the 10W EMA" in p and "back within 4% above the 10W EMA" in p and "Wait for retracement" in p and "Wait for strength" in p and "strong stock" not in p
       and "S4: CAUTION" in p and "early ACCUMULATE" not in p
       and "Sentiment, Trend, Tech Uptrend, CE, PEAD" in p and "are context for the write-up" in p,
       "the prompt states the Stage x TA rule, with the 10W lines for S2, and what is only context")
 import glossary
 _g = glossary.column_definitions(dict(sd.DEFAULT_SETTINGS), glossary.ema_col_labels(dict(sd.DEFAULT_SETTINGS)))
-check(all(x in _g["Expert Take"] for x in ("Wait for retracement", "Wait for strength", "1.5% below the 10W EMA to 5% above it"))
+check(all(x in _g["Expert Take"] for x in ("Wait for retracement", "Wait for strength", "1% below the 10W EMA to 4% above it"))
       and "strong stock" not in _g["Expert Take"]
       and "early Accumulate" not in _g["Expert Take"] and "early Accumulate" not in _g["Stage Mom"],
       "the Expert Take and Stage Mom definitions state the new rule")
-check((ev.EXPERT_10W_ADD_LOW, ev.EXPERT_10W_ADD_PCT) == (-1.5, 5.0), "the two limits")
+check((ev.EXPERT_10W_ADD_LOW, ev.EXPERT_10W_ADD_PCT) == (-1.0, 4.0), "the two limits")
 for c in ev.NEWS_RISK_CATEGORIES:
     check(c in p, f"the prompt lists the category '{c}'")
 
