@@ -414,6 +414,8 @@ def _decide(row, sentiment):
     # publish_market attach it before the verdict; a row without it (a live lookup, the nightly prompt's row) omits it.
     if row.get("conviction"):
         context.append(f"Conviction {row['conviction']}")
+    if row.get("weeks_in_stage") is not None:
+        context.append(f"In {s} for {row['weeks_in_stage']}w")
     context += [f"CE {row.get('cheat_entry') or 'n/a'}", f"PEAD {row.get('pead') or 'n/a'}"]
     # Strength: it decided S2 for two days and is context again (owner, 2026-12-28), so a weak Add can be seen for one.
     rs, off = _num(row.get("rs_weekly")), _num(row.get("week52_distance"))

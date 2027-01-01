@@ -1,8 +1,8 @@
 """The owner's column layout (2026-12-20, column_layout.py).
 
   L1  reorder: the agreed labels first in their order, a label the install lacks skipped, every other column the
-      layout showed kept after them in its own order, the four repeat columns dropped; applying it twice changes nothing
-  L2  every agreed label is a real column (the two custom columns aside), and the four repeat columns are the ones
+      layout showed kept after them in its own order, the five repeat columns dropped; applying it twice changes nothing
+  L2  every agreed label is a real column (the two custom columns aside), and the five repeat columns are the ones
       stage_analysis hides by default
   L3  a fresh layout renders in the agreed order, without the repeat columns, and records the flag
   L4  a saved layout (with repeat columns, a column outside the list and a key no longer known) is laid out once:
@@ -52,7 +52,15 @@ json.dump({"all_invested": ["wl1"], "all_watchlist": ["wl1"]}, open("watchlist_g
 json.dump({t: {"index": "S&P 500", "benchmark": "SPY"} for t in TICKERS}, open("ticker_index.json", "w"))
 json.dump({"meta": {"uploaded_at": "2026-12-19T12:00:00Z", "source": "all.csv"},
            "tickers": {
-               "ACME": {"stage": "S2 Advancing", "stage_weeks": 14, "stage_mom": "Accelerating", "uploaded": "2026-12-19"},
+               # A value in every TheWrap column and both week counts: a column no stock has a value for is not offered
+               # (stage_analysis.unused_columns, 2027-01-01; checks/test_stockscans_export_010127.py tests that).
+               "ACME": {"stage": "S2 Advancing", "weeks_in_stage": 14, "stage_weeks": 14, "stage_mom": "Accelerating",
+                        "wrap_scans": ["Scan A"], "wrap_match_count": 1, "wrap_extra_scans": ["Extra A"], "wrap_extra_count": 1,
+                        "wrap_warnings": ["Warned"], "wrap_warning_count": 1, "wrap_s2_status": "Resumed",
+                        "wrap_s2_start": "2026-09-11", "wrap_s2_return": 12.5, "wrap_rs_rank": 91.0, "wrap_rs_band": "Elite",
+                        "wrap_rs_trend": "Rising", "wrap_sector": "Healthcare", "wrap_industry": "Pharma",
+                        "wrap_result_date": "2026-11-04", "wrap_delivery_pct": 45.5, "wrap_asm": "ASM 1", "wrap_days_flagged": 3,
+                        "wrap_board": "Main board", "uploaded": "2026-12-19"},
                "ZED": {"stage": "S4 Decline", "stage_mom": "Declining", "uploaded": "2026-12-19"},
            }}, open("stage_analysis.json", "w"))
 
@@ -165,11 +173,11 @@ if run(at, "fresh render"):
     missing = [l for l in cl.RECOMMENDED_LABELS if l not in options and l not in ("% Off 52W High", "% above 52W Low")]
     check(not missing, f"L2: every agreed label is a real column ({missing})")
     check(cl.REPEAT_HIDDEN_LABELS == sa.DEFAULT_HIDDEN_LABELS and cl.REPEAT_HIDDEN_LABELS <= options,
-          "L2: the four repeat columns are real columns and the ones stage_analysis hides by default")
+          "L2: the five repeat columns are real columns and the ones stage_analysis hides by default")
     cols = [bare(h) for h in headers(first_table(at))][2:]
     agreed = [l for l in cl.RECOMMENDED_LABELS if l in options]
     check(cols[:len(agreed)] == agreed, f"L3: a fresh layout renders the agreed order first ({cols[:8]} ...)")
-    check(not set(cols) & cl.REPEAT_HIDDEN_LABELS, "L3: ...without the four repeat columns")
+    check(not set(cols) & cl.REPEAT_HIDDEN_LABELS, "L3: ...without the five repeat columns")
     check(json.load(open("column_prefs.json")).get(cl.LAYOUT_FLAG) is True, "L3: the layout is recorded as applied")
 
 # --- L4 a saved layout ---------------------------------------------------------------------------------------

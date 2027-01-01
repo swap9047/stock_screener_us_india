@@ -32,7 +32,9 @@ from stage_analysis import STAGE_CODES, stage_code
 # The six moving averages the old panel had Above / Below boxes for (row field names).
 EMA_KEYS = ("ema10", "ema20", "ema40", "ema10_daily", "ema50", "ema200")
 STAGE_KEY = "stage"
-WEEKS_KEY = "stage_weeks"
+# What the menu adds to a week count's label, so it says what it counts (owner, 2026-12-04): the weekly export gives the
+# weeks in any stage, the TheWrap export only a Stage 2 run's. The app offers the one the stored upload has.
+WEEKS_MEANING = {"weeks_in_stage": "weeks in the current stage", "stage_weeks": "weeks in the Stage 2 run"}
 NUM_OPERATORS = [">", ">=", "<", "<=", "=="]
 EMA_SIDES = ["Above", "Below"]
 WRAP_ANSWERS = ["Yes", "No"]
@@ -65,10 +67,8 @@ def column_choices(filterable_metrics, wrap_names=()):
             out.append((label, "cat", key))
         elif key in TEXT_METRICS:
             continue
-        elif key == WEEKS_KEY:
-            # The menu says what it counts (owner, 2026-12-04): since the TheWrap export (2026-12-19) only a Stage 2
-            # run has a week count, so the column is headed "S2 Weeks".
-            out.append((f"{label} (weeks in the Stage 2 run)", "num", key))
+        elif key in WEEKS_MEANING:
+            out.append((f"{label} ({WEEKS_MEANING[key]})", "num", key))
         else:
             out.append((label, "num", key))
         if key == WRAP_COUNT_KEY:

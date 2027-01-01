@@ -1,13 +1,13 @@
-"""The TradingView + TheWrap export as the only Stage Analysis upload (owner, 2026-12-19).
+"""The TradingView + TheWrap export as a Stage Analysis upload (owner, 2026-12-19; the only one until 2027-01-01, when
+the weekly file became the TradingView + StockScans export, test_stockscans_export_010127.py -- this one is still read).
 
-The earlier export (its "S1 - S2 (Developing 8P)" Stage cell, MOM / AvgVol / CE / PEAD) is no longer read; every
-Stage column now comes from the wrap_* columns, and the export's other TheWrap columns are imported too.
+Every Stage column comes from the wrap_* columns, and the export's other TheWrap columns are imported too.
 
   E1  parsing a full row: every field from its header (stage digit, weeks, momentum phase, cheat, PEAD drift, volume
       word, the Stage 2 run, signal counts, RS rank / band / trend, the lists and their counts, sector, industry,
       results date, the India-only columns), blanks and "None" / dashes as no value, US rows without the India-only
       columns
-  E2  refused: the earlier export (named as such) and a file that is neither; a stage that is not 1-4 is counted,
+  E2  refused: a file that is neither export; a stage that is not 1-4 is counted,
       kept and left without a Stage
   E3  the results date: "4 Nov" (no year) is the date inside the window around the upload day, "Nov 12, 2026" and
       ISO read as written, a day that is not a date reported
@@ -97,17 +97,11 @@ check(sa.stage_label({"stage": "S2 Advancing", "stage_weeks": 14}) == "S2 Advanc
       "E1: the Stage cell reads 'S2 Advancing · 14w', and a stage without a run just its name")
 
 # --- E2 refused / a bad stage ---------------------------------------------------------------------------------
-old = "Ticker,Exchange,Stage,MOM,AvgVol,CE,PEAD\nACME,NSE,S1 - S2 (Developing 8P),Strong ↑,1Cr Rising,No,No\n"
-try:
-    sa.parse_stage_csv(old)
-    check(False, "E2: the earlier export is refused")
-except ValueError as e:
-    check("earlier Stage Analysis export" in str(e) and "wrap_stage" in str(e), f"E2: the earlier export is refused, by name ({e})")
 try:
     sa.parse_stage_csv("Name,Price\nACME,10\n")
     check(False, "E2: an unrelated file is refused")
 except ValueError as e:
-    check("not the TradingView + TheWrap export" in str(e), "E2: an unrelated file is refused")
+    check("not the Stage Analysis export" in str(e), "E2: an unrelated file is refused")
 bad_recs, bad_rep = sa.parse_stage_csv(export_csv([row("ACME", wrap_stage="7"), row("ZED", wrap_stage="Stage 2")]))
 check(bad_rep["bad_stage"] == 1 and bad_recs[("ACME", "NSE")]["stage"] is None and bad_recs[("ZED", "NSE")]["stage"] == "S2 Advancing"
       and bad_rep["bad_values"].get("wrap_stage") == ["7"],
@@ -132,8 +126,9 @@ grp = [f for f, *_ in dict(market_api.METRIC_GROUPS)["stage"][1]]
 stored = [k for k, _ in sa.COLUMN_DEFS if k not in sa.DERIVED_KEYS]
 check(not [k for k in stored if k not in grp], f"E4: the stage group publishes every stored field ({[k for k in stored if k not in grp]})")
 check(not set(stored) - set(market_lookup.STAGE_FIELDS), "E4: a live recompute keeps every stored field (STAGE_FIELDS)")
-check(not {"stage_prev", "stage_conf"} & (set(grp) | set(sa.ROW_FIELDS)),
-      "E4: the earlier export's previous stage and confidence are gone everywhere")
+wanted_blank = [bad_recs[("ZED", "NSE")].get(f, "absent") for f in ("stage_prev", "weeks_in_stage")]
+check("stage_conf" not in set(grp) | set(sa.ROW_FIELDS) and wanted_blank == [None, None],
+      f"E4: this export gives no previous stage and no weeks outside a Stage 2 run ({wanted_blank}); no confidence word is kept")
 check(set(sa.TEXT_FIELDS) <= filters.TEXT_METRICS and not set(sa.TEXT_FIELDS) & set(filters.CATEGORICAL_METRICS),
       "E4: sector, industry, ASM/ESM/GSM, S2 start and the results date are text filters")
 check(filters.CATEGORICAL_METRICS["stage_mom"] == ["Accelerating", "Recovering", "Losing momentum", "Declining"]
@@ -146,8 +141,8 @@ nums = ["wrap_rs_rank", "wrap_s2_return", "wrap_delivery_pct", "wrap_days_flagge
         "wrap_warning_count", "stage_weeks"]
 check(all(k in metrics.values() for k in nums) and not set(nums) & (filters.TEXT_METRICS | set(filters.CATEGORICAL_METRICS)),
       "E4: the counts, ranks and percentages are numeric filters")
-check(sa.DEFAULT_HIDDEN_LABELS == {"Wrap Extra Count", "Wrap Warning Count", "S2 Weeks", "S2 Start"} and sa.DEFAULT_HIDDEN_LABELS <= {lbl for _k, lbl in sa.COLUMN_DEFS},
-      "E4: only the four columns another column shows are hidden by default (owner, 2026-12-20)")
+check(sa.DEFAULT_HIDDEN_LABELS == {"Wrap Extra Count", "Wrap Warning Count", "Stage Weeks", "S2 Weeks", "S2 Start"} and sa.DEFAULT_HIDDEN_LABELS <= {lbl for _k, lbl in sa.COLUMN_DEFS},
+      "E4: only the five columns another column shows are hidden by default (owner, 2026-12-20)")
 
 # --- E5 colours -------------------------------------------------------------------------------------------------
 src = (REPO / "app.py").read_text()
