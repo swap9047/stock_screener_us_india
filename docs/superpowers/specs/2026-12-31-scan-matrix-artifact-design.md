@@ -123,6 +123,23 @@ price paths, with no differences.
     already strong beat the typical stock 70% of the time after 4 weeks, weaker ones 42%. After 13 weeks the gap was mostly gone.
   - Close to Add shows which pullback scans a stock matches and, after the holdings, lists those that match the most first.
   - Nothing new is read from either source.
+- **Buying signs on Opportunities, 2027-01-02 (the owner asked whether the page follows stocks turning around from Stage 1 or 4 with
+  good price and volume action, what it does with cheat entries, and whether the highlighted scans count; then approved these three):**
+  - **Six signs**, each counted once: buying pressure in the market's top tenth, a rising volume trend (India only; two scans say the
+    same thing), quiet accumulation, smart money convergence, smart money with a breakout, and an insider buying streak.
+  - **A second way into Turning up:** Stage 1 or 4, a relative strength rank of 70 or more, a price above the 10-week average and two
+    or more signs. Before this, a strong stock that was being bought but had no turn scan was in no section at all.
+  - **A Buying line** in Good adds, Standouts, Close to Add and Turning up. In Turning up the order is now holdings, new Stage 2, cheat
+    entries, the most signs, then strength. In the other three the order is as it was.
+  - **What FIIs, DIIs and promoters did** is named apart with the quarter it is for and is not a sign: the filings can be three months
+    old. In the 21 days after a quarter ends the page names the one before it "or later", because companies file on different days.
+  - **A Cheat entry tag** under the stock's name wherever it appears on Opportunities.
+  - **Not done on purpose:** no sign is needed for an Add (on the day it was built only 5 of 14 Indian stocks at Add had one, and quiet
+    volume on a pullback is often normal), signs add no points to any label, and the scans highlighted on the Sheet do not rank
+    anything here, because changing a tick would reshuffle the opportunities.
+  - **Not tested as a forecast:** the saved price history has closes only. In the same two-year test early turns from prices alone beat
+    the typical stock 49% of the time after 4 weeks and 35% after 13, so the section stays a watch list.
+  - The volume trend is now saved with each stock. A refresh from before this has none, and Turning up then says so. No new calls.
 - **Review for faults, and fewer TheWrap calls, 2027-01-01 (the owner: "take a fresh look and thorughly review artifact for failure and
   inaccuracies . see if we can make wrao mcp calls more efficient and reduce it"):** about 36 TheWrap calls a refresh instead of 47,
   and about 20 when no price has moved since the last one.
